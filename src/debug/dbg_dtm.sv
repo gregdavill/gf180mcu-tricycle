@@ -8,6 +8,7 @@ module dbg_dtm #(
 ) (
   input wire tck,
   input wire trst_n,
+  input wire por_n,
 
   input  wire [4:0] ir,
   input  wire       capture_dr,
@@ -32,8 +33,8 @@ module dbg_dtm #(
 
   (* keep *) logic ack_s1;
   logic ack_s2;
-  always_ff @(posedge tck or negedge trst_n) begin
-    if (!trst_n) begin
+  always_ff @(posedge tck or negedge por_n) begin
+    if (!por_n) begin
       ack_s1 <= 1'b0;
       ack_s2 <= 1'b0;
     end else begin
@@ -52,9 +53,16 @@ module dbg_dtm #(
   wire dmi_go = (ir == IR_DMI) && update_dr && !sticky_busy && !pending &&
       (sr[1:0] == 2'd1 || sr[1:0] == 2'd2);
 
+  always_ff @(posedge tck or negedge por_n) begin
+    if (!por_n) begin
+      req_tgl <= 1'b0;
+    end else if (dmi_go) begin
+      req_tgl <= !req_tgl;
+    end
+  end
+
   always_ff @(posedge tck or negedge trst_n) begin
     if (!trst_n) begin
-      req_tgl     <= 1'b0;
       sticky_busy <= 1'b0;
     end else begin
       if (ir == IR_DTMCS && update_dr && (sr[16] || sr[17])) begin
@@ -62,9 +70,6 @@ module dbg_dtm #(
       end
       if (ir == IR_DMI && capture_dr && pending) begin
         sticky_busy <= 1'b1;
-      end
-      if (dmi_go) begin
-        req_tgl <= !req_tgl;
       end
     end
   end

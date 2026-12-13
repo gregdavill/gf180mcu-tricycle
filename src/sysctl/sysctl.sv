@@ -203,6 +203,13 @@ module sysctl #(
   assign wdt_rst = pulse != 5'd0;
 
   // -- Register read ----------------------------------------------------------
+  logic [15:0] cnt_snap;
+  always_ff @(posedge clk_i) begin
+    if (wb_active) begin
+      cnt_snap <= wd_cnt;
+    end
+  end
+
   logic [31:0] rd;
   always_comb begin
     case (reg_adr)
@@ -212,7 +219,7 @@ module sysctl #(
       BOOT:                  rd = {31'd0, booted};
       WDT_CTRL:              rd = {29'd0, wd_irqen, wd_lock, wd_en};
       WDT_LOAD:              rd = {16'd0, wd_load};
-      WDT_STAT:              rd = {16'd0, wd_cnt};
+      WDT_STAT:              rd = {16'd0, cnt_snap};
       RSTCAUSE:              rd = {30'd0, cause};
       default:               rd = 32'd0;
     endcase

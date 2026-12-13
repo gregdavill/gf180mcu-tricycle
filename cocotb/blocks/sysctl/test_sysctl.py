@@ -55,7 +55,7 @@ def cover_rst(s):
 
 
 @CoverPoint("sysctl.func.wdt_event", bins=[
-    "count_down", "reload_kick", "reload_ctrl", "expire", "bad_kick_reset", "irq_early",
+    "count_down", "stat_snapshot", "reload_kick", "reload_ctrl", "expire", "bad_kick_reset", "irq_early",
     "irq_cleared_by_kick", "irq_masked", "halt_pause", "lock_blocks_ctrl", "lock_blocks_load",
     "lock_kick_ok", "stop", "load_zero", "pulse_16", "boot_set", "boot_cleared_by_reset",
     "cause_w1c", "cause_survives_reset", "unmapped", "lane_ignore", "stat_write_ignored"])
@@ -83,15 +83,9 @@ async def set_load(env, v):
 
 
 async def read_cnt(env):
-    """WDT_STAT is shifted out while the counter can tick (no snapshot), so
-    a read that overlaps a tick is torn: read until two reads agree."""
-    prev = (await env.ral.wdt_stat.get()).count
-    for _ in range(4):
-        cur = (await env.ral.wdt_stat.get()).count
-        if cur == prev:
-            return cur
-        prev = cur
-    raise AssertionError("WDT_STAT keeps changing")
+    """WDT_STAT is snapshotted when the request arrives, so one read is a
+    value the counter held."""
+    return (await env.ral.wdt_stat.get()).count
 
 
 async def run_val(env):
@@ -348,6 +342,27 @@ async def test_wdt_key(dut):
     await env.bus.write(0x20, 0x5AFF_FFF9)
     assert await env.bus.read(0x20) == 0b001
     await env.ral.wdt_ctrl.set(0x5A00_0000)
+
+
+@block_test
+async def test_wdt_stat_snapshot(dut):
+    """A WDT_STAT read started at every phase of the tick returns a value
+    the counter held at the request, even when the counter ticks while the
+    32 response beats are shifted out: successive reads never rise and
+    step down by at most the ticks between them (no torn values such as
+    0x1FF -> 0x3FF or 0x000)."""
+    env = await start(dut)
+    await env.ral.wdt_load.set(load=0x0200)
+    await set_ctrl(env, en=1)
+    prev, t_prev = await read_cnt(env), get_sim_time("ns")
+    for d in range(0, TICK, 3):
+        await ClockCycles(env.clk, d)
+        cur, t = await read_cnt(env), get_sim_time("ns")
+        ticks = int((t - t_prev) // (TICK * PERIOD_NS)) + 1
+        assert prev - ticks <= cur <= prev, f"WDT_STAT {prev:#x} -> {cur:#x} after {d} clocks"
+        prev, t_prev = cur, t
+    assert prev < 0x200 - 40
+    cover_wdt("stat_snapshot")
 
 
 @block_test

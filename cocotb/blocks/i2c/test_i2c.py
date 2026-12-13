@@ -747,14 +747,11 @@ async def test_write_while_busy(dut):
     await cmd(env, stop=1)
 
 
-@block_test(expect_fail=True)
+@block_test
 async def test_write_while_busy_byte1(dut):
     """The same rule for a write that selects only byte 1 (the command
-    bits): during a command it is lost. RTL: dat_ok is only refreshed by a
-    write that selects byte 0 (src/i2c/i2c.sv, `dat_ok <= !busy`), so a
-    byte-1 write sees the stale value from the last idle write, and the
-    start strobe has no BUSY term; the write is taken and its STOP is
-    appended to the running command."""
+    bits): during a command it is lost. dat_ok is taken from BUSY at the
+    first data beat of every write, whatever the byte selects."""
     env = await start(dut, div=0x20)
     await env.ral.cmd.set(write=1, data=0x00)
     await env.ral.stat.expect(busy=1)
@@ -764,12 +761,11 @@ async def test_write_while_busy_byte1(dut):
     assert env.log_.count("P") == 0, "a byte-1 write during a command was taken"
 
 
-@block_test(expect_fail=True)
+@block_test
 async def test_byte1_write_after_lost_write(dut):
     """A write that selects only byte 1, made while the master is idle, is
-    taken even if the last CMD write was lost because the master was busy.
-    RTL: dat_ok keeps the 0 that the lost write left (src/i2c/i2c.sv), so
-    the idle byte-1 write is dropped."""
+    taken even if the last CMD write was lost because the master was
+    busy."""
     env = await start(dut, div=0x20)
     await env.ral.cmd.set(start=1, write=1, data=ADDR)
     await env.ral.stat.expect(busy=1)

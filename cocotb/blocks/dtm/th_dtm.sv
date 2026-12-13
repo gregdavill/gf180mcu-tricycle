@@ -12,6 +12,7 @@ module th_dtm #(
   input  wire         tms,
   input  wire         tdi,
   input  wire         trst_n,
+  input  wire         por_n,
   output logic        tdo,
   output logic        tdo_oe,
   output logic        wrck,
@@ -66,6 +67,7 @@ module th_dtm #(
   ) u_dtm (
     .tck       (tck),
     .trst_n    (trst_n),
+    .por_n     (por_n),
     .ir        (ir),
     .capture_dr(capture_dr),
     .shift_dr  (shift_dr),

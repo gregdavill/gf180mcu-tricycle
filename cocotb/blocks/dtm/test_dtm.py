@@ -142,9 +142,11 @@ async def start(dut, latency=3):
     dut.tdi.value = 0
     dut.wso.value = 0
     dut.trst_n.value = 0
+    dut.por_n.value = 0
     dm = DmStub(dut, latency)
     await Timer(200, "ns")
     dut.trst_n.value = 1
+    dut.por_n.value = 1
     jt = Jtag(dut, dut, "tck", "tms", "tdi", "tdo", set_bit, get_bit, period_ns=TCK_NS)
     await Timer(1, "ns")
     dm.toggles = 0
@@ -482,14 +484,13 @@ async def test_trst(dut):
     assert (await dtmcs(jt)) & (3 << 10) == 0
 
 
-@block_test(expect_fail=True)
+@block_test
 async def test_trst_no_dmi_request(dut):
     """A TAP reset (trst_n: the cJTAG bridge holds it from a reset escape
-    until activation) must not send a DMI request: the debug module, reset
-    only at power-on, has to see req_tgl unchanged. After an odd number of
-    requests, req_tgl returns to 0 on trst_n and the debug module takes
-    the toggle as a new request, repeating the last one (dbg_dtm.sv
-    resets req_tgl with trst_n, dbg_dm.sv keeps req_s1/req_s2/ack_tgl)."""
+    until activation) sends no DMI request: req_tgl and the ack
+    synchroniser are reset only by por_n, like the debug module's side of
+    the handshake, so the toggles still agree after trst_n. DMI accesses
+    work normally afterwards."""
     jt, dm = await start(dut)
     await select_ir(jt, IR_DMI)
     await dmi_scan(jt, 0x3C, 0x55, 1, idle=4)
@@ -501,3 +502,8 @@ async def test_trst_no_dmi_request(dut):
     dut.trst_n.value = 1
     await Timer(40 * CLK_NS, "ns")
     assert len(dm.log) == n, f"DMI request after trst_n: {dm.log[n:]}"
+    await jt.reset()
+    await select_ir(jt, IR_DMI)
+    await dmi_scan(jt, 0x10, 0x1234_5678, 2, idle=4)
+    await Timer(20 * CLK_NS, "ns")
+    assert len(dm.log) == n + 1 and dm.log[-1][0] == 0x10

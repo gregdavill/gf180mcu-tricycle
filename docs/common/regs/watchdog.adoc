@@ -97,7 +97,7 @@ A write to WDT_KICK reloads the counter or forces a reset. It has the layout sho
 [discrete]
 ==== WDT_STAT (offset 0x2C)
 
-WDT_STAT shows the counter. It has the layout shown in <<fig-wdt-reg-16>>.
+WDT_STAT shows the counter as it was when the read arrived. It has the layout shown in <<fig-wdt-reg-16>>.
 
 [[tab-wdt-reg-stat]]
 .WDT_STAT fields

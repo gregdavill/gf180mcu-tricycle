@@ -276,7 +276,8 @@ module dbg_dm #(
 
   logic [1:0] pb_isend, pb_isfence;
   wire [31:0] pb_word = progbuf[pb_ptr[0]];
-  wire pb_end = pb_ptr[1] || pb_isend[pb_ptr[0]];
+  wire pb_off = (pb_ran != 2'd0) && (sel_pc != {28'd0, pb_ran, 2'b00});
+  wire pb_end = pb_ptr[1] || pb_isend[pb_ptr[0]] || pb_off;
   wire pb_fence = pb_isfence[pb_ptr[0]];
   wire [31:0] slot_src = slot_pc ? sel_pc : data0;
 

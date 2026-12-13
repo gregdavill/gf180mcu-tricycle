@@ -198,6 +198,7 @@ module chip_core #(
   dbg_dtm u_dbg_dtm (
     .tck       (jtag_tck),
     .trst_n    (jtag_trst_n),
+    .por_n     (rst_n_por),
     .ir        (jtag_user_ir),
     .capture_dr(jtag_user_capture),
     .shift_dr  (jtag_user_shift),

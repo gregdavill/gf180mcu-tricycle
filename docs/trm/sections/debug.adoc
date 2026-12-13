@@ -119,7 +119,7 @@ To set a hardware breakpoint from the debugger: write tselect, tdata1 = 0, tdata
 ==== Program buffer
 
 * The debug module saves the PC, moves the hart to address 0, runs progbuf0 at 0 and progbuf1 at 4, then the implicit `ebreak`, then moves the hart back to its PC.
-* Use 32-bit instructions only. The program must end at 4 x (number of words used). If it traps (for example, a bus error on a load) or jumps away, cmderr = 3.
+* Use 32-bit instructions only. The program must end at 4 x (number of words used). If it traps (for example, a bus error on a load) or jumps away, cmderr = 3 and the rest of the program buffer does not run.
 * `mcause`, `mepc` and `mtval` change when the program buffer traps.
 * `fence` and `fence.i` are skipped.
 * Memory read example: progbuf0 = `lw s0, 0(s0)` with s0 = address (write s0 with an abstract command, then read s0 back).

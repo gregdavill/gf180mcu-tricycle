@@ -718,8 +718,8 @@ async def test_progbuf(dut):
     is set), progbuf0 and progbuf1 run at 0 and 4 up to the first ebreak or
     c.ebreak (or the implicit one), fences are skipped, then the hart goes
     back to the saved pc (jalr with x0real). Ending anywhere else (a trap,
-    a jump) gives cmderr 3; the remaining word still runs (at the new pc)
-    and the hart still goes back. mepc shows the trap."""
+    a jump) gives cmderr 3; the remaining word does not run and the hart
+    goes back at once. mepc shows the trap."""
     env = await start(dut)
     await env.halt(1)
     h = env.h()
@@ -750,7 +750,7 @@ async def test_progbuf(dut):
                 assert err == ERR_EXC, f"{result}: cmderr {err}"
                 cover_cause("pb_trap" if result == "trap" else "pb_jump_away")
                 await env.clear_cmderr()
-                assert ran == relay + words + back, [hex(i) for i in ran]
+                assert ran == relay + words[:1] + back, [hex(i) for i in ran]
             else:
                 assert err == ERR_NONE, f"{result} at {pc:#x}: cmderr {err}"
                 body = [w for w in words[:end // 4 + (result == "fence")] if w != FENCE]

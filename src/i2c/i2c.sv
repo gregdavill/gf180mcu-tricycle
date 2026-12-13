@@ -134,12 +134,12 @@ module i2c (
       ack_o <= stb_i && !ack_o;
       scl_s <= {scl_s[0], scl_i};
       sda_s <= {sda_s[0], sda_i};
+      if (wbeat && bidx == 5'd0) begin
+        dat_ok <= !busy;
+      end
       if (wr) begin
         case (reg_adr)
           2'd0: begin
-            if (bidx == 5'd0) begin
-              dat_ok <= !busy;
-            end
             if (dat_ok) begin
               case (bidx)
                 5'd8:    c_start <= d;
