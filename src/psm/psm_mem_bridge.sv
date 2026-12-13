@@ -38,8 +38,8 @@ module psm_mem_bridge (
     .AW(10),
     .DW(32)
   ) u_reg_port (
-    .clk,
-    .rst_n,
+    .clk    (clk),
+    .rst_n  (rst_n),
     .rx_vld (reg_rx_vld),
     .rx     (reg_rx),
     .tx_vld (reg_tx_vld),
@@ -74,8 +74,8 @@ module psm_mem_bridge (
     .AW(22),
     .DW(32)
   ) u_mem_port (
-    .clk,
-    .rst_n,
+    .clk    (clk),
+    .rst_n  (rst_n),
     .rx_vld (mem_rx_vld),
     .rx     (mem_rx),
     .tx_vld (mem_tx_vld),

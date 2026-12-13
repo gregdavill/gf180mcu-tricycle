@@ -61,21 +61,21 @@ module sbus_tb;
     .N      (NM),
     .PRESENT(WIN)
   ) x (
-    .clk,
-    .rst_n,
-    .m_req,
-    .m_idx,
-    .m_mem,
-    .m_gnt,
-    .m_err,
-    .m_tx_vld,
-    .m_tx,
-    .m_rx_vld,
-    .m_rx,
-    .s_rx_vld,
-    .s_rx,
-    .s_tx_vld,
-    .s_tx
+    .clk     (clk),
+    .rst_n   (rst_n),
+    .m_req   (m_req),
+    .m_idx   (m_idx),
+    .m_mem   (m_mem),
+    .m_gnt   (m_gnt),
+    .m_err   (m_err),
+    .m_tx_vld(m_tx_vld),
+    .m_tx    (m_tx),
+    .m_rx_vld(m_rx_vld),
+    .m_rx    (m_rx),
+    .s_rx_vld(s_rx_vld),
+    .s_rx    (s_rx),
+    .s_tx_vld(s_tx_vld),
+    .s_tx    (s_tx)
   );
 
   int adr_errs[32];
@@ -94,22 +94,22 @@ module sbus_tb;
         .DW(DW),
         .AW(AW)
       ) u (
-        .clk,
-        .rst_n,
+        .clk    (clk),
+        .rst_n  (rst_n),
         .rx_vld (s_rx_vld[s]),
         .rx     (s_rx[s]),
         .tx_vld (s_tx_vld[s]),
         .tx     (s_tx[s]),
-        .stb,
-        .we,
-        .sel,
-        .adr,
-        .wbeat,
-        .d,
+        .stb    (stb),
+        .we     (we),
+        .sel    (sel),
+        .adr    (adr),
+        .wbeat  (wbeat),
+        .d      (d),
         .rbeat  (),
-        .bidx,
+        .bidx   (bidx),
         .rsp_end(),
-        .ack,
+        .ack    (ack),
         .err    (ERRW && adr[5:2] == 4'hf),
         .q      (rdat[bidx])
       );
@@ -119,15 +119,15 @@ module sbus_tb;
         .DW  (DW),
         .AW  (AW)
       ) m (
-        .clk,
-        .rst_n,
-        .stb,
-        .we,
-        .sel,
-        .adr,
-        .wdat,
-        .rdat,
-        .ack,
+        .clk     (clk),
+        .rst_n   (rst_n),
+        .stb     (stb),
+        .we      (we),
+        .sel     (sel),
+        .adr     (adr),
+        .wdat    (wdat),
+        .rdat    (rdat),
+        .ack     (ack),
         .adr_errs(adr_errs[s])
       );
     end else begin : off
@@ -165,8 +165,8 @@ module sbus_tb;
     logic [3:0] sel;
     logic we, stb, ack, err, sh, sd, bad;
     sbus_master u (
-      .clk,
-      .rst_n,
+      .clk   (clk),
+      .rst_n (rst_n),
       .wb_adr(adr),
       .wb_sel(sel),
       .wb_we (we),

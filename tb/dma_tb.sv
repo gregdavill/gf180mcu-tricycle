@@ -23,24 +23,24 @@ module tb_mem #(
     .AW(AW),
     .DW(32)
   ) u_port (
-    .clk,
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
-    .stb,
-    .we,
-    .sel,
-    .adr,
-    .wbeat,
-    .d,
-    .rbeat,
-    .bidx,
+    .clk    (clk),
+    .rst_n  (rst_n),
+    .rx_vld (rx_vld),
+    .rx     (rx),
+    .tx_vld (tx_vld),
+    .tx     (tx),
+    .stb    (stb),
+    .we     (we),
+    .sel    (sel),
+    .adr    (adr),
+    .wbeat  (wbeat),
+    .d      (d),
+    .rbeat  (rbeat),
+    .bidx   (bidx),
     .rsp_end(),
-    .ack,
+    .ack    (ack),
     .err    (ERR),
-    .q
+    .q      (q)
   );
   logic [31:0] mem        [256];
   logic [31:0] wd;
@@ -82,11 +82,11 @@ module dma_tb;
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
-    .clk,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx
+    .clk   (clk),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx)
   );
 
   logic m_req[2], m_mem[2], m_gnt[2], m_err[2], m_tx_vld[2], m_tx[2], m_rx_vld[2], m_rx[2];
@@ -104,21 +104,21 @@ module dma_tb;
     .N      (2),
     .PRESENT(PRESENT)
   ) u_xbar (
-    .clk,
-    .rst_n,
-    .m_req,
-    .m_idx,
-    .m_mem,
-    .m_gnt,
-    .m_err,
-    .m_tx_vld,
-    .m_tx,
-    .m_rx_vld,
-    .m_rx,
-    .s_rx_vld,
-    .s_rx,
-    .s_tx_vld,
-    .s_tx
+    .clk     (clk),
+    .rst_n   (rst_n),
+    .m_req   (m_req),
+    .m_idx   (m_idx),
+    .m_mem   (m_mem),
+    .m_gnt   (m_gnt),
+    .m_err   (m_err),
+    .m_tx_vld(m_tx_vld),
+    .m_tx    (m_tx),
+    .m_rx_vld(m_rx_vld),
+    .m_rx    (m_rx),
+    .s_rx_vld(s_rx_vld),
+    .s_rx    (s_rx),
+    .s_tx_vld(s_tx_vld),
+    .s_tx    (s_tx)
   );
   for (genvar k = 0; k < 32; k++) begin : g_off
     if (!PRESENT[k]) begin : g
@@ -131,8 +131,8 @@ module dma_tb;
   tb_mem #(
     .AW(10)
   ) u_r10 (
-    .clk,
-    .rst_n,
+    .clk   (clk),
+    .rst_n (rst_n),
     .rx_vld(s_rx_vld[10]),
     .rx    (s_rx[10]),
     .tx_vld(s_tx_vld[10]),
@@ -143,8 +143,8 @@ module dma_tb;
   tb_mem #(
     .AW(22)
   ) u_m16 (
-    .clk,
-    .rst_n,
+    .clk   (clk),
+    .rst_n (rst_n),
     .rx_vld(s_rx_vld[16]),
     .rx    (s_rx[16]),
     .tx_vld(s_tx_vld[16]),
@@ -156,21 +156,21 @@ module dma_tb;
     .AW  (10),
     .WAIT(40)
   ) u_r3 (
-    .clk,
-    .rst_n,
+    .clk   (clk),
+    .rst_n (rst_n),
     .rx_vld(s_rx_vld[3]),
     .rx    (s_rx[3]),
     .tx_vld(s_tx_vld[3]),
     .tx    (s_tx[3]),
-    .rd0,
-    .wr1
+    .rd0   (rd0),
+    .wr1   (wr1)
   );
   tb_mem #(
     .AW (10),
     .ERR(1)
   ) u_r5 (
-    .clk,
-    .rst_n,
+    .clk   (clk),
+    .rst_n (rst_n),
     .rx_vld(s_rx_vld[5]),
     .rx    (s_rx[5]),
     .tx_vld(s_tx_vld[5]),
@@ -183,11 +183,11 @@ module dma_tb;
   wire  [1:0] irq;
   dma dut (
     .clk_i   (clk),
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
+    .rst_n   (rst_n),
+    .rx_vld  (rx_vld),
+    .rx      (rx),
+    .tx_vld  (tx_vld),
+    .tx      (tx),
     .m_req   (m_req[0]),
     .m_idx   (m_idx[0]),
     .m_mem   (m_mem[0]),
@@ -197,8 +197,8 @@ module dma_tb;
     .m_tx    (m_tx[0]),
     .m_rx_vld(m_rx_vld[0]),
     .m_rx    (m_rx[0]),
-    .trig,
-    .irq
+    .trig    (trig),
+    .irq     (irq)
   );
 
   localparam logic [11:0] SRC = 12'h00, DST = 12'h04, CNT = 12'h08, CTRL = 12'h0C, STAT = 12'h10;

@@ -67,21 +67,21 @@ module psm_fifo #(
     .INST_ID(INST_ID),
     .COLMUX (COLMUX)
   ) u_ram (
-    .clk(clk),
-    .we1(push && !flush),
-    .a1 (wptr[AW-1:0]),
-    .d1 (wdata),
-    .a2 (flush ? '0 : rnext[AW-1:0]),
-    .q2 (head),
-    .wrck,
-    .wrstn,
-    .select_wir,
-    .capture_wr,
-    .shift_wr,
-    .update_wr,
-    .wsi,
-    .wso,
-    .mbist_mode
+    .clk       (clk),
+    .we1       (push && !flush),
+    .a1        (wptr[AW-1:0]),
+    .d1        (wdata),
+    .a2        (flush ? '0 : rnext[AW-1:0]),
+    .q2        (head),
+    .wrck      (wrck),
+    .wrstn     (wrstn),
+    .select_wir(select_wir),
+    .capture_wr(capture_wr),
+    .shift_wr  (shift_wr),
+    .update_wr (update_wr),
+    .wsi       (wsi),
+    .wso       (wso),
+    .mbist_mode(mbist_mode)
   );
 
 endmodule

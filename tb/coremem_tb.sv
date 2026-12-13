@@ -11,11 +11,11 @@ module coremem_tb;
   sbus_drv #(
     .AW(10)
   ) u_drv (
-    .clk,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx
+    .clk   (clk),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx)
   );
 
   logic [N-1:0] core_held = '1;
@@ -30,19 +30,19 @@ module coremem_tb;
     .NUM_CORES(N),
     .MEMSIZE  (512)
   ) dut (
-    .clk_i(clk),
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
-    .core_held,
-    .hold,
-    .cm_sel,
-    .cm_we,
-    .cm_adr,
-    .cm_wdat,
-    .cm_rdat
+    .clk_i    (clk),
+    .rst_n    (rst_n),
+    .rx_vld   (rx_vld),
+    .rx       (rx),
+    .tx_vld   (tx_vld),
+    .tx       (tx),
+    .core_held(core_held),
+    .hold     (hold),
+    .cm_sel   (cm_sel),
+    .cm_we    (cm_we),
+    .cm_adr   (cm_adr),
+    .cm_wdat  (cm_wdat),
+    .cm_rdat  (cm_rdat)
   );
 
   logic [  8:0] dbg_adr = 9'h0;

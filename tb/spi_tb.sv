@@ -7,11 +7,11 @@ module spi_tb;
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
-    .clk,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx
+    .clk   (clk),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx)
   );
 
   wire sck, mosi, cs_n, irq, busy;
@@ -19,18 +19,18 @@ module spi_tb;
   logic miso_q;
 
   spi dut (
-    .clk_i(clk),
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
-    .sck,
-    .mosi,
-    .cs_n,
-    .miso (miso_q),
-    .irq,
-    .busy
+    .clk_i (clk),
+    .rst_n (rst_n),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx),
+    .sck   (sck),
+    .mosi  (mosi),
+    .cs_n  (cs_n),
+    .miso  (miso_q),
+    .irq   (irq),
+    .busy  (busy)
   );
 
   localparam real TOUT = 6.0;

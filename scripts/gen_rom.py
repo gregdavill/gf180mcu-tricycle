@@ -78,12 +78,19 @@ module boot_rom #(
         .INST_ID(INST_ID),
         .EXP_SIG(32'h{sig:08x})
     ) u_rom (
-        .wrck, .wrstn, .select_wir, .capture_wr, .shift_wr, .update_wr, .wsi, .wso,
-        .clk,
-        .f_ce(ce),
-        .f_a (adr),
-        .f_q (rdt),
-        .mbist_mode
+        .wrck      (wrck),
+        .wrstn     (wrstn),
+        .select_wir(select_wir),
+        .capture_wr(capture_wr),
+        .shift_wr  (shift_wr),
+        .update_wr (update_wr),
+        .wsi       (wsi),
+        .wso       (wso),
+        .clk       (clk),
+        .f_ce      (ce),
+        .f_a       (adr),
+        .f_q       (rdt),
+        .mbist_mode(mbist_mode)
     );
 
 endmodule

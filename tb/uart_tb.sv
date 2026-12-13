@@ -7,11 +7,11 @@ module uart_tb;
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
-    .clk,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx
+    .clk   (clk),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx)
   );
 
   wire txd, irq_rx, irq_tx;
@@ -20,17 +20,17 @@ module uart_tb;
 
   logic dbg = 1'b0;
   uart dut (
-    .clk_i(clk),
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
-    .dbg,
-    .txd,
-    .rxd,
-    .irq_rx,
-    .irq_tx
+    .clk_i (clk),
+    .rst_n (rst_n),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx),
+    .dbg   (dbg),
+    .txd   (txd),
+    .rxd   (rxd),
+    .irq_rx(irq_rx),
+    .irq_tx(irq_tx)
   );
 
   localparam logic [11:0] DATA = 12'h0, STAT = 12'h4, CTRL = 12'h8, DIV = 12'hC;

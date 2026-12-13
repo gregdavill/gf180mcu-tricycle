@@ -305,6 +305,7 @@ check-rom: ## Rebuild the boot ROM image in fw/boot/build/check and compare it a
 	${RV_PREFIX}objcopy -O binary fw/boot/build/check/boot.elf fw/boot/build/check/boot.bin
 	python3 scripts/gen_rom.py fw/boot/build/check/boot.bin fw/boot/build/check/boot_rom.hex fw/boot/build/check/boot_rom.sv
 	cmp fw/boot/build/check/boot_rom.hex src/core/boot_rom.hex
+	cmp fw/boot/build/check/boot_rom.sv src/core/boot_rom.sv
 	python3 scripts/rom_syms.py ${RV_PREFIX}nm fw/boot/build/check/boot.elf fw/lib/rom.h fw/link/rom_syms.ld --check
 .PHONY: check-rom
 

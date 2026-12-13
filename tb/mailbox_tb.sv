@@ -9,11 +9,11 @@ module mailbox_tb;
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
-    .clk,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx
+    .clk   (clk),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx)
   );
 
   wire  [N-1:0] irq;
@@ -21,14 +21,14 @@ module mailbox_tb;
   mailbox #(
     .NUM_CORES(N)
   ) dut (
-    .clk_i(clk),
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
-    .dbg,
-    .irq_o(irq)
+    .clk_i (clk),
+    .rst_n (rst_n),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx),
+    .dbg   (dbg),
+    .irq_o (irq)
   );
 
   localparam logic [11:0] PEND = 12'h40, SET = 12'h44, CLR = 12'h48;

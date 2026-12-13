@@ -9,11 +9,11 @@ module timer_tb;
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
-    .clk,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx
+    .clk   (clk),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx)
   );
 
   logic [7:0] tin = 0;
@@ -26,11 +26,11 @@ module timer_tb;
     .NIN(8)
   ) dut (
     .clk_i    (clk),
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
+    .rst_n    (rst_n),
+    .rx_vld   (rx_vld),
+    .rx       (rx),
+    .tx_vld   (tx_vld),
+    .tx       (tx),
     .timer_out(tout),
     .timer_in (tin),
     .irq_o    (),

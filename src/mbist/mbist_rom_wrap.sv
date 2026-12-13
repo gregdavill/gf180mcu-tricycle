@@ -45,23 +45,23 @@ module mbist_rom_wrap #(
     .EXP_LOAD(EXP_LOAD),
     .CLK_GATE(CLK_GATE)
   ) u_bist (
-    .wrck,
-    .wrstn,
-    .select_wir,
-    .capture_wr,
-    .shift_wr,
-    .update_wr,
-    .wsi,
-    .wso,
-    .clk,
-    .f_ce,
-    .f_a,
-    .f_q,
-    .mbist_mode,
-    .m_clk,
-    .m_ce,
-    .m_a,
-    .m_q
+    .wrck      (wrck),
+    .wrstn     (wrstn),
+    .select_wir(select_wir),
+    .capture_wr(capture_wr),
+    .shift_wr  (shift_wr),
+    .update_wr (update_wr),
+    .wsi       (wsi),
+    .wso       (wso),
+    .clk       (clk),
+    .f_ce      (f_ce),
+    .f_a       (f_a),
+    .f_q       (f_q),
+    .mbist_mode(mbist_mode),
+    .m_clk     (m_clk),
+    .m_ce      (m_ce),
+    .m_a       (m_a),
+    .m_q       (m_q)
   );
 
   rom_block #(

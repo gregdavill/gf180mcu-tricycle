@@ -31,11 +31,11 @@ module psm_ram #(
       .DEPTH(DEPTH), .WIDTH(32), .ROW_LSB($clog2(COLMUX)), .INST_ID(INST_ID),
       .COLMUX(COLMUX), .P2_CLK_MUX(1'b0)
     ) u_mem (
-      .wrck, .wrstn, .select_wir, .capture_wr, .shift_wr, .update_wr, .wsi, .wso,
-      .clk,
+      .wrck(wrck), .wrstn(wrstn), .select_wir(select_wir), .capture_wr(capture_wr), .shift_wr(shift_wr), .update_wr(update_wr), .wsi(wsi), .wso(wso),
+      .clk(clk),
       .f_ce1(we1), .f_a1(a1), .f_d1(d1), .f_we1({4{we1}}), .f_q1(),
       .f_clk2(clk), .f_rst2_n(1'b1), .f_ce2(1'b1), .f_a2(a2), .f_q2(q2),
-      .mbist_mode
+      .mbist_mode(mbist_mode)
     );
   end else begin : g_nombist
     assign wso        = wsi;

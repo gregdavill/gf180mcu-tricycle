@@ -23,24 +23,24 @@ module tb_smem #(
     .AW(AW),
     .DW(32)
   ) u_port (
-    .clk,
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
-    .stb,
-    .we,
-    .sel,
-    .adr,
-    .wbeat,
-    .d,
-    .rbeat,
-    .bidx,
+    .clk    (clk),
+    .rst_n  (rst_n),
+    .rx_vld (rx_vld),
+    .rx     (rx),
+    .tx_vld (tx_vld),
+    .tx     (tx),
+    .stb    (stb),
+    .we     (we),
+    .sel    (sel),
+    .adr    (adr),
+    .wbeat  (wbeat),
+    .d      (d),
+    .rbeat  (rbeat),
+    .bidx   (bidx),
     .rsp_end(),
-    .ack,
+    .ack    (ack),
     .err    (ERR),
-    .q
+    .q      (q)
   );
   logic [31:0] mem[256];
   logic [31:0] wd;
@@ -79,22 +79,22 @@ module dbg_sba_tb;
     .PRESENT(PRESENT),
     .DBG    (32'h2)
   ) u_xbar (
-    .clk,
-    .rst_n(sys_rst_n && rst_n),
-    .m_req,
-    .m_idx,
-    .m_mem,
-    .m_gnt,
-    .m_err,
-    .m_tx_vld,
-    .m_tx,
-    .m_rx_vld,
-    .m_rx,
-    .s_rx_vld,
-    .s_rx,
-    .s_tx_vld,
-    .s_tx,
-    .s_dbg
+    .clk     (clk),
+    .rst_n   (sys_rst_n && rst_n),
+    .m_req   (m_req),
+    .m_idx   (m_idx),
+    .m_mem   (m_mem),
+    .m_gnt   (m_gnt),
+    .m_err   (m_err),
+    .m_tx_vld(m_tx_vld),
+    .m_tx    (m_tx),
+    .m_rx_vld(m_rx_vld),
+    .m_rx    (m_rx),
+    .s_rx_vld(s_rx_vld),
+    .s_rx    (s_rx),
+    .s_tx_vld(s_tx_vld),
+    .s_tx    (s_tx),
+    .s_dbg   (s_dbg)
   );
   for (genvar k = 0; k < 32; k++) begin : g_off
     if (!PRESENT[k]) begin : g
@@ -108,7 +108,7 @@ module dbg_sba_tb;
   tb_smem #(
     .AW(10)
   ) u_r1 (
-    .clk,
+    .clk     (clk),
     .rst_n   (brst),
     .rx_vld  (s_rx_vld[1]),
     .rx      (s_rx[1]),
@@ -120,7 +120,7 @@ module dbg_sba_tb;
   tb_smem #(
     .AW(22)
   ) u_m16 (
-    .clk,
+    .clk     (clk),
     .rst_n   (brst),
     .rx_vld  (s_rx_vld[16]),
     .rx      (s_rx[16]),
@@ -133,7 +133,7 @@ module dbg_sba_tb;
     .AW  (10),
     .WAIT(300)
   ) u_r3 (
-    .clk,
+    .clk     (clk),
     .rst_n   (brst),
     .rx_vld  (s_rx_vld[3]),
     .rx      (s_rx[3]),
@@ -146,7 +146,7 @@ module dbg_sba_tb;
     .AW (10),
     .ERR(1)
   ) u_r5 (
-    .clk,
+    .clk     (clk),
     .rst_n   (brst),
     .rx_vld  (s_rx_vld[5]),
     .rx      (s_rx[5]),
@@ -160,7 +160,7 @@ module dbg_sba_tb;
   logic [3:0] c_sel;
   logic c_we, c_stb = 0, c_ack, c_err, c_sh, c_sd, c_loc, c_idle;
   sbus_master u_core (
-    .clk,
+    .clk   (clk),
     .rst_n (brst),
     .wb_adr(c_adr),
     .wb_sel(c_sel),
@@ -235,16 +235,16 @@ module dbg_sba_tb;
   dbg_dm #(
     .NUM_HARTS(1)
   ) dut (
-    .clk,
-    .rst_n,
-    .req_tgl,
-    .req_addr,
-    .req_data,
-    .req_op,
-    .ack_tgl,
-    .rsp_data,
-    .ndmreset,
-    .sys_rst_n,
+    .clk              (clk),
+    .rst_n            (rst_n),
+    .req_tgl          (req_tgl),
+    .req_addr         (req_addr),
+    .req_data         (req_data),
+    .req_op           (req_op),
+    .ack_tgl          (ack_tgl),
+    .rsp_data         (rsp_data),
+    .ndmreset         (ndmreset),
+    .sys_rst_n        (sys_rst_n),
     .hart_dbg_rst     (),
     .hart_reset       (),
     .hart_haltreq     (),
@@ -252,7 +252,7 @@ module dbg_sba_tb;
     .hart_resethaltreq(),
     .hart_halted      (1'b0),
     .hart_in_reset    (1'b0),
-    .hart_pc,
+    .hart_pc          (hart_pc),
     .hart_exec        (),
     .hart_x0real      (),
     .inj_rdt          (),
@@ -268,7 +268,7 @@ module dbg_sba_tb;
     .cm_we            (),
     .cm_adr           (),
     .cm_wdat          (),
-    .cm_rdat,
+    .cm_rdat          (cm_rdat),
     .sb_req           (m_req[1]),
     .sb_idx           (m_idx[1]),
     .sb_mem           (m_mem[1]),

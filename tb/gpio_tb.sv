@@ -11,11 +11,11 @@ module gpio_tb;
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
-    .clk,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx
+    .clk   (clk),
+    .rx_vld(rx_vld),
+    .rx    (rx),
+    .tx_vld(tx_vld),
+    .tx    (tx)
   );
 
   logic [W-1:0] pin_in = '0, alt_out = '0, alt_dir = '0;
@@ -27,11 +27,11 @@ module gpio_tb;
     .INIT_ALT(INIT_ALT)
   ) dut (
     .clk_i      (clk),
-    .rst_n,
-    .rx_vld,
-    .rx,
-    .tx_vld,
-    .tx,
+    .rst_n      (rst_n),
+    .rx_vld     (rx_vld),
+    .rx         (rx),
+    .tx_vld     (tx_vld),
+    .tx         (tx),
     .alt_in_o   (alt_in),
     .alt_out_i  (alt_out),
     .alt_dir_i  (alt_dir),
