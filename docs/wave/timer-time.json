@@ -1,0 +1,6 @@
+{"signal": [
+{"name": "clk", "wave": "hlhlhlhlhlhlhlhlhlhl"},
+{"name": "TIME", "wave": "=.=.=.=.=.=.=.=.=.=.", "data": ["3CF", "3D0", "3D1", "3D2", "3D3", "3D4", "3D5", "3D6", "3D7", "3D8"]},
+{"name": "TIMECMP", "wave": "=...................", "data": ["3D2"]},
+{"name": "STATUS.TCMP", "wave": "0.......1..........."}
+]}

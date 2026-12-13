@@ -1,0 +1,140 @@
+// Shared: watchdog and reset-cause registers (in SYSCTL, 0x4000_F000).
+// Included by the spec and the TRM watchdog sections. Source:
+// src/sysctl/sysctl.sv.
+
+The watchdog and reset-cause registers are in the SYSCTL window (0x4000_F000, <<tab-wdt-map>>).
+
+[[tab-wdt-map]]
+.Watchdog and reset-cause register map (SYSCTL)
+[cols="2,3,2,3,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x20 |WDT_CTRL |RW |0 |Control
+|0x24 |WDT_LOAD |RW |0x0000_FFFF |Reload value
+|0x28 |WDT_KICK |WO |- |Kick
+|0x2C |WDT_STAT |RO |0 |Counter value
+|0x30 |RSTCAUSE |W1C |0 |Reset cause
+|===
+
+Use `sw` for all watchdog writes. The watchdog ignores the byte lanes.
+
+[[reg-wdt-ctrl]]
+[discrete]
+==== WDT_CTRL (offset 0x20)
+
+WDT_CTRL starts, locks and sets up the early warning of the watchdog.
+
+[[fig-wdt-reg-ctrl]]
+.WDT_CTRL
+[wavedrom, target=reg-wdt-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'EN', attr: 'RW'},
+  {bits: 1, name: 'LOCK', type: 3, attr: 'W1S'},
+  {bits: 1, name: 'IRQ_EN', attr: 'RW'},
+  {bits: 21},
+  {bits: 8, name: 'KEY = 0x5A', type: 3, attr: 'WO'}
+], config: {lanes: 2}}
+....
+
+[[tab-wdt-reg-ctrl]]
+.WDT_CTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |EN |RW |0 |1: the watchdog runs.
+|[1] |LOCK |W1S |0 |1: WDT_CTRL and WDT_LOAD are locked until the next reset. LOCK can only be set: while LOCK = 1, WDT_CTRL writes have no effect, so LOCK stays 1 until the next reset.
+|[2] |IRQ_EN |RW |0 |1: early warning interrupt.
+|[23:3] |- |- |0 |Reserved.
+|[31:24] |KEY |WO |0 |A write takes effect only with KEY = 0x5A. Reads return bits [2:0] only (KEY and the reserved bits read 0).
+|===
+
+[[reg-wdt-load]]
+[discrete]
+==== WDT_LOAD (offset 0x24)
+
+WDT_LOAD is the reload value of the counter.
+
+[[fig-wdt-reg-16]]
+.WDT_LOAD, WDT_KICK and WDT_STAT
+[wavedrom, target=reg-wdt-16, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'LOAD (RW) / KICK (WO) / COUNT (RO)'},
+  {bits: 16}
+], config: {lanes: 2}}
+....
+
+[[tab-wdt-reg-load]]
+.WDT_LOAD fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |LOAD |RW |0xFFFF |Reload value, in ticks. A write has no effect while LOCK = 1.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-wdt-kick]]
+[discrete]
+==== WDT_KICK (offset 0x28)
+
+A write to WDT_KICK reloads the counter or forces a reset. It has the layout shown in <<fig-wdt-reg-16>>.
+
+[[tab-wdt-reg-kick]]
+.WDT_KICK fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |KICK |WO |- |Write 0xA5C3: load the counter from WDT_LOAD. Any other value while EN = 1: reset at once. Reads 0.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-wdt-stat]]
+[discrete]
+==== WDT_STAT (offset 0x2C)
+
+WDT_STAT shows the counter. It has the layout shown in <<fig-wdt-reg-16>>.
+
+[[tab-wdt-reg-stat]]
+.WDT_STAT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |COUNT |RO |0 |Counter value.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-wdt-rstcause]]
+[discrete]
+==== RSTCAUSE (offset 0x30)
+
+RSTCAUSE records the source of the last reset.
+
+[[fig-wdt-reg-rstcause]]
+.RSTCAUSE
+[wavedrom, target=reg-wdt-rstcause, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'WDT', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'DBG', type: 3, attr: 'W1C'},
+  {bits: 30}
+], config: {lanes: 2}}
+....
+
+[[tab-wdt-reg-rstcause]]
+.RSTCAUSE fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |WDT |W1C |0 |1: the last reset was from the watchdog. Write 1 to clear.
+|[1] |DBG |W1C |0 |1: the last reset was from the debugger (`ndmreset`). Write 1 to clear.
+|[31:2] |- |- |0 |Reserved. Read 0.
+|===
+
+The pad reset clears the WDT and DBG bits. A watchdog or debugger reset does not clear them.

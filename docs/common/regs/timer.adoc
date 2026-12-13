@@ -1,0 +1,259 @@
+// Shared: TIMER0 register map (0x4000_9000). Included by the spec and the
+// TRM timer sections. Source: src/timer/timer.sv.
+
+The TIMER0 registers are at 0x4000_9000 (<<tab-timer-map>>).
+
+[[tab-timer-map]]
+.TIMER0 register map
+[cols="2,3,2,2,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 |CTRL |RW |0 |Channel run bits
+|0x04 |STATUS |W1C |0 |Event flags
+|0x08 |PRESCALE |RW |0 |Tick divider
+|0x10 + 0x10 x c |CFG__c__ |RW |0 |Channel c configuration
+|0x14 + 0x10 x c |CNT__c__ |RW |- |Channel c counter
+|0x18 + 0x10 x c |TOP__c__ |RW |- |Channel c reload value
+|0x1C + 0x10 x c |CMP__c__ |RW |- |Channel c compare value
+|0x80 |TIME |RO |0 |Timebase
+|0x84 |TIMECMP |RW |0xFFFF_FFFF |Timebase compare
+|0x88 |CTRL_SET |W1S |- |Set run bits
+|0x8C |CTRL_CLR |W1C |- |Clear run bits
+|===
+
+c = 0 to 3.
+The channel registers and CTRL, STATUS, PRESCALE, CTRL_SET and CTRL_CLR are 16 bits. Use `sw` or `sh`. Bits [31:16] read 0.
+TIME and TIMECMP are 32 bits. Use `lw` and `sw`.
+The timer decodes only address bits [7:2]. The 256-byte register block repeats in the 4 KB window.
+Offsets 0x50-0x7F and 0x90-0xFF read 0. Writes to them have no effect.
+
+[[reg-timer-ctrl]]
+[discrete]
+==== CTRL (offset 0x00)
+
+CTRL starts and stops the four channels. CTRL_SET and CTRL_CLR change single RUN bits.
+
+[[fig-timer-reg-ctrl]]
+.CTRL, CTRL_SET and CTRL_CLR (RUN is RW in CTRL, W1S in CTRL_SET and W1C in CTRL_CLR)
+[wavedrom, target=reg-timer-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 4, name: 'RUN', attr: 'RW'},
+  {bits: 12}
+], config: {lanes: 1}}
+....
+
+[[tab-timer-reg-ctrl]]
+.TIMER0 CTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[3:0] |RUN |RW |0 |Bit c = 1: channel c counts. One write can start several channels together. A one-shot channel clears its RUN bit when it stops.
+|[31:4] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-timer-status]]
+[discrete]
+==== STATUS (offset 0x04)
+
+STATUS holds the event flags of the channels and of the timebase.
+
+[[fig-timer-reg-status]]
+.STATUS
+[wavedrom, target=reg-timer-status, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 4, name: 'WRAP', type: 3, attr: 'W1C'},
+  {bits: 4, name: 'CAP', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'TCMP', type: 3, attr: 'W1C'},
+  {bits: 7}
+], config: {lanes: 1}}
+....
+
+[[tab-timer-reg-status]]
+.TIMER0 STATUS fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[3:0] |WRAP |W1C |0 |Bit c = 1: channel c reached 0 and reloaded. Write 1 to clear.
+|[7:4] |CAP |W1C |0 |Bit c = 1: channel c captured. Write 1 to clear.
+|[8] |TCMP |W1C |0 |1: TIME was equal to TIMECMP. Write 1 to clear.
+|[31:9] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-timer-prescale]]
+[discrete]
+==== PRESCALE (offset 0x08)
+
+PRESCALE divides the pass rate of the channels.
+
+[[fig-timer-reg-prescale]]
+.PRESCALE
+[wavedrom, target=reg-timer-prescale, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8, name: 'PRESCALE', attr: 'RW'},
+  {bits: 8}
+], config: {lanes: 1}}
+....
+
+[[tab-timer-reg-prescale]]
+.TIMER0 PRESCALE fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |PRESCALE |RW |0 |One tick every PRESCALE + 1 passes. One pass is 16 clocks.
+|[31:8] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-timer-cfg]]
+[discrete]
+==== CFG__c__ (offset 0x10 + 0x10 x c)
+
+CFG__c__ sets the mode of channel c: one-shot, PWM polarity, capture and gate.
+
+[[fig-timer-reg-cfg]]
+.CFG__c__
+[wavedrom, target=reg-timer-cfg, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'ONESHOT', attr: 'RW'},
+  {bits: 1, name: 'INVERT', attr: 'RW'},
+  {bits: 1, name: 'CAPEN', attr: 'RW'},
+  {bits: 1, name: 'CAPFALL', attr: 'RW'},
+  {bits: 1, name: 'GATE', attr: 'RW'},
+  {bits: 3, name: 'spare', attr: 'RW'},
+  {bits: 3, name: 'INSEL', attr: 'RW'},
+  {bits: 5}
+], config: {lanes: 1}}
+....
+
+[[tab-timer-cfg]]
+.CFG__c__ fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |ONESHOT |RW |0 |1 = stop (clear RUN) at the first wrap.
+|[1] |INVERT |RW |0 |1 = invert the PWM output.
+|[2] |CAPEN |RW |0 |1 = an edge on the selected input copies CNT into CMP and sets STATUS.CAP.
+|[3] |CAPFALL |RW |0 |0 = capture on the rising edge. 1 = capture on the falling edge.
+|[4] |GATE |RW |0 |1 = count only while the selected input is high.
+|[7:5] |spare |RW |0 |Stored and read back. No function.
+|[10:8] |INSEL |RW |0 |Input for capture and gate: 0-7 = GPIO A18-A25.
+|[15:11] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-timer-cnt]]
+[discrete]
+==== CNT__c__ (offset 0x14 + 0x10 x c)
+
+CNT__c__ is the counter of channel c. It has no reset: write it before you start the channel.
+
+[[tab-timer-reg-cnt]]
+.TIMER0 CNT__c__ fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |CNT |RW |- |Counter value.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-timer-top]]
+[discrete]
+==== TOP__c__ (offset 0x18 + 0x10 x c)
+
+TOP__c__ is the reload value of channel c. It has no reset: write it before you start the channel.
+
+[[tab-timer-reg-top]]
+.TIMER0 TOP__c__ fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |TOP |RW |- |Reload value.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-timer-cmp]]
+[discrete]
+==== CMP__c__ (offset 0x1C + 0x10 x c)
+
+CMP__c__ is the compare value of channel c. It has no reset: write it before you start the channel.
+
+[[tab-timer-reg-cmp]]
+.TIMER0 CMP__c__ fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |CMP |RW |- |Compare value. Capture writes CNT into CMP.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-timer-time]]
+[discrete]
+==== TIME (offset 0x80)
+
+TIME is the free-running timebase.
+
+[[tab-timer-reg-time]]
+.TIMER0 TIME fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |TIME |RO |0 |Timebase. Increments by 1 at each clock from reset. A read returns the value at the access strobe, at the end of the request frame (all 32 bits from the same clock). Writes have no effect.
+|===
+
+[[reg-timer-timecmp]]
+[discrete]
+==== TIMECMP (offset 0x84)
+
+TIMECMP is the compare value of the timebase.
+
+[[tab-timer-reg-timecmp]]
+.TIMER0 TIMECMP fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |TIMECMP |RW |0xFFFF_FFFF |Timebase compare. When TIME = TIMECMP, STATUS.TCMP is set. A write clears STATUS.TCMP. Byte writes change only the selected bytes.
+|===
+
+[[reg-timer-ctrl-set]]
+[discrete]
+==== CTRL_SET (offset 0x88)
+
+CTRL_SET starts channels without a read-modify-write. It has the layout of CTRL (<<fig-timer-reg-ctrl>>).
+
+[[tab-timer-reg-ctrl-set]]
+.TIMER0 CTRL_SET fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[3:0] |RUN |W1S |- |Write 1: set these RUN bits. Bits written as 0 do not change. Reads return CTRL.
+|[31:4] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-timer-ctrl-clr]]
+[discrete]
+==== CTRL_CLR (offset 0x8C)
+
+CTRL_CLR stops channels without a read-modify-write. It has the layout of CTRL (<<fig-timer-reg-ctrl>>).
+
+[[tab-timer-reg-ctrl-clr]]
+.TIMER0 CTRL_CLR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[3:0] |RUN |W1C |- |Write 1: clear these RUN bits. Bits written as 0 do not change. Reads return CTRL.
+|[31:4] |- |- |0 |Reserved. Read 0.
+|===

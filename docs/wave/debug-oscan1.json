@@ -1,0 +1,12 @@
+{ "signal": [
+  {"name": "TCKC", "wave": "lhlhlhlhlhlhlhlhlhlhlhlhlhlhlhlhlhl"},
+  {"name": "TMSC", "wave": "1.0.x.0...1...0...1.0...1.0.....1.0"},
+  {"name": "TMSC carries", "wave": "=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=.=", "data": ["nTDI", "TMS", "TDO", "nTDI", "TMS", "TDO", "nTDI", "TMS", "TDO", "nTDI", "TMS", "TDO", "nTDI", "TMS", "TDO", "nTDI", "TMS", "TDO"]},
+  {"name": "TMSC driver", "wave": "=...=.=...=.=...=.=...=.=...=.=...=", "data": ["host", "chip", "host", "chip", "host", "chip", "host", "chip", "host", "chip", "host", "chip"]},
+  {},
+  {"name": "TCK", "wave": "0....10....10....10....10....10...."},
+  {"name": "TMS", "wave": "0................................1."},
+  {"name": "TDI", "wave": "0......1.....0.................1..."},
+  {"name": "TDO", "wave": "x.....1.....0......................"},
+  {"name": "TAP state", "wave": "7....7.............................", "data": ["CapIR", "ShIR"]}
+] }

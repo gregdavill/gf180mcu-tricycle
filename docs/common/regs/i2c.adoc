@@ -1,0 +1,144 @@
+// I2C master register map (src/i2c/i2c.sv), shared by the spec
+// (sections/i2c.adoc) and the TRM (sections/i2c.adoc).
+// Included under a "Registers" heading.
+
+The I2C register window is at 0x4000_C000 (<<tab-i2c-map>>).
+
+[[tab-i2c-map]]
+.I2C register map
+[cols="2,3,2,3,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 |CMD |RW |- |Command and data byte
+|0x04 |STAT |RO, W1C |0x0000_0000 |Status flags
+|0x08 |CTRL |RW |0x0000_A000 |Interrupt enable and timeout
+|0x0C |DIV |RW |0x0000_007C |SCL divider
+|===
+
+The data path is 16 bits: bits [31:16] read 0 and are ignored in writes.
+Byte and half-word writes change only the selected bytes.
+Offsets 0x10-0xFFF read 0. Writes to them have no effect.
+
+[[reg-i2c-cmd]]
+[discrete]
+==== CMD (offset 0x00)
+
+A write starts a command: START, a byte write or a byte read, and STOP, in this order. Each part is optional.
+A read returns the data byte.
+
+[[fig-i2c-reg-cmd]]
+.I2C CMD register (write)
+[wavedrom, target=i2c-reg-cmd, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8, name: 'DATA', attr: 'RW'},
+  {bits: 1, name: 'START', type: 3, attr: 'WO'},
+  {bits: 1, name: 'WRITE', type: 3, attr: 'WO'},
+  {bits: 1, name: 'READ', type: 3, attr: 'WO'},
+  {bits: 1, name: 'STOP', type: 3, attr: 'WO'},
+  {bits: 1, name: 'NACK', type: 3, attr: 'WO'}
+], config: {lanes: 1}}
+....
+
+[[tab-i2c-reg-cmd]]
+.I2C CMD fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |DATA |RW |- |Write: the byte to write. Read: the byte that the last READ received (after a WRITE: the byte seen on SDA).
+|[8] |START |WO |0 |1: send START first, or a repeated START if the master holds the bus (STAT.HELD = 1).
+|[9] |WRITE |WO |0 |1: write DATA, MSB first, then read the ACK bit of the slave into STAT.NACK.
+|[10] |READ |WO |0 |1: read a byte, then send ACK (or NACK with bit 12). WRITE has priority over READ.
+|[11] |STOP |WO |0 |1: send STOP last.
+|[12] |NACK |WO |0 |With READ: send NACK after the byte (for the last byte).
+|[31:13] |- |- |0 |Reserved.
+|===
+
+The master takes a CMD write only while STAT.BUSY = 0. A write while BUSY = 1 is lost.
+Bits [12:8] read 0.
+
+[[reg-i2c-stat]]
+[discrete]
+==== STAT (offset 0x04)
+
+The command status.
+
+[[fig-i2c-reg-stat]]
+.I2C STAT register
+[wavedrom, target=i2c-reg-stat, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'NACK', type: 2, attr: 'RO'},
+  {bits: 1, name: 'AL', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'DONE', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'HELD', type: 2, attr: 'RO'},
+  {bits: 1, name: 'TO', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'BBUSY', type: 3, attr: 'W1C'},
+  {bits: 9}
+], config: {lanes: 1}}
+....
+
+[[tab-i2c-reg-stat]]
+.I2C STAT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |BUSY |RO |0 |1: a command is in progress, or its START waits for a free bus. The inverse is DMA trigger 4.
+|[1] |NACK |RO |0 |1: the slave did not acknowledge the last WRITE. A command with WRITE or READ clears it.
+|[2] |AL |W1C |0 |1: arbitration lost. SDA was low while the master released it during a WRITE. The command ends, and both lines are released. Write 1 to clear.
+|[3] |DONE |W1C |0 |1: a command has ended. Write 1 to clear. A new command also clears it. With CTRL.IE, it is the interrupt (CLIC source 27).
+|[4] |HELD |RO |0 |1: the master holds the bus (SCL low between commands), from START until STOP.
+|[5] |TO |W1C |0 |1: a timeout ended the command (CTRL.TOUT): SCL held low by another device, or no free bus for a START. DONE is set and both lines are released. Write 1 to clear.
+|[6] |BBUSY |W1C |0 |1: bus busy. The master saw a START on the bus (from any master, its own included) and no STOP since. Write 1 to clear, for a bus that another master left without a STOP. A START while HELD = 0 waits until BBUSY = 0.
+|[31:7] |- |- |0 |Reserved.
+|===
+
+[[reg-i2c-ctrl]]
+[discrete]
+==== CTRL (offset 0x08)
+
+The interrupt enable and the timeout.
+
+[[fig-i2c-reg-ctrl]]
+.I2C CTRL register
+[wavedrom, target=i2c-reg-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'IE', attr: 'RW'},
+  {bits: 7},
+  {bits: 8, name: 'TOUT', attr: 'RW'},
+  {bits: 16}
+], config: {lanes: 2}}
+....
+
+[[tab-i2c-reg-ctrl]]
+.I2C CTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |IE |RW |0 |1: interrupt (CLIC source 27) while STAT.DONE = 1.
+|[7:1] |- |- |0 |Reserved.
+|[15:8] |TOUT |RW |0xA0 |Timeout in units of 64 quarter periods (16 SCL periods): the time that the master waits while another device holds SCL low, or while a START waits for a free bus (STAT.TO). 0: no timeout. The reset value gives 25.6 ms at 100 kHz and 6.3 ms at 400 kHz.
+|[31:16] |- |- |0 |Reserved.
+|===
+
+[[reg-i2c-div]]
+[discrete]
+==== DIV (offset 0x0C)
+
+The SCL frequency.
+
+[[tab-i2c-reg-div]]
+.I2C DIV fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |DIV |RW |0x7C |Quarter of the SCL period in clocks, minus 1: SCL = f~clk~ / (4 x (DIV + 1)), less the rise time and the loop delay. The reset value gives 100 kHz at {fclk}; 0x1E gives 400 kHz. Use 4 or more.
+|[31:8] |- |- |0 |Reserved.
+|===

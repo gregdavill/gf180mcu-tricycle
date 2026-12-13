@@ -1,0 +1,29 @@
+// GRAM memory map and organisation, shared by the spec (sections/gram.adoc)
+// and the TRM (sections/gram.adoc). GRAM has no registers.
+// Source: src/gram/gram.sv.
+
+GRAM has no control registers.
+Its window (register window 1, 0x4000_1000) contains only the RAM (<<tab-gram-map>>).
+The RAM is 2 KB (512 words). Byte, half-word and word accesses are permitted.
+The alias at 0x800-0xFFF repeats 0x000-0x7FF: address bit 11 is not decoded.
+
+[[tab-gram-map]]
+.GRAM window map
+[cols="3,2,2,2,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x000-0x7FF |GRAM |RW |- |2 KB data RAM
+|0x800-0xFFF |- |RW |- |Alias of GRAM
+|===
+
+Four `R1W8T_Block_512x8` SRAM macros side by side make a 32-bit wide memory (<<fig-gram-org>>).
+Macro `g_mem[b]` holds byte b of each word: byte offset 4 x w + b is in word w of macro b.
+Offset bits [10:2] select the word (macro address `a1`), and bits [1:0] select the byte lane.
+A word access uses all four macros.
+A byte or half-word write enables only the macros of the selected byte lanes (`ce1[b]`).
+A read always enables all four macros, and the response always carries the whole word.
+
+[[fig-gram-org]]
+.GRAM organisation: four byte-wide macros make one 32-bit word
+image::{dia}/gram-org.drawio.svg[GRAM organisation,pdfwidth={diagram-scale}]

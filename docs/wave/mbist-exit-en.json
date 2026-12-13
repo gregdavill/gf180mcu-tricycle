@@ -1,0 +1,15 @@
+{ "signal": [
+  ["TCK domain",
+    {"name": "TCK", "wave": "l..h..l..h..l..h..l..h..l..h.."},
+    {"name": "TAP state", "wave": "7..7.....7....................", "data": ["Ex1DR", "UpDR", "RTI"]},
+    {"name": "UpdateWR", "wave": "0..1.....0...................."},
+    {"name": "MB_CTRL", "wave": "4.....4.......................", "data": ["31", "30"]}
+  ],
+  {},
+  ["clk domain",
+    {"name": "clk", "wave": "hlhlhlhlhlhlhlhlhlhlhlhlhlhlhl"},
+    {"name": "en_s", "wave": "1.........0..................."},
+    {"name": "engine", "wave": "7...........7.................", "data": ["DONE", "IDLE"]},
+    {"name": "mbist_mode", "wave": "1.........0..................."}
+  ]
+] }

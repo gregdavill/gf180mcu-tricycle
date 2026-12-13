@@ -1,0 +1,229 @@
+// Shared: GPIO register map (GPIO A at 0x4000_3000, GPIO B at 0x4000_4000).
+// Included by the spec and the TRM GPIO sections. Source: src/gpio/gpio.sv.
+
+<<tab-gpio-map>> gives the GPIO registers of GPIO A (0x4000_3000) and GPIO B (0x4000_4000).
+The offsets are the same in both ports.
+
+[[tab-gpio-map]]
+.GPIO register map
+[cols="2,3,2,3,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 |OUT |RW |0 |Output value
+|0x04 |OUT_SET |W1S |- |Set output bits
+|0x08 |OUT_CLR |W1C |- |Clear output bits
+|0x0C |OUT_TOG |W1T |- |Toggle output bits
+|0x10 |DIR |RW |0 |Direction
+|0x14 |DIR_SET |W1S |- |Set direction bits
+|0x18 |DIR_CLR |W1C |- |Clear direction bits
+|0x1C |DIR_TOG |W1T |- |Toggle direction bits
+|0x20 |PU |WO |A: 0x4000_00C4, B: 0 |Pull-up enable
+|0x30 |PD |WO |0 |Pull-down enable
+|0x40 |IN |RO |- |Pin level
+|0x80 |SLEW |WO |all 1 |Slew rate
+|0x84 |SCHMIT |WO |all 1 |Input type
+|0x88 |ALT |RW |A: 0x0000_00FC, B: 0 |Alternate function
+|0x8C |ALT_SET |W1S |- |Set alternate bits
+|0x90 |ALT_CLR |W1C |- |Clear alternate bits
+|0xA0 |IRQ_PEND |RW1C |0 |Interrupt pending
+|0x100 + 4 x c |IRQ_CFG__c__ |WO |0 (off) |Interrupt configuration
+|===
+
+W1T: a write of 1 inverts the bit. A write of 0 has no effect.
+All other offsets read 0. Writes to them have no effect.
+The 4 KB window has no aliases.
+A write changes only the pins in the written byte lanes. Byte and half-word stores are permitted.
+
+Each register has one bit for each pin: bit _n_ is pin _n_ of the port.
+GPIO A uses bits [31:0] (pads 0-31).
+GPIO B uses bits [19:0] (pads 32-51). Its bits [31:20] read 0 and writes to them have no effect (<<fig-gpio-reg>>).
+All registers have the layout of <<fig-gpio-reg>>.
+
+[[fig-gpio-reg]]
+.GPIO register layout (GPIO B; GPIO A uses all 32 bits)
+[wavedrom, target=reg-gpio, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'PIN[15:0]: one bit for each pin'},
+  {bits: 4, name: '[19:16]'},
+  {bits: 12}
+], config: {lanes: 2}}
+....
+
+[[reg-gpio-out]]
+[discrete]
+==== OUT, OUT_SET, OUT_CLR, OUT_TOG (offsets 0x00, 0x04, 0x08, 0x0C)
+
+OUT holds the output value of each pin. OUT_SET, OUT_CLR and OUT_TOG change single bits of OUT without a read-modify-write.
+
+[[tab-gpio-reg-out]]
+.GPIO OUT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |OUT |RW |0 |Output value of each pin (used when DIR = 1 and ALT = 0).
+|[31:0] |OUT_SET |W1S |- |Sets the OUT bits written as 1. Reads OUT.
+|[31:0] |OUT_CLR |W1C |- |Clears the OUT bits written as 1. Reads OUT.
+|[31:0] |OUT_TOG |W1T |- |Inverts the OUT bits written as 1. Reads OUT.
+|===
+
+OUT_SET, OUT_CLR and OUT_TOG change only the bits written as 1. Use them when more than one core uses the same port.
+
+[[reg-gpio-dir]]
+[discrete]
+==== DIR, DIR_SET, DIR_CLR, DIR_TOG (offsets 0x10, 0x14, 0x18, 0x1C)
+
+DIR holds the direction of each pin. DIR_SET, DIR_CLR and DIR_TOG change single bits of DIR without a read-modify-write.
+
+[[tab-gpio-reg-dir]]
+.GPIO DIR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |DIR |RW |0 |Direction: 1 = output, 0 = input.
+|[31:0] |DIR_SET |W1S |- |Sets the DIR bits written as 1. Reads DIR.
+|[31:0] |DIR_CLR |W1C |- |Clears the DIR bits written as 1. Reads DIR.
+|[31:0] |DIR_TOG |W1T |- |Inverts the DIR bits written as 1. Reads DIR.
+|===
+
+[[reg-gpio-pu]]
+[discrete]
+==== PU (offset 0x20)
+
+PU enables the pull-up of each pin. It has no SET or CLR alias.
+
+[[tab-gpio-reg-pu]]
+.GPIO PU fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |PU |WO |A: 0x4000_00C4, B: 0 |Pull-up enable of each pin. Reads 0.
+|===
+
+[[reg-gpio-pd]]
+[discrete]
+==== PD (offset 0x30)
+
+PD enables the pull-down of each pin. It has no SET or CLR alias.
+
+[[tab-gpio-reg-pd]]
+.GPIO PD fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |PD |WO |0 |Pull-down enable of each pin. Reads 0.
+|===
+
+[[reg-gpio-in]]
+[discrete]
+==== IN (offset 0x40)
+
+IN shows the level of each pin.
+
+[[tab-gpio-reg-in]]
+.GPIO IN fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |IN |RO |- |Pin level, from the input flop at the pad. IN has two synchroniser stages: the pad input flop and the scan flop in the GPIO cell. While a pin drives (DIR = 1, or ALT with output enable), its input buffer is off: do not use IN to read back an output pin.
+|===
+
+[[reg-gpio-slew]]
+[discrete]
+==== SLEW (offset 0x80)
+
+SLEW sets the slew rate of each pad. It has no SET or CLR alias.
+
+[[tab-gpio-reg-slew]]
+.GPIO SLEW fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |SLEW |WO |all 1 |Slew rate: 1 = slow, 0 = fast. Reads 0.
+|===
+
+[[reg-gpio-schmit]]
+[discrete]
+==== SCHMIT (offset 0x84)
+
+SCHMIT sets the input type of each pad. It has no SET or CLR alias.
+
+[[tab-gpio-reg-schmit]]
+.GPIO SCHMIT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |SCHMIT |WO |all 1 |Input type: 1 = Schmitt trigger, 0 = CMOS. Reads 0.
+|===
+
+PU, PD, SLEW and SCHMIT are write-only and have no SET or CLR aliases. One core (for example, the boot code of core 0) must set them up. Keep a copy in software if you change single bits.
+
+[[reg-gpio-alt]]
+[discrete]
+==== ALT, ALT_SET, ALT_CLR (offsets 0x88, 0x8C, 0x90)
+
+ALT gives each pin to its alternate function. ALT_SET and ALT_CLR change single bits of ALT without a read-modify-write.
+
+[[tab-gpio-reg-alt]]
+.GPIO ALT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |ALT |RW |A: 0x0000_00FC, B: 0 |1 = the pin belongs to its alternate function (<<tab-pin-functions>>).
+|[31:0] |ALT_SET |W1S |- |Sets the ALT bits written as 1. Reads ALT.
+|[31:0] |ALT_CLR |W1C |- |Clears the ALT bits written as 1. Reads ALT.
+|===
+
+[[reg-gpio-irq-pend]]
+[discrete]
+==== IRQ_PEND (offset 0xA0)
+
+IRQ_PEND shows the interrupt pending bit of each pin (<<sec-trm-gpio-irq>>).
+
+[[tab-gpio-reg-irq-pend]]
+.GPIO IRQ_PEND fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |PEND |RW1C |0 |1 = the pin has an interrupt pending and drives its line. In an edge mode the bit is set by the edge and a write of 1 clears it; an edge in the same clock as the clear wins. In a level mode the bit follows the pin (inverted with INV) and writes have no effect. Off: 0.
+|===
+
+[[reg-gpio-irq-cfg]]
+[discrete]
+==== IRQ_CFG__c__ (offsets 0x100-0x17C)
+
+The 32 IRQ_CFG registers set the interrupt configuration of pins. The configuration c is the word offset of the register: c = (offset - 0x100) / 4.
+A write gives configuration c to the pins written as 1 and clears their IRQ_PEND bits. The other pins keep theirs.
+
+[[fig-gpio-reg-irq-cfg]]
+.Configuration c, encoded in the offset of IRQ_CFG
+[wavedrom, target=reg-gpio-irq-cfg, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 2, name: 'MODE'},
+  {bits: 1, name: 'INV'},
+  {bits: 2, name: 'LINE'}
+], config: {lanes: 1, bits: 5}}
+....
+
+[[tab-gpio-reg-irq-cfg]]
+.GPIO IRQ_CFG__c__ fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |PINS |WO |- |1 = the pin takes configuration c. 0 = the pin keeps its configuration. Reads 0.
+|c[1:0] |MODE |- |0 |0: off. 1: level. 2: edge. 3: both edges.
+|c[2] |INV |- |- |Level: 0 = high, 1 = low. Edge: 0 = rising, 1 = falling. No effect with MODE = 3.
+|c[4:3] |LINE |- |- |Interrupt line 0-3 of the port (CLIC sources 16-19 for GPIO A, 20-23 for GPIO B).
+|===

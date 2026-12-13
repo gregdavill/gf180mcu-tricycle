@@ -1,0 +1,161 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const MODS = path.join(__dirname, '../.node/lib/node_modules/wavedrom-cli/node_modules');
+const req = m => require(path.join(MODS, m));
+const json5 = req('json5');
+
+const NAME_COL = 120;
+{
+  const Module = require('module');
+  const file = require.resolve(path.join(MODS, 'wavedrom/lib/render-signal.js'));
+  const code = fs.readFileSync(file, 'utf8').replace(
+    'lane.xg = Math.ceil((xmax - lane.tgo) / lane.xs) * lane.xs;',
+    'lane.xg = Math.ceil((Math.max(xmax, ' + NAME_COL + ') - lane.tgo) / lane.xs) * lane.xs;');
+  if (!code.includes(String(NAME_COL))) throw new Error('render-signal.js: name-column patch did not apply');
+  const m = new Module(file, module);
+  m.filename = file;
+  m.paths = Module._nodeModulePaths(path.dirname(file));
+  m._compile(code, file);
+  m.loaded = true;
+  require.cache[file] = m;
+}
+const onml = req('onml');
+const wavedrom = req('wavedrom');
+const narrow = req('wavedrom/skins/narrow.js');
+
+const FONT = '&quot;M+ 1mn&quot;, monospace';
+const FONT_PX = 12;
+const DATA_PX = 10.5;
+const BIT_W = 40;
+const INK = '#1b1b1b';
+const NAME = '#1a3d6e';
+const FILLS = ['#fff2cc', '#ffe6cc', '#dae8fc', '#d4f1f4', '#d5e8d4', '#e1d5e7', '#f8cecc'];
+
+const args = process.argv.slice(2);
+const opt = k => {
+  const i = args.findIndex(a => a === '--' + k || a === '-' + k[0]);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const input = opt('input');
+const output = opt('svg');
+if (!input) {
+  console.error('usage: wavedrom-cli --input src.json [--svg out.svg]');
+  process.exit(2);
+}
+
+function parseCss(css) {
+  const rules = {};
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const decl = {};
+    for (const d of m[2].split(';')) {
+      const k = d.indexOf(':');
+      if (k > 0) decl[d.slice(0, k).trim()] = d.slice(k + 1).trim();
+    }
+    rules[m[1].trim()] = decl;
+  }
+  return rules;
+}
+
+const skin = JSON.parse(JSON.stringify(narrow.narrow));
+const styleNode = skin.find(n => Array.isArray(n) && n[0] === 'style');
+const RULES = parseCss(styleNode[2]);
+Object.assign(RULES.text, {'font-family': FONT, 'font-size': DATA_PX + 'px'});
+Object.assign(RULES['.s1'], {'stroke': INK, 'stroke-width': '1.3'});
+Object.assign(RULES['.s2'], {'stroke': INK, 'stroke-width': '0.85'});
+Object.assign(RULES['.s3'], {'stroke': '#b8b8b8', 'stroke-width': '0.5', 'stroke-dasharray': '2,3'});
+Object.assign(RULES['.s4'], {'stroke': INK, 'stroke-width': '1'});
+Object.assign(RULES['.s6'], {'fill': INK});
+Object.assign(RULES['.info'], {'fill': NAME, 'font-size': FONT_PX + 'px'});
+FILLS.forEach((c, i) => { RULES['.s' + (8 + i)].fill = c; });
+const SKINS = {doc: skin};
+
+const textW = s => String(s).length * FONT_PX * 0.52;
+
+function prepReg(src) {
+  const cfg = Object.assign({}, src.config || {});
+  const bits = cfg.bits || src.reg.reduce((a, f) => a + (f.bits || 0), 0);
+  cfg.bits = bits;
+  cfg.lanes = cfg.lanes || 1;
+  cfg.fontsize = FONT_PX;
+  cfg.fontfamily = FONT;
+  const perLane = bits / cfg.lanes;
+  cfg.hspace = Math.round(perLane * BIT_W) + 9;
+  let rot = 0;
+  for (const f of src.reg) {
+    if (f.name !== undefined && textW(f.name) > f.bits * BIT_W - 6) {
+      f.rotate = -90;
+      rot = Math.max(rot, textW(f.name));
+    }
+    if (f.type !== undefined && f.type >= 2 && f.type <= 8) {
+      f.rect = {style: 'fill:' + FILLS[f.type - 2] + ';fill-opacity:1'};
+    }
+  }
+  if (rot) {
+    const attrs = Math.max(0, ...src.reg.map(f =>
+      Array.isArray(f.attr) ? f.attr.length : (f.attr !== undefined ? 1 : 0)));
+    const top = 1.5 * FONT_PX, bottom = FONT_PX * attrs + 4;
+    cfg.vspace = Math.ceil(Math.max((attrs + 4) * FONT_PX, rot + 12 + top + bottom));
+  }
+  src.config = cfg;
+  return src;
+}
+
+const STROKE_ATTR = /stroke-width:\s*1(\.2)?(?![\d.])/g;
+
+function walk(node, fn) {
+  if (!Array.isArray(node)) return node;
+  fn(node);
+  for (let i = 1; i < node.length; i++) walk(node[i], fn);
+  return node;
+}
+
+function inlineStyles(tree, isReg) {
+  walk(tree, n => {
+    const a = (n[1] && typeof n[1] === 'object' && !Array.isArray(n[1])) ? n[1] : null;
+    if (!a) return;
+    if (isReg && String(a['stroke-width']) === '1') a['stroke-width'] = '1.3';
+    if (typeof a.style === 'string') a.style = a.style.replace(STROKE_ATTR, 'stroke-width:1.3');
+    if (a.class) {
+      const decl = {};
+      for (const c of String(a.class).split(/\s+/)) Object.assign(decl, RULES['.' + c] || {});
+      const extra = Object.entries(decl).map(([k, v]) => k + ':' + v).join(';');
+      a.style = a.style ? extra + ';' + a.style : extra;
+      delete a.class;
+    }
+  });
+  walk(tree, n => {
+    for (let i = n.length - 1; i >= 1; i--) {
+      if (Array.isArray(n[i]) && n[i][0] === 'style') n.splice(i, 1);
+    }
+  });
+  if (isReg) {
+    walk(tree, n => {
+      const k = n.findIndex(c => Array.isArray(c) && c[0] === 'g' && c[1] && c[1].stroke === 'black');
+      if (k > 0) n.push(n.splice(k, 1)[0]);
+    });
+  }
+  const root = tree[1];
+  root['font-family'] = FONT;
+  root['font-size'] = (isReg ? FONT_PX : DATA_PX) + 'px';
+  root.fill = INK;
+  return tree;
+}
+
+let src = json5.parse(fs.readFileSync(input, 'utf8'));
+if (src.reg) {
+  src = prepReg(src);
+} else {
+  src.config = Object.assign({}, src.config || {}, {skin: 'doc'});
+  if (src.config.hscale !== undefined && src.config.hscale !== 1) {
+    console.error(path.basename(input) + ': hscale ignored (every diagram uses hscale 1)');
+  }
+  delete src.config.hscale;
+}
+const tree = wavedrom.renderAny(0, src, SKINS);
+const svg = onml.s(inlineStyles(tree, !!src.reg));
+if (output) fs.writeFileSync(output, svg);
+else process.stdout.write(svg);

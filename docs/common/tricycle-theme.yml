@@ -1,0 +1,12 @@
+extends: default
+page:
+  margin: [0.5in, 0.5in, 0.6in, 0.5in]
+base:
+  font_size: 8.4
+code:
+  font_size: 6.5
+  line_height: 1.15
+heading:
+  min_height_after: 150
+caption:
+  font_size: 7

@@ -1,0 +1,162 @@
+// CLIC register map (src/clic/clic.sv), shared by the spec
+// (sections/clic.adoc) and the TRM (sections/clic.adoc).
+// Included under a "Registers" heading.
+
+Each core has its own CLIC at 0xC000_0000, in its core-local region (<<tab-clic-map>>).
+
+[[tab-clic-map]]
+.CLIC register map
+[cols="2,3,2,3,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 + 4i |SRC__i__ |RW |0xFFC0_0000 |Source i
+|0x80 |IE |RW |0x0000_0000 |Enable bitmap
+|0x84 |IP |RO |- |Pending bitmap
+|0x88 |NEXT |RO |0xFFFF_FFFF |Next source
+|0x8C |SWI |RW |0x0000_0000 |Software interrupt
+|===
+
+The CLIC decodes address bits [7:0]. The 256-byte block repeats in 0xC000_0000-0xC000_0FFF.
+Offsets 0x90-0xFF read 0 and ignore writes. An access to them ends at once.
+An access to SRC__i__, IE, IP or NEXT can take up to two rotations of the sources (64 clocks, <<fig-clic-claim>>).
+
+[[reg-clic-src]]
+[discrete]
+==== SRC__i__ (offset 0x00 + 4i, i = 0-31)
+
+The state of source i, in the CLIC byte layout.
+
+[[fig-clic-reg-src]]
+.CLIC SRC__i__ register
+[wavedrom, target=clic-reg-src, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'IP', type: 2, attr: 'RO/RW'},
+  {bits: 7},
+  {bits: 1, name: 'IE', attr: 'RW'},
+  {bits: 7},
+  {bits: 8, name: 'ATTR', type: 2, attr: 'RO'},
+  {bits: 8, name: 'CTL', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-clic-src]]
+.CLIC SRC__i__ fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |IP (clicintip) |RO (source 0: RW) |0 |1 = source i is pending. For source 0 this is the SWI bit: write it with byte lane 0 (the same bit as SWI). For the other sources, writes have no effect.
+|[7:1] |- |- |0 |Reserved.
+|[8] |IE (clicintie) |RW |0 |1 = source i is enabled. The same bit as IE bit i. Write it with byte lane 1.
+|[15:9] |- |- |0 |Reserved.
+|[23:16] |ATTR (clicintattr) |RO |0xC0 |Machine mode, positive level.
+|[31:24] |CTL (clicintctl) |RO |0xFF |The one fixed level.
+|===
+
+[[reg-clic-ie]]
+[discrete]
+==== IE (offset 0x80)
+
+The enable bits of all sources in one word.
+
+[[fig-clic-reg-map]]
+.CLIC IE register (IP has the same layout)
+[wavedrom, target=clic-reg-map, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'SWI'},
+  {bits: 4, name: 'TIMER0 ch.'},
+  {bits: 1, name: 'URX'},
+  {bits: 1, name: 'UTX'},
+  {bits: 1, name: 'TCMP'},
+  {bits: 1, name: 'WDT'},
+  {bits: 2, name: 'PSM0'},
+  {bits: 2, name: 'PSM1'},
+  {bits: 3, name: 'MBOX 0-2'},
+  {bits: 10, name: 'GPIO A 16-25'},
+  {bits: 1, name: 'SPI'},
+  {bits: 1, name: 'I2C'},
+  {bits: 2, name: 'DMA'},
+  {bits: 2, name: 'GPIO A30-31'}
+], config: {lanes: 2}}
+....
+
+[[tab-clic-reg-ie]]
+.CLIC IE fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |IE |RW |0 |Bit i = 1 enables source i (<<tab-irq-sources>>). The same bits as SRC__i__ bit 8. A byte or half-word write changes only the selected bytes.
+|===
+
+[[reg-clic-ip]]
+[discrete]
+==== IP (offset 0x84)
+
+The pending bits of all sources in one word, before the enables. The layout is the same as IE (<<fig-clic-reg-map>>).
+
+[[tab-clic-reg-ip]]
+.CLIC IP fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |IP |RO |- |Bit i = 1: source i is pending. Bit 0 is SWI. Writes have no effect.
+|===
+
+[[reg-clic-next]]
+[discrete]
+==== NEXT (offset 0x88)
+
+The highest-numbered source that is pending and enabled. Read it to claim an interrupt.
+
+[[fig-clic-reg-next]]
+.CLIC NEXT register
+[wavedrom, target=clic-reg-next, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 5, name: 'SOURCE', type: 2, attr: 'RO'},
+  {bits: 27, name: 'NONE (0 or all 1)', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-clic-reg-next]]
+.CLIC NEXT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[4:0] |SOURCE |RO |0x1F |Number of the highest-numbered source that is pending and enabled. 0x1F when NONE is all 1.
+|[31:5] |NONE |RO |all 1 |0 when SOURCE is valid. All 1 when no source is pending and enabled: NEXT then reads 0xFFFF_FFFF (negative).
+|===
+
+The read waits for one full rotation that starts after the request. Thus the value is current.
+
+[[reg-clic-swi]]
+[discrete]
+==== SWI (offset 0x8C)
+
+The software interrupt of the core (source 0).
+
+[[fig-clic-reg-swi]]
+.CLIC SWI register
+[wavedrom, target=clic-reg-swi, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'SWI', attr: 'RW'},
+  {bits: 31}
+], config: {lanes: 2}}
+....
+
+[[tab-clic-reg-swi]]
+.CLIC SWI fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |SWI |RW |0 |1 = source 0 is pending. Write it with byte lane 0. Software clears it. The same bit as SRC~0~ bit 0.
+|[31:1] |- |- |0 |Reserved.
+|===

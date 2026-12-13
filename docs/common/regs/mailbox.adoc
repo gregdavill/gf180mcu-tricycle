@@ -1,0 +1,149 @@
+// MAILBOX register map, shared by the spec (sections/mailbox.adoc) and the
+// TRM (sections/mailbox.adoc). Source: src/mailbox/mailbox.sv.
+
+The MAILBOX registers are at 0x4000_E000 (register window 14, <<tab-mbox-map>>).
+
+[[tab-mbox-map]]
+.MAILBOX register map
+[cols="2,3,2,2,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 + 4n |MSG__n__ |RW |0 |Core n message
+|0x40 |PEND |RO |0 |Doorbells pending
+|0x44 |SET |W1S |- |Set doorbells
+|0x48 |CLR |W1C |- |Clear doorbells
+|0x80 + 4k |SEM__k__ |RS |0 |Semaphore k
+|===
+
+n = 0-2, k = 0-7.
+All other offsets read 0. Writes to them have no effect.
+The 4 KB window has no aliases.
+RS (read sets): a read returns the old value and sets the semaphore. A read by the debug module (system bus access) returns the value and does not set the semaphore.
+
+[[reg-mbox-msg]]
+[discrete]
+==== MSG__n__ (offset 0x00 + 4n)
+
+MSG__n__ is the message word of core n. It is a plain 32-bit read/write register.
+
+[[tab-mbox-reg-msg]]
+.MAILBOX MSG__n__ fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |MSG |RW |0 |Message word of core n (n = 0-2). Byte and half-word writes change only the selected bytes.
+|===
+
+[[reg-mbox-pend]]
+[discrete]
+==== PEND (offset 0x40)
+
+PEND shows the doorbell of each core: bit n (P__n__) is the doorbell of core n.
+
+[[fig-mbox-reg-pend]]
+.MAILBOX PEND register
+[wavedrom, target=mbox-reg-pend, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'P0', type: 2, attr: 'RO'},
+  {bits: 1, name: 'P1', type: 2, attr: 'RO'},
+  {bits: 1, name: 'P2', type: 2, attr: 'RO'},
+  {bits: 29}
+], config: {lanes: 2}}
+....
+
+[[tab-mbox-reg-pend]]
+.MAILBOX PEND fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |P0 |RO |0 |Doorbell of core 0. Drives CLIC source 13 in all cores.
+|[1] |P1 |RO |0 |Doorbell of core 1. Drives CLIC source 14 in all cores.
+|[2] |P2 |RO |0 |Doorbell of core 2. Drives CLIC source 15 in all cores.
+|[31:3] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-mbox-set]]
+[discrete]
+==== SET (offset 0x44)
+
+SET rings the doorbell of a core.
+
+[[fig-mbox-reg-set]]
+.MAILBOX SET register
+[wavedrom, target=mbox-reg-set, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'S0', type: 3, attr: 'W1S'},
+  {bits: 1, name: 'S1', type: 3, attr: 'W1S'},
+  {bits: 1, name: 'S2', type: 3, attr: 'W1S'},
+  {bits: 29}
+], config: {lanes: 2}}
+....
+
+[[tab-mbox-reg-set]]
+.MAILBOX SET fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[2:0] |S2:S0 |W1S |- |Write 1 to bit S__n__: set PEND bit n. A write of 0 has no effect. Reads 0. A bit changes only if byte lane 0 is selected. The PEND bit changes while the write frame arrives, when its data bit goes past (<<fig-mbox-doorbell>>).
+|[31:3] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-mbox-clr]]
+[discrete]
+==== CLR (offset 0x48)
+
+CLR clears the doorbell of a core.
+
+[[fig-mbox-reg-clr]]
+.MAILBOX CLR register
+[wavedrom, target=mbox-reg-clr, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'C0', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'C1', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'C2', type: 3, attr: 'W1C'},
+  {bits: 29}
+], config: {lanes: 2}}
+....
+
+[[tab-mbox-reg-clr]]
+.MAILBOX CLR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[2:0] |C2:C0 |W1C |- |Write 1 to bit C__n__: clear PEND bit n. A write of 0 has no effect. Reads 0. A bit changes only if byte lane 0 is selected. The PEND bit changes while the write frame arrives, when its data bit goes past (<<fig-mbox-doorbell>>).
+|[31:3] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-mbox-sem]]
+[discrete]
+==== SEM__k__ (offset 0x80 + 4k)
+
+SEM__k__ is a test-and-set semaphore (k = 0-7).
+
+[[fig-mbox-reg-sem]]
+.MAILBOX SEM__k__ register
+[wavedrom, target=mbox-reg-sem, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'SEM', attr: 'RS'},
+  {bits: 31}
+], config: {lanes: 2}}
+....
+
+[[tab-mbox-reg-sem]]
+.MAILBOX SEM__k__ fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |SEM |RS |0 |A read returns the old value of semaphore k and sets the semaphore to 1. A read value of 0: the reader has taken the semaphore. A read by the debugger with system bus access does not set the semaphore. A write sets the semaphore to bit 0 of the data, if byte lane 0 is selected.
+|[31:1] |- |- |0 |Reserved. Read 0.
+|===

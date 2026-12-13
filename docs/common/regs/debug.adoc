@@ -1,0 +1,866 @@
+// Shared: debug registers. Included by the spec and the TRM debug sections,
+// under a level-2 section. Sources: src/jtag/jtag_tap.sv (IDCODE),
+// src/debug/dbg_dtm.sv (DTMCS, DMI), src/debug/dbg_dm.sv (DMI registers),
+// src/servile/servile_dbg.sv (dcsr and the trigger CSRs).
+
+The debug registers are not in the SBUS register windows: no core load or store reaches them.
+There are three groups:
+
+* JTAG data registers: the debugger selects one with the IR and scans it (<<tab-debug-map>>).
+* Debug module registers: the debugger reads and writes them with DMI scans (<<tab-dm-regs>>).
+* Debug and trigger CSRs of each hart: the hart reads and writes them with CSR instructions, and the debug module with abstract commands (<<tab-debug-csrs>>).
+
+In the register diagrams, a field of an option that this chip does not implement is shown as reserved (grey): it reads 0 and ignores writes.
+The field tables give the names of these fields.
+
+==== JTAG data registers
+
+[[tab-debug-map]]
+.JTAG data registers
+[cols="1,2,1,2,2,5",options="header"]
+|===
+|IR |Name |Bits |Access |Capture |Description
+
+|0x01 |IDCODE |32 |RO |0x1000_1001 |Device ID
+|0x08 |MBIST_WIR |3 per harness |RW |- |MBIST instruction chain
+|0x09 |MBIST_WDR |per WIR |RW |- |MBIST data registers
+|0x0A |MBIST_CLK |1 |RW |`tck_sel` |Clock select
+|0x10 |DTMCS |32 |RW |0x0000_2071 |DTM control and status
+|0x11 |DMI |41 |RW |result |Debug module access
+|0x1F, others |BYPASS |1 |RW |0 |Bypass
+|===
+
+IDCODE is selected after Test-Logic-Reset.
+
+[[reg-debug-idcode]]
+[discrete]
+===== IDCODE (IR 0x01)
+
+IDCODE is the device ID: JTAG version 1, part number 0x0001, manufacturer ID 0. The project has no JEDEC JEP106 manufacturer code, so the field is 0 and debug tools show the manufacturer as unknown. The TAP selects IDCODE after Test-Logic-Reset.
+
+[[fig-debug-reg-idcode]]
+.IDCODE (0x1000_1001)
+[wavedrom, target=reg-debug-idcode, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: '1', type: 2, attr: 'RO'},
+  {bits: 11, name: 'manufid 0x000', type: 2, attr: 'RO'},
+  {bits: 16, name: 'partnumber 0x0001', type: 2, attr: 'RO'},
+  {bits: 4, name: 'version 1', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-debug-reg-idcode]]
+.IDCODE fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |1 |RO |1 |Always 1.
+|[11:1] |manufid |RO |0x000 |Manufacturer ID. 0: no JEDEC JEP106 manufacturer code (bank 0, code 0x00 is not assigned to a manufacturer).
+|[27:12] |partnumber |RO |0x0001 |Part number. The tricycle chip.
+|[31:28] |version |RO |1 |Version. Design revision.
+|===
+
+[[reg-debug-mbist-wir]]
+[discrete]
+===== MBIST_WIR (IR 0x08)
+
+MBIST_WIR is the IEEE 1500 WIR chain of the MBIST harnesses.
+
+[[tab-debug-reg-mbist-wir]]
+.MBIST_WIR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[2:0] per harness |WIR |RW |- |IEEE 1500 WIR chain of the MBIST harnesses: 3 bits for each harness.
+|===
+
+[[reg-debug-mbist-wdr]]
+[discrete]
+===== MBIST_WDR (IR 0x09)
+
+MBIST_WDR holds the IEEE 1500 data registers of the MBIST harnesses.
+
+[[tab-debug-reg-mbist-wdr]]
+.MBIST_WDR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|per WIR |WDR |RW |- |IEEE 1500 data registers of the MBIST harnesses. The length depends on the WIR.
+|===
+
+[[reg-debug-mbist-clk]]
+[discrete]
+===== MBIST_CLK (IR 0x0A)
+
+MBIST_CLK is a one-bit register with no effect in this chip.
+
+[[tab-debug-reg-mbist-clk]]
+.MBIST_CLK fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |CLK |RW |`tck_sel` (capture) |No effect in this chip.
+|===
+
+[[reg-debug-dtmcs]]
+[discrete]
+===== DTMCS (IR 0x10)
+
+DTMCS is the control and status register of the debug transport module.
+
+[[fig-debug-reg-dtmcs]]
+.DTMCS (IR 0x10)
+[wavedrom, target=reg-debug-dtmcs, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 4, name: 'version', type: 2, attr: 'RO'},
+  {bits: 6, name: 'abits', type: 2, attr: 'RO'},
+  {bits: 2, name: 'dmistat', type: 2, attr: 'RO'},
+  {bits: 3, name: 'idle', type: 2, attr: 'RO'},
+  {bits: 1},
+  {bits: 1, name: 'dmireset', type: 3, attr: 'W1'},
+  {bits: 1, name: 'dtmhardreset', type: 3, attr: 'W1'},
+  {bits: 14}
+], config: {lanes: 2}}
+....
+
+[[tab-dtmcs]]
+.DTMCS fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[3:0] |version |RO |1 |1 (debug specifications 0.13 and 1.0).
+|[9:4] |abits |RO |7 |7: the DMI address has 7 bits.
+|[11:10] |dmistat |RO |0 |0 = no error, 3 = a DMI scan came while a request was in progress (sticky).
+|[14:12] |idle |RO |2 |2: Run-Test/Idle cycles to wait after a DMI scan.
+|[15] |- |- |0 |Reserved. Read 0.
+|[16] |dmireset |W1 |0 |Write 1 to clear the sticky dmistat. Reads 0.
+|[17] |dtmhardreset |W1 |0 |Write 1 to clear the sticky dmistat. Reads 0.
+|[20:18] |errinfo |RO |0 |0: not implemented.
+|[31:21] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-debug-dmi]]
+[discrete]
+===== DMI (IR 0x11)
+
+DMI is the scan register for debug module access. It has 41 bits and is shifted bit 0 first.
+
+[[fig-debug-reg-dmi]]
+.DMI scan register (IR 0x11, 41 bits, shifted bit 0 first)
+[wavedrom, target=reg-debug-dmi, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 2, name: 'op', attr: 'RW'},
+  {bits: 32, name: 'data', attr: 'RW'},
+  {bits: 7, name: 'address', attr: 'RW'}
+], config: {lanes: 3}}
+....
+
+[[tab-dmi]]
+.DMI scan fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[1:0] |op |RW |- |Shift in: 0 nop, 1 read, 2 write. Captured: 0 = the last request completed, 3 = busy (a request is still in progress).
+|[33:2] |data |RW |- |Shift in: write data. Captured: read data of the last request.
+|[40:34] |address |RW |- |DMI register address. Captured: the address of the last request.
+|===
+
+A DMI request crosses to the core clock. The debug module decodes it into register flags one clock after the synchronizer and does the access and the acknowledge one clock later. The DTM waits for the acknowledge, so this register stage has no cost. Wait at least `idle` cycles in Run-Test/Idle, then do the next DMI scan; its capture gives the result.
+If the capture gives op = 3, the request in that scan was discarded. Write DTMCS.dmireset, wait longer and repeat the request.
+
+[[reg-debug-bypass]]
+[discrete]
+===== BYPASS (IR 0x1F and all other codes)
+
+BYPASS is a one-bit register.
+
+[[tab-debug-reg-bypass]]
+.BYPASS fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |BYPASS |RW |0 (capture) |Bypass.
+|===
+
+==== Debug module registers (DMI)
+
+[[tab-dm-regs]]
+.DMI registers
+[cols="2,3,1,2,5",options="header"]
+|===
+|Address |Register |Access |Reset |Description
+
+|0x04 |data0 |RW |- |Abstract command data
+|0x10 |dmcontrol |RW |0 |Debug module control
+|0x11 |dmstatus |RO |0x004C_0CA3 ^1^ |Debug module status
+|0x12 |hartinfo |RO |0 |Hart information
+|0x13, 0x30, 0x32, 0x34, 0x35 |haltsum1, authdata, dmcs2, haltsum2, haltsum3 |RO |0 |Not implemented
+|0x16 |abstractcs |RW |0x0200_0001 |Abstract command status
+|0x17 |command |WO |- |Abstract command
+|0x18 |abstractauto |RW |0 |Command auto-repeat
+|0x20, 0x21 |progbuf0, progbuf1 |RW |- |Program buffer
+|0x38 |sbcs |RW |0x2004_0407 |System bus control
+|0x39 |sbaddress0 |RW |0 |System bus address
+|0x3C |sbdata0 |RW |0 |System bus data
+|0x3A, 0x3B, 0x3D-0x3F |sbaddress1-3, sbdata1-3 |RO |0 |Not implemented
+|0x40 |haltsum0 |RO |0 |Halted harts
+|Others |- |RO |0 |Not implemented
+|===
+
+^1^ With hart 0 selected and running after the power-on reset (havereset is set).
+
+[[reg-debug-data0]]
+[discrete]
+===== data0 (DMI 0x04)
+
+data0 holds the argument and the result of abstract commands. It is a 32-bit data register.
+
+[[tab-dm-reg-data0]]
+.data0 fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |data0 |RW |- |Argument and result of abstract commands. A write of dmactive = 0 clears it.
+|===
+
+[[reg-debug-dmcontrol]]
+[discrete]
+===== dmcontrol (DMI 0x10)
+
+dmcontrol selects the hart and controls halt, resume and reset.
+
+[[fig-debug-reg-dmcontrol]]
+.dmcontrol (DMI 0x10)
+[wavedrom, target=reg-debug-dmcontrol, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'dmactive', attr: 'RW'},
+  {bits: 1, name: 'ndmreset', attr: 'RW'},
+  {bits: 1, name: 'clrresethaltreq', type: 3, attr: 'W1'},
+  {bits: 1, name: 'setresethaltreq', type: 3, attr: 'W1'},
+  {bits: 12},
+  {bits: 10, name: 'hartsello', attr: 'RW'},
+  {bits: 2},
+  {bits: 1, name: 'ackhavereset', type: 3, attr: 'W1'},
+  {bits: 1, name: 'hartreset', attr: 'RW'},
+  {bits: 1, name: 'resumereq', type: 3, attr: 'W1'},
+  {bits: 1, name: 'haltreq', type: 3, attr: 'WO'}
+], config: {lanes: 2}}
+....
+
+[[tab-dmcontrol]]
+.dmcontrol fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31] |haltreq |WO |0 |1 = halt the selected hart. Keep it 1 until the hart is halted. Reads 0.
+|[30] |resumereq |W1 |0 |Write 1 (with haltreq = 0) to resume the selected hart.
+|[29] |hartreset |RW |0 |1 = hold the selected hart in reset. Reads back.
+|[28] |ackhavereset |W1 |0 |Write 1 to clear havereset of the selected hart.
+|[27] |ackunavail |- |0 |No effect (unavail is not sticky).
+|[26] |hasel |- |0 |0: one hart at a time.
+|[25:16] |hartsello |RW |0 |Selected hart (0-2). Hart numbers 3 and up do not exist.
+|[15:6] |hartselhi |- |0 |0.
+|[5], [4] |setkeepalive, clrkeepalive |- |0 |No effect (no keepalive).
+|[3] |setresethaltreq |W1 |0 |Write 1: the selected hart halts at its first instruction after each reset.
+|[2] |clrresethaltreq |W1 |0 |Write 1: clear the halt-on-reset request.
+|[1] |ndmreset |RW |0 |1 = reset the chip, except the debug module and the JTAG logic.
+|[0] |dmactive |RW |0 |1 = the debug module is active. 0 resets the debug module. Write 1 first.
+|===
+
+While an abstract command runs (abstractcs.busy = 1), writes to hartsello, haltreq, resumereq, ackhavereset, setresethaltreq and clrresethaltreq are ignored.
+
+[[reg-debug-dmstatus]]
+[discrete]
+===== dmstatus (DMI 0x11)
+
+dmstatus shows the state of the selected hart and of the debug module. With hasel = 0 the "all" and the "any" bit of each pair are the same.
+
+[[fig-debug-reg-dmstatus]]
+.dmstatus (DMI 0x11)
+[wavedrom, target=reg-debug-dmstatus, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 4, name: 'version', type: 2, attr: 'RO'},
+  {bits: 1},
+  {bits: 1, name: 'hasresethaltreq', type: 2, attr: 'RO'},
+  {bits: 1},
+  {bits: 1, name: 'authenticated', type: 2, attr: 'RO'},
+  {bits: 1, name: 'anyhalted', type: 2, attr: 'RO'},
+  {bits: 1, name: 'allhalted', type: 2, attr: 'RO'},
+  {bits: 1, name: 'anyrunning', type: 2, attr: 'RO'},
+  {bits: 1, name: 'allrunning', type: 2, attr: 'RO'},
+  {bits: 1, name: 'anyunavail', type: 2, attr: 'RO'},
+  {bits: 1, name: 'allunavail', type: 2, attr: 'RO'},
+  {bits: 1, name: 'anynonexistent', type: 2, attr: 'RO'},
+  {bits: 1, name: 'allnonexistent', type: 2, attr: 'RO'},
+  {bits: 1, name: 'anyresumeack', type: 2, attr: 'RO'},
+  {bits: 1, name: 'allresumeack', type: 2, attr: 'RO'},
+  {bits: 1, name: 'anyhavereset', type: 2, attr: 'RO'},
+  {bits: 1, name: 'allhavereset', type: 2, attr: 'RO'},
+  {bits: 2},
+  {bits: 1, name: 'impebreak', type: 2, attr: 'RO'},
+  {bits: 1},
+  {bits: 1, name: 'ndmresetpending', type: 2, attr: 'RO'},
+  {bits: 7}
+], config: {lanes: 2}}
+....
+
+[[tab-dmstatus]]
+.dmstatus fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:25] |- |- |0 |Reserved. Read 0.
+|[24] |ndmresetpending |RO |0 |1 while ndmreset is 1, and until the chip reset that it started has ended.
+|[23] |stickyunavail |RO |0 |0: allunavail and anyunavail show the current state.
+|[22] |impebreak |RO |1 |1: an implicit `ebreak` follows the program buffer.
+|[21:20] |- |- |0 |Reserved. Read 0.
+|[19], [18] |allhavereset, anyhavereset |RO |1 ^1^ |The selected hart was reset since the last ackhavereset. Any reset sets it: ndmreset, the watchdog, hartreset, a hold by SYSCTL RUN, MBIST.
+|[17], [16] |allresumeack, anyresumeack |RO |0 |The selected hart has resumed after the last resumereq.
+|[15], [14] |allnonexistent, anynonexistent |RO |0 |The selected hart does not exist.
+|[13], [12] |allunavail, anyunavail |RO |0 |The selected hart is in reset (held by SYSCTL, hartreset or MBIST).
+|[11], [10] |allrunning, anyrunning |RO |1 ^1^ |The selected hart runs.
+|[9], [8] |allhalted, anyhalted |RO |0 |The selected hart is halted.
+|[7] |authenticated |RO |1 |1.
+|[6] |authbusy |- |0 |0.
+|[5] |hasresethaltreq |RO |1 |1.
+|[4] |confstrptrvalid |- |0 |0.
+|[3:0] |version |RO |3 |3 (Debug Specification 1.0).
+|===
+
+^1^ With hart 0 selected and running after the power-on reset (havereset is set).
+
+[[reg-debug-hartinfo]]
+[discrete]
+===== hartinfo (DMI 0x12)
+
+hartinfo gives information about the selected hart. It is a 32-bit data register.
+
+[[tab-dm-reg-hartinfo]]
+.hartinfo fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |hartinfo |RO |0 |No dscratch registers, data registers not shadowed.
+|===
+
+[[reg-debug-unimpl]]
+[discrete]
+===== haltsum1, authdata, dmcs2, haltsum2, haltsum3 (DMI 0x13, 0x30, 0x32, 0x34, 0x35)
+
+These registers are not implemented. They are 32-bit data registers.
+
+[[tab-dm-reg-unimpl]]
+.haltsum1, authdata, dmcs2, haltsum2 and haltsum3 fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |haltsum1, authdata, dmcs2, haltsum2, haltsum3 |RO |0 |No authentication, no halt groups, 3 harts. Read 0. Writes have no effect.
+|===
+
+[[reg-debug-abstractcs]]
+[discrete]
+===== abstractcs (DMI 0x16)
+
+abstractcs shows the state of the abstract command interface.
+
+[[fig-debug-reg-abstractcs]]
+.abstractcs (DMI 0x16)
+[wavedrom, target=reg-debug-abstractcs, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 4, name: 'datacount', type: 2, attr: 'RO'},
+  {bits: 4},
+  {bits: 3, name: 'cmderr', type: 3, attr: 'W1C'},
+  {bits: 1},
+  {bits: 1, name: 'busy', type: 2, attr: 'RO'},
+  {bits: 11},
+  {bits: 5, name: 'progbufsize', type: 2, attr: 'RO'},
+  {bits: 3}
+], config: {lanes: 2}}
+....
+
+[[tab-abstractcs]]
+.abstractcs fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:29] |- |- |0 |Reserved. Read 0.
+|[28:24] |progbufsize |RO |2 |2.
+|[23:13] |- |- |0 |Reserved. Read 0.
+|[12] |busy |RO |0 |1 = an abstract command runs. Do not write command, data0 or the program buffer.
+|[11] |relaxedpriv |- |0 |0 (not implemented).
+|[10:8] |cmderr |W1C |0 |0 none, 1 busy (access while busy), 2 not supported, 3 exception (bad register, or the program buffer did not end), 4 hart not halted. Write 1s to clear.
+|[7:4] |- |- |0 |Reserved. Read 0.
+|[3:0] |datacount |RO |1 |1.
+|===
+
+[[reg-debug-command]]
+[discrete]
+===== command (DMI 0x17)
+
+command starts an abstract command. The debug module supports only the Access Register command (cmdtype 0). The hart must be halted for each abstract command.
+
+[[fig-debug-reg-command]]
+.command (DMI 0x17), Access Register
+[wavedrom, target=reg-debug-command, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'regno', type: 3, attr: 'WO'},
+  {bits: 1, name: 'write', type: 3, attr: 'WO'},
+  {bits: 1, name: 'transfer', type: 3, attr: 'WO'},
+  {bits: 1, name: 'postexec', type: 3, attr: 'WO'},
+  {bits: 1, name: 'aarpostincrement', type: 3, attr: 'WO'},
+  {bits: 3, name: 'aarsize', type: 3, attr: 'WO'},
+  {bits: 1},
+  {bits: 8, name: 'cmdtype', type: 3, attr: 'WO'}
+], config: {lanes: 2}}
+....
+
+[[tab-command]]
+.command fields (Access Register, cmdtype 0)
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:24] |cmdtype |WO |- |0. Other values give cmderr 2.
+|[23] |- |- |0 |Reserved.
+|[22:20] |aarsize |WO |- |2 (32 bits). Other values give cmderr 2.
+|[19] |aarpostincrement |WO |- |1 = add 1 to regno after the command (GPRs x1-x30).
+|[18] |postexec |WO |- |1 = run the program buffer after the transfer.
+|[17] |transfer |WO |- |1 = do the register transfer.
+|[16] |write |WO |- |1 = data0 to the register. 0 = the register to data0.
+|[15:0] |regno |WO |- |Register number (<<tab-dm-regno>>).
+|===
+
+Reads of command return 0.
+
+[[tab-dm-regno]]
+.Abstract register numbers
+[cols="2,3,6",options="header"]
+|===
+|regno |Register |Notes
+
+|0x1000-0x101F |x0-x31 |x0 reads 0 and ignores writes.
+|0x0305, 0x0340, 0x0341, 0x0343 |mtvec, mscratch, mepc, mtval |In the core SRAM.
+|0x07B0 |dcsr |<<tab-dcsr>>.
+|0x07B1 |dpc |PC of the halted hart. A write moves the hart to the new PC (any 32-bit address).
+|0x07A0 |tselect |[0] trigger select (0 or 1). A write of 2 or more reads back as 0 or 1.
+|0x07A1 |tdata1 |<<tab-tdata1>>, for the selected trigger.
+|0x07A2 |tdata2 |Trigger address, 32 bits. An odd address never matches.
+|0x07A4 |tinfo |Reads 0x0100_0040: version 1 (Sdtrig 1.0), type 6 (mcontrol6) only.
+|0x07A5 |tcontrol |<<tab-tcontrol>>.
+|0x0301 |misa |Reads 0x4000_0104 (RV32IC).
+|0x0F14 |mhartid |Reads the hart number.
+|0x07A3, 0x07B2, 0x07B3 |tdata3, dscratch0, dscratch1 |Not implemented: cmderr 3.
+|Others |- |cmderr 3. Use `csrr`/`csrw` in the program buffer.
+|===
+
+[[reg-debug-abstractauto]]
+[discrete]
+===== abstractauto (DMI 0x18)
+
+abstractauto makes a read or write of a data register run the last command again.
+
+[[fig-debug-reg-abstractauto]]
+.abstractauto (DMI 0x18)
+[wavedrom, target=reg-debug-abstractauto, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'autoexecdata', attr: 'RW'},
+  {bits: 15},
+  {bits: 2, name: 'autoexecprogbuf', attr: 'RW'},
+  {bits: 14}
+], config: {lanes: 2}}
+....
+
+[[tab-debug-reg-abstractauto]]
+.abstractauto fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |autoexecdata |RW |0 |1: a read or write of data0 runs the last command again.
+|[15:1] |- |- |0 |Reserved. Read 0.
+|[17:16] |autoexecprogbuf |RW |0 |Bit k = 1: a read or write of progbuf__k__ runs the last command again.
+|[31:18] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-debug-progbuf]]
+[discrete]
+===== progbuf0, progbuf1 (DMI 0x20, 0x21)
+
+progbuf0 and progbuf1 hold the program buffer: two 32-bit instructions. They are 32-bit data registers.
+
+[[tab-dm-reg-progbuf]]
+.progbuf0 and progbuf1 fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |progbuf0, progbuf1 |RW |- |Program buffer, two 32-bit instructions. An `ebreak` follows them. A write of dmactive = 0 clears them.
+|===
+
+[[reg-debug-sbcs]]
+[discrete]
+===== sbcs (DMI 0x38)
+
+sbcs is the system bus access control and status register. It sets the access size and the read modes, and it shows the state and the error of the last access.
+A write has an effect only while dmactive = 1. A write of dmactive = 0 sets the register to its reset value.
+A write to the RW fields takes effect also while sbbusy = 1.
+
+[[fig-debug-reg-sbcs]]
+.sbcs (DMI 0x38)
+[wavedrom, target=reg-debug-sbcs, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 5, name: 'sbaccess128..8', type: 2, attr: 'RO'},
+  {bits: 7, name: 'sbasize', type: 2, attr: 'RO'},
+  {bits: 3, name: 'sberror', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'sbreadondata', attr: 'RW'},
+  {bits: 1, name: 'sbautoincrement', attr: 'RW'},
+  {bits: 3, name: 'sbaccess', attr: 'RW'},
+  {bits: 1, name: 'sbreadonaddr', attr: 'RW'},
+  {bits: 1, name: 'sbbusy', type: 2, attr: 'RO'},
+  {bits: 1, name: 'sbbusyerror', type: 3, attr: 'W1C'},
+  {bits: 6},
+  {bits: 3, name: 'sbversion', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-dm-reg-sbcs]]
+.sbcs fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:29] |sbversion |RO |1 |1 (Debug Specification 1.0).
+|[28:23] |- |- |0 |Reserved. Read 0.
+|[22] |sbbusyerror |W1C |0 |1 = the debugger wrote `sbaddress0` or `sbdata0`, or read `sbdata0`, while sbbusy = 1. That DMI access had no effect. Write 1 to clear. No access starts while sbbusyerror = 1.
+|[21] |sbbusy |RO |0 |1 = an access is in progress.
+|[20] |sbreadonaddr |RW |0 |1 = a write to `sbaddress0` starts a read.
+|[19:17] |sbaccess |RW |2 |Access size: 0 = 8 bits, 1 = 16 bits, 2 = 32 bits. Other values: sberror 4 when an access starts.
+|[16] |sbautoincrement |RW |0 |1 = after each access that succeeds, `sbaddress0` increments by the access size in bytes.
+|[15] |sbreadondata |RW |0 |1 = a read of `sbdata0` starts the next read.
+|[14:12] |sberror |W1C |0 |0 = no error. 2, 3, 4 and 7: see <<tab-debug-sberror-reg>>. Write 1s to clear. No access starts while sberror is not 0.
+|[11:5] |sbasize |RO |32 |32: the system bus address has 32 bits.
+|[4] |sbaccess128 |RO |0 |0: 128-bit accesses are not supported.
+|[3] |sbaccess64 |RO |0 |0: 64-bit accesses are not supported.
+|[2] |sbaccess32 |RO |1 |1: 32-bit accesses are supported.
+|[1] |sbaccess16 |RO |1 |1: 16-bit accesses are supported.
+|[0] |sbaccess8 |RO |1 |1: 8-bit accesses are supported.
+|===
+
+[[tab-debug-sberror-reg]]
+.sberror values
+[cols="1,3,6",options="header"]
+|===
+|Value |Name |When
+
+|0 |None |-
+|2 |Bad address |The address is outside 0x4000_0000-0x4000_FFFF and 0x8000_0000-0x8FFF_FFFF, or the crossbar has no target in the window.
+|3 |Alignment |A 16-bit access to an odd address, or a 32-bit access to an address that is not a multiple of 4.
+|4 |Size |sbaccess is 3 or more.
+|7 |Other |The target gave an error response (a PSM window timeout after 4095 clocks, a disabled PSM bridge), or the system bus is in reset (`ndmreset`, watchdog), also while an access runs.
+|===
+
+sberror 1 (timeout) and 5 and 6 are not used.
+The checks run when an access starts, in this order: size (4), alignment (3), address (2), reset (7).
+
+[[reg-debug-sbaddress0]]
+[discrete]
+===== sbaddress0 (DMI 0x39)
+
+sbaddress0 holds the byte address of the system bus access. It is a 32-bit data register.
+
+[[tab-dm-reg-sbaddress0]]
+.sbaddress0 fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |sbaddress0 |RW |0 |System bus byte address. A write sets it. If sbreadonaddr = 1, the write also starts a read. A write while sbbusy = 1 has no effect and sets sbbusyerror. A read gives the address at any time, also while sbbusy = 1. A write of dmactive = 0 clears it.
+|===
+
+[[reg-debug-sbdata0]]
+[discrete]
+===== sbdata0 (DMI 0x3C)
+
+sbdata0 holds the data of the system bus access. It is a 32-bit data register.
+
+[[tab-dm-reg-sbdata0]]
+.sbdata0 fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |sbdata0 |RW |0 |System bus data. A write sets it and starts a write to `sbaddress0`. A read gives the result of the last read: the byte or half-word is in the low bits, the other bits are not specified. If sbreadondata = 1, the read also starts the next read. A write or a read while sbbusy = 1 has no effect and sets sbbusyerror. A write of dmactive = 0 clears it.
+|===
+
+sbaddress1-3 and sbdata1-3 (DMI 0x3A, 0x3B, 0x3D-0x3F) are not implemented: they read 0 and ignore writes.
+
+[[reg-debug-haltsum0]]
+[discrete]
+===== haltsum0 (DMI 0x40)
+
+haltsum0 shows which harts are halted.
+
+[[tab-dm-reg-haltsum0]]
+.haltsum0 fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[2:0] |haltsum0 |RO |0 |Bit k = 1: hart k is halted.
+|[31:3] |- |- |0 |Reserved. Read 0.
+|===
+
+Other DMI addresses read 0. Writes to them have no effect.
+
+==== Debug and trigger CSRs
+
+[[tab-debug-csrs]]
+.Debug and trigger CSRs of each hart
+[cols="2,2,2,2,5",options="header"]
+|===
+|CSR |Name |Access |Reset |Description
+
+|0x7A0 |tselect |RW |0 ^1^ |Trigger select
+|0x7A1 |tdata1 |RW |0x6000_0000 ^2^ |Trigger control
+|0x7A2 |tdata2 |RW |0 ^2^ |Trigger address
+|0x7A4 |tinfo |RO |0x0100_0040 |Trigger information
+|0x7A5 |tcontrol |RW |0 ^1^ |Trigger enable
+|0x7B0 |dcsr |RW |0x4000_0003 ^3^ |Debug control and status
+|0x7B1 |dpc |RW |- |Debug PC
+|===
+
+^1^ A hart reset (any cause) resets it.
+^2^ A hart reset disables the triggers with dmode = 0, the debug module reset (dmactive = 0, power-on) the triggers with dmode = 1.
+^3^ The debug module reset clears ebreakm and step. cause shows the last entry into Debug Mode.
+
+tselect, tdata1, tdata2, tinfo and tcontrol work in M-mode and in Debug Mode.
+dcsr and dpc are an illegal instruction in M-mode (mcause 2).
+tdata3 (0x7A3), dscratch0, dscratch1 and the other addresses in 0x7A0-0x7BF are an illegal instruction.
+
+[[reg-debug-tselect]]
+[discrete]
+===== tselect (CSR 0x7A0)
+
+tselect selects the trigger (0 or 1) that tdata1 and tdata2 show.
+
+[[tab-debug-reg-tselect]]
+.tselect fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |tselect |RW |0 ^1^ |The trigger (0 or 1) that tdata1 and tdata2 show. A write of 2 or more reads back as 0 or 1.
+|[31:1] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-debug-tdata1]]
+[discrete]
+===== tdata1 (CSR 0x7A1)
+
+tdata1 is the trigger control register of the selected trigger (`mcontrol6`).
+
+[[fig-debug-reg-tdata1]]
+.tdata1 (CSR 0x7A1), mcontrol6
+[wavedrom, target=reg-debug-tdata1, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 2},
+  {bits: 1, name: 'execute', attr: 'RW'},
+  {bits: 3},
+  {bits: 1, name: 'm', attr: 'RW'},
+  {bits: 5},
+  {bits: 1, name: 'action', attr: 'RW'},
+  {bits: 9},
+  {bits: 1, name: 'hit0', attr: 'RW'},
+  {bits: 4},
+  {bits: 1, name: 'dmode', attr: 'RW'},
+  {bits: 4, name: 'type = 6', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-tdata1]]
+.tdata1 (mcontrol6) fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:28] |type |RO |6 |6 (mcontrol6). Read only.
+|[27] |dmode |RW |0 ^2^ |1 = only Debug Mode can change this trigger. Writable from Debug Mode only.
+|[26:23] |uncertain, hit1, vs, vu |- |0 |0.
+|[22] |hit0 |RW |0 |1 = the trigger has fired (before the instruction executed). Write 0 to clear.
+|[21] |select |- |0 |0 (address).
+|[20:19] |- |- |0 |Reserved. Read 0.
+|[18:16] |size |- |0 |0 (any size).
+|[15:12] |action |RW |0 |0 = breakpoint exception, 1 = enter Debug Mode (needs dmode = 1). Only bit 12 is stored.
+|[11] |chain |- |0 |0.
+|[10:7] |match |- |0 |0 (equal).
+|[6] |m |RW |0 |1 = the trigger is active in M-mode.
+|[5:3] |uncertainen, s, u |- |0 |0.
+|[2] |execute |RW |0 |1 = fire when the hart executes the instruction at tdata2.
+|[1:0] |store, load |- |0 |0.
+|===
+
+tdata1 is WARL.
+Writing 0 disables the trigger; it reads 0x6000_0000 (type 6) afterwards.
+If a written value has a field that is not supported (load, store, select, size, match, action > 1, type other than 6, or action 1 with dmode 0), the trigger is left disabled: execute, m and action read 0.
+The fields that read 0 above ignore writes.
+In M-mode, writes to tdata1 and tdata2 of a trigger with dmode = 1 are ignored.
+
+[[reg-debug-tdata2]]
+[discrete]
+===== tdata2 (CSR 0x7A2)
+
+tdata2 holds the trigger address of the selected trigger. It is a 32-bit data register.
+
+[[tab-debug-reg-tdata2]]
+.tdata2 fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |tdata2 |RW |0 ^2^ |Trigger address, 32 bits. An odd address never matches.
+|===
+
+[[reg-debug-tinfo]]
+[discrete]
+===== tinfo (CSR 0x7A4)
+
+tinfo reads 0x0100_0040.
+
+[[fig-debug-reg-tinfo]]
+.tinfo (CSR 0x7A4): 0x0100_0040
+[wavedrom, target=reg-debug-tinfo, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'info: bit 6 (type 6)', type: 2, attr: 'RO'},
+  {bits: 8},
+  {bits: 8, name: 'version 1', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-debug-reg-tinfo]]
+.tinfo fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |info |RO |0x0040 |Bit 6 = 1: type 6 (mcontrol6) is the only trigger type.
+|[23:16] |- |- |0 |Reserved. Read 0.
+|[31:24] |version |RO |1 |Version 1 (Sdtrig 1.0).
+|===
+
+[[reg-debug-tcontrol]]
+[discrete]
+===== tcontrol (CSR 0x7A5)
+
+tcontrol enables the triggers in M-mode. Bits [31:8] read 0.
+
+[[fig-debug-reg-tcontrol]]
+.tcontrol (CSR 0x7A5), bits [7:0]; bits [31:8] read 0
+[wavedrom, target=reg-debug-tcontrol, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 3},
+  {bits: 1, name: 'mte', attr: 'RW'},
+  {bits: 3},
+  {bits: 1, name: 'mpte', attr: 'RW'}
+], config: {lanes: 1}}
+....
+
+[[tab-tcontrol]]
+.tcontrol fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:8] |- |- |0 |Reserved. Read 0.
+|[7] |mpte |RW |0 ^1^ |M-mode previous trigger enable. A trap copies mte here.
+|[6:4] |- |- |0 |Reserved. Read 0.
+|[3] |mte |RW |0 ^1^ |M-mode trigger enable: action 0 triggers fire only while mte = 1. A trap clears it; `mret` copies mpte back.
+|[2:0] |- |- |0 |Reserved. Read 0.
+|===
+
+tcontrol resets to 0 with the hart: M-mode software sets mte (`csrsi tcontrol, 8`) before it uses action 0 triggers.
+Traps in Debug Mode (in the program buffer) do not change tcontrol.
+
+[[reg-debug-dcsr]]
+[discrete]
+===== dcsr (CSR 0x7B0)
+
+dcsr is the debug control and status register. It is available in Debug Mode and to abstract commands only.
+
+[[fig-debug-reg-dcsr]]
+.dcsr (CSR 0x7B0)
+[wavedrom, target=reg-debug-dcsr, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 2, name: 'prv = 3', type: 2, attr: 'RO'},
+  {bits: 1, name: 'step', attr: 'RW'},
+  {bits: 3},
+  {bits: 3, name: 'cause', type: 2, attr: 'RO'},
+  {bits: 6},
+  {bits: 1, name: 'ebreakm', attr: 'RW'},
+  {bits: 12},
+  {bits: 4, name: 'debugver', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-dcsr]]
+.dcsr fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:28] |debugver |RO |4 |4 (Debug Specification 1.0).
+|[27] |- |- |0 |Reserved. Read 0.
+|[26:16] |extcause, cetrig, pelp, ebreakvs, ebreakvu |- |0 |0.
+|[15] |ebreakm |RW |0 ^3^ |1 = `ebreak` and `c.ebreak` enter Debug Mode (else they trap).
+|[14] |- |- |0 |Reserved. Read 0.
+|[13], [12] |ebreaks, ebreaku |- |0 |0 (no S-mode, no U-mode).
+|[11] |stepie |- |0 |0: interrupts are masked while stepping.
+|[10] |stopcount |- |0 |0 (the hart has no counters).
+|[9] |stoptime |- |0 |0: TIMER0 keeps counting while the hart is halted.
+|[8:6] |cause |RO |0 |1 ebreak, 2 trigger, 3 halt request, 4 step, 5 halt after reset. Shows the last entry into Debug Mode.
+|[5] |v |- |0 |0.
+|[4] |mprven |- |0 |0 (there is no `mstatus.MPRV`).
+|[3] |nmip |- |0 |0 (no NMI).
+|[2] |step |RW |0 ^3^ |1 = execute one instruction after resume, then halt.
+|[1:0] |prv |RO |3 |3 (machine mode). Writes are ignored.
+|===
+
+[[reg-debug-dpc]]
+[discrete]
+===== dpc (CSR 0x7B1)
+
+dpc holds the PC of the halted hart. It is a 32-bit data register.
+
+[[tab-debug-reg-dpc]]
+.dpc fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |dpc |RW |- |PC of the halted hart. Abstract commands only: in the program buffer `csrr dpc` reads 0 and `csrw dpc` has no effect.
+|===

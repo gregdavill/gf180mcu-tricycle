@@ -1,0 +1,720 @@
+// PSM register map (src/psm/psm_regs.sv, psm_sbus.sv), shared by the
+// spec (sections/psm.adoc) and the TRM (sections/psm.adoc).
+// Included under a "Registers" heading.
+
+The PSM register window is at 0x4000_5000 (PSM0) and 0x4000_7000 (PSM1).
+<<tab-psm-map>> lists the registers.
+
+[[tab-psm-map]]
+.PSM registers
+[cols="2,3,2,2,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x000 |CTRL |RW |0 |Control and actions
+|0x004 |CLKCTRL |RW, L |0 |Tick length
+|0x008 |STATUS |RO, W1C |0 |Status
+|0x00C |FLAGS |W1C |0 |Error flags
+|0x010 |IRQF |W1C |0 |IRQ flags
+|0x014 |IRQF_SET |W1S |- |Set IRQ flags
+|0x018 |INTE |RW |0 |Interrupt causes
+|0x01C |FIFOCTRL |RW |0 |FIFO thresholds
+|0x020 |EXECCTRL |RW, L |0x0000_7F00 |Wrap and start
+|0x024 |SHIFTCTRL |RW, L |0 |Shift control
+|0x028 |PINCTRL |RW, L |0 |Pin groups
+|0x02C |SIDECTRL |RW, L |0 |Side-set lanes
+|0x030 |PIN_OD |RW, L |0 |Open drain
+|0x034 |TXF |WO |- |TX FIFO push
+|0x038 |RXF |RO |- |RX FIFO pop
+|0x03C |EXEC |WO |- |Execute instruction
+|0x040 |DBG_XY |RO |0 |X and Y
+|0x044 |DBG_OSR |RO |0 |Output shift register
+|0x048 |DBG_ISR |RO |0 |Input shift register
+|0x04C |DBG_CNT |RO |0 |Counters
+|0x050 |MEMCTRL |RW, L |0 |Memory mode
+|0x054 |SYNC_BYP |RW, L |0 |Synchroniser bypass
+|0x058 |RSTCTRL |RW, L |0 |Pin restart
+|0x05C |STREAM |RW, L |0x3 |FIFO owners
+|0x400-0x5FC |IMEM |RW |- |Instruction memory
+|===
+
+Registers are written as whole words. Byte selects are ignored.
+L: the register is locked while CTRL.EN = 1 or STATUS.BUSY = 1. A write is ignored and sets FLAGS.CFG_LOCKED.
+Other offsets read 0.
+The DBG registers are in PSM0 only. In PSM1 they read 0.
+
+[[reg-psm-ctrl]]
+[discrete]
+==== CTRL (offset 0x000)
+
+CTRL enables the state machine and starts its actions. The FIFO owners are in STREAM (<<reg-psm-stream>>). Bits 1-4 are actions and read 0.
+
+[[fig-psm-reg-ctrl]]
+.PSM CTRL (0x000)
+[wavedrom, target=psm-reg-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'EN', attr: 'RW'},
+  {bits: 1, name: 'RESTART', type: 3, attr: 'WO'},
+  {bits: 1, name: 'STEP', type: 3, attr: 'WO'},
+  {bits: 1, name: 'TX_FLUSH', type: 3, attr: 'WO'},
+  {bits: 1, name: 'RX_FLUSH', type: 3, attr: 'WO'},
+  {bits: 27}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-ctrl]]
+.PSM CTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |EN |RW |0 |1 = run. A write of EN = 1 while EN = 0 restarts the program at START.
+|[1] |RESTART |WO |0 |1 = restart the program at START. Reads 0.
+|[2] |STEP |WO |0 |With EN = 0 in the same write: advance the state machine by one clock cycle. Reads 0.
+|[3] |TX_FLUSH |WO |0 |With EN = 0 in the same write, and EN = 0 before: empty the TX FIFO. Reads 0.
+|[4] |RX_FLUSH |WO |0 |With EN = 0 in the same write, and EN = 0 before: empty the RX FIFO. Reads 0.
+|[31:5] |- |- |0 |Reserved. Read 0. Bits [13:12] (TX_SRC, RX_SNK in earlier revisions) are ignored.
+|===
+
+A CTRL write never changes the FIFO owners. CTRL = 0 stops a PSM, and its bridge keeps both FIFOs.
+
+[[reg-psm-clkctrl]]
+[discrete]
+==== CLKCTRL (offset 0x004)
+
+CLKCTRL sets the length of one tick. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+
+[[fig-psm-reg-clkctrl]]
+.PSM CLKCTRL (0x004)
+[wavedrom, target=psm-reg-clkctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 2, name: 'CLK_SRC', attr: 'RW'},
+  {bits: 14},
+  {bits: 16, name: 'DIV', attr: 'RW'}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-clkctrl]]
+.PSM CLKCTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[1:0] |CLK_SRC |RW |0 |Read back only. The PSM always runs on the core clock.
+|[15:2] |- |- |0 |Reserved. Read 0.
+|[31:16] |DIV |RW |0 |Tick length in clocks (0 = 1).
+|===
+
+[[reg-psm-status]]
+[discrete]
+==== STATUS (offset 0x008)
+
+STATUS shows the state of the state machine and the FIFOs.
+
+[[fig-psm-reg-status]]
+.PSM STATUS (0x008)
+[wavedrom, target=psm-reg-status, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 7, name: 'PC', type: 2, attr: 'RO'},
+  {bits: 1},
+  {bits: 1, name: 'EN', type: 2, attr: 'RO'},
+  {bits: 1, name: 'STALLED', type: 2, attr: 'RO'},
+  {bits: 1, name: 'HALT_ILL', type: 2, attr: 'RO'},
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'TIMEOUT', type: 3, attr: 'W1C'},
+  {bits: 3},
+  {bits: 8, name: 'TX_USED', type: 2, attr: 'RO'},
+  {bits: 8, name: 'RX_AVAIL', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-status]]
+.PSM STATUS fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[6:0] |PC |RO |0 |The next instruction.
+|[7] |- |- |0 |Reserved. Read 0.
+|[8] |EN |RO |0 |1: the state machine is enabled.
+|[9] |STALLED |RO |0 |1: the state machine is stalled.
+|[10] |HALT_ILL |RO |0 |1: halted on an illegal opcode.
+|[11] |BUSY |RO |0 |1: a STEP or EXEC is pending.
+|[12] |TIMEOUT |W1C |0 |1: a bus access to this window waited 4095 clocks and ended with an access fault (sticky). Write 1 to clear.
+|[15:13] |- |- |0 |Reserved. Read 0.
+|[23:16] |TX_USED |RO |0 |Words in TX.
+|[31:24] |RX_AVAIL |RO |0 |Words in RX.
+|===
+
+[[reg-psm-flags]]
+[discrete]
+==== FLAGS (offset 0x00C)
+
+FLAGS holds sticky error flags. Write 1 to a bit to clear it.
+
+[[fig-psm-reg-flags]]
+.PSM FLAGS (0x00C)
+[wavedrom, target=psm-reg-flags, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'TX_UNDERRUN', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'RX_OVERRUN', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'PUSH_DROP', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'PULL_EMPTY', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'ILLEGAL', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'CFG_LOCKED', type: 3, attr: 'W1C'},
+  {bits: 26}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-flags]]
+.PSM FLAGS fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |TX_UNDERRUN |W1C |0 |Set when an autopull finds TX empty.
+|[1] |RX_OVERRUN |W1C |0 |Set when an autopush finds RX full, or two pushes come in the same cycle.
+|[2] |PUSH_DROP |W1C |0 |Set when a non-blocking PUSH finds RX full. The word is lost.
+|[3] |PULL_EMPTY |W1C |0 |Set when a non-blocking PULL finds TX empty. The OSR gets X.
+|[4] |ILLEGAL |W1C |0 |Set by an illegal opcode, JMP condition or MOV destination.
+|[5] |CFG_LOCKED |W1C |0 |Set by a write to a locked register, STREAM while locked, TXF while STREAM.TX_SRC = 1, RXF while STREAM.RX_SNK = 1, or an access to the PSM memory window while the bridge owns the FIFOs.
+|[31:6] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-irqf]]
+[discrete]
+==== IRQF (offset 0x010)
+
+IRQF holds the eight IRQ flags. The IRQ instruction and the bus set them.
+
+[[fig-psm-reg-irqf]]
+.PSM IRQF (0x010) and IRQF_SET (0x014)
+[wavedrom, target=psm-reg-irqf, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8, name: 'IRQF', type: 3, attr: 'W1C / W1S'},
+  {bits: 24}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-irqf]]
+.PSM IRQF fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |IRQF |W1C |0 |IRQ flags. Write 1 to clear.
+|[31:8] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-irqf-set]]
+[discrete]
+==== IRQF_SET (offset 0x014)
+
+IRQF_SET sets IRQ flags from the bus. It has the layout of IRQF (<<fig-psm-reg-irqf>>).
+
+[[tab-psm-reg-irqf-set]]
+.PSM IRQF_SET fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |IRQF |W1S |- |Write 1 to set IRQ flags. Reads 0.
+|[31:8] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-inte]]
+[discrete]
+==== INTE (offset 0x018)
+
+INTE selects the causes of the two interrupt lines.
+
+[[fig-psm-reg-inte]]
+.PSM INTE (0x018)
+[wavedrom, target=psm-reg-inte, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 5, name: 'LINE0', attr: 'RW'},
+  {bits: 3},
+  {bits: 5, name: 'LINE1', attr: 'RW'},
+  {bits: 19}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-inte]]
+.PSM INTE fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[4:0] |LINE0 |RW |0 |Causes for interrupt line 0. Cause bits: 0 IRQF[0], 1 IRQF[1], 2 TX_DREQ, 3 RX_DREQ, 4 any FLAGS bit.
+|[7:5] |- |- |0 |Reserved. Read 0.
+|[12:8] |LINE1 |RW |0 |Causes for interrupt line 1. The cause bits are the same as for line 0.
+|[31:13] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-fifoctrl]]
+[discrete]
+==== FIFOCTRL (offset 0x01C)
+
+FIFOCTRL sets the DREQ thresholds of the FIFOs.
+
+[[fig-psm-reg-fifoctrl]]
+.PSM FIFOCTRL (0x01C)
+[wavedrom, target=psm-reg-fifoctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8, name: 'TX_THR', attr: 'RW'},
+  {bits: 8},
+  {bits: 8, name: 'RX_THR', attr: 'RW'},
+  {bits: 8}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-fifoctrl]]
+.PSM FIFOCTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |TX_THR |RW |0 |DREQ threshold of TX. TX_DREQ = (TX_USED \<= TX_THR).
+|[15:8] |- |- |0 |Reserved. Read 0.
+|[23:16] |RX_THR |RW |0 |DREQ threshold of RX. RX_DREQ = (RX_AVAIL >= RX_THR).
+|[31:24] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-execctrl]]
+[discrete]
+==== EXECCTRL (offset 0x020)
+
+EXECCTRL sets the program wrap, the start address and the pin for JMP PIN. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+
+[[fig-psm-reg-execctrl]]
+.PSM EXECCTRL (0x020)
+[wavedrom, target=psm-reg-execctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 7, name: 'WRAP_BOT', attr: 'RW'},
+  {bits: 1},
+  {bits: 7, name: 'WRAP_TOP', attr: 'RW'},
+  {bits: 1},
+  {bits: 7, name: 'START', attr: 'RW'},
+  {bits: 1},
+  {bits: 5, name: 'JMP_PIN', attr: 'RW'},
+  {bits: 3}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-execctrl]]
+.PSM EXECCTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[6:0] |WRAP_BOT |RW |0 |After the instruction at WRAP_TOP, PC = WRAP_BOT.
+|[7] |- |- |0 |Reserved. Read 0.
+|[14:8] |WRAP_TOP |RW |0x7F |Address of the instruction after which PC = WRAP_BOT.
+|[15] |- |- |0 |Reserved. Read 0.
+|[22:16] |START |RW |0 |PC at a restart.
+|[23] |- |- |0 |Reserved. Read 0.
+|[28:24] |JMP_PIN |RW |0 |Pin that the JMP conditions `pin` and `!pin` test (absolute pin number).
+|[31:29] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-shiftctrl]]
+[discrete]
+==== SHIFTCTRL (offset 0x024)
+
+SHIFTCTRL sets the shift direction, the autopull and autopush thresholds and the input delay. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+
+[[fig-psm-reg-shiftctrl]]
+.PSM SHIFTCTRL (0x024)
+[wavedrom, target=psm-reg-shiftctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'OUT_LEFT', attr: 'RW'},
+  {bits: 1, name: 'IN_LEFT', attr: 'RW'},
+  {bits: 1, name: 'AUTOPULL', attr: 'RW'},
+  {bits: 1, name: 'AUTOPUSH', attr: 'RW'},
+  {bits: 1, name: 'TX_NOSTALL', attr: 'RW'},
+  {bits: 1, name: 'RX_NOSTALL', attr: 'RW'},
+  {bits: 2},
+  {bits: 5, name: 'PULL_THR', attr: 'RW'},
+  {bits: 3},
+  {bits: 5, name: 'PUSH_THR', attr: 'RW'},
+  {bits: 3},
+  {bits: 2, name: 'IN_DLY', attr: 'RW'},
+  {bits: 2, name: 'WIDE', attr: 'RW'},
+  {bits: 4}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-shiftctrl]]
+.PSM SHIFTCTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |OUT_LEFT |RW |0 |1 = OUT takes bits from the MSB end of the OSR. 0 = from the LSB end.
+|[1] |IN_LEFT |RW |0 |1 = IN shifts the ISR left (new bits enter at the LSB). 0 = right (new bits enter at the MSB).
+|[2] |AUTOPULL |RW |0 |1 = a `shift out` step loads the OSR from TX when OCNT >= PULL_THR.
+|[3] |AUTOPUSH |RW |0 |1 = the ISR goes to RX when ICNT >= PUSH_THR.
+|[4] |TX_NOSTALL |RW |0 |With AUTOPULL: if TX is empty, load 0 and continue (else stall).
+|[5] |RX_NOSTALL |RW |0 |With AUTOPUSH: if RX is full, discard the word and continue (else stall).
+|[7:6] |- |- |0 |Reserved. Read 0.
+|[12:8] |PULL_THR |RW |0 |Autopull threshold in bits, 1-31. 0 = 32.
+|[15:13] |- |- |0 |Reserved. Read 0.
+|[20:16] |PUSH_THR |RW |0 |Autopush threshold in bits, 1-31. 0 = 32.
+|[23:21] |- |- |0 |Reserved. Read 0.
+|[25:24] |IN_DLY |RW |0 |IN sample delay after the middle of the step, in half cycles.
+|[27:26] |WIDE |RW |0 |Width of shift code W = 3: 0 = 8, 1 = 16, 2 = 32 bits. Do not use a width larger than the number of pins for pin shifts.
+|[31:28] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-pinctrl]]
+[discrete]
+==== PINCTRL (offset 0x028)
+
+PINCTRL sets the pin ranges of the OUT, IN and SET groups. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+
+[[fig-psm-reg-pinctrl]]
+.PSM PINCTRL (0x028)
+[wavedrom, target=psm-reg-pinctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 5, name: 'OUT_BASE', attr: 'RW'},
+  {bits: 5, name: 'OUT_COUNT-1', attr: 'RW'},
+  {bits: 5, name: 'IN_BASE', attr: 'RW'},
+  {bits: 1, name: 'SET_BASE[0]', attr: 'RW'},
+  {bits: 4, name: 'SET_BASE[4:1]', attr: 'RW'},
+  {bits: 4, name: 'SET_COUNT-1', attr: 'RW'},
+  {bits: 8}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-pinctrl]]
+.PSM PINCTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[4:0] |OUT_BASE |RW |0 |First pin of the OUT group.
+|[9:5] |OUT_COUNT - 1 |RW |0 |Number of pins of the OUT group, minus 1.
+|[14:10] |IN_BASE |RW |0 |First pin of the IN group (the pins are rotated right by IN_BASE: bit 0 = pin IN_BASE).
+|[19:15] |SET_BASE |RW |0 |First pin of the SET group.
+|[23:20] |SET_COUNT - 1 |RW |0 |Number of pins of the SET group, minus 1.
+|[31:24] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-sidectrl]]
+[discrete]
+==== SIDECTRL (offset 0x02C)
+
+SIDECTRL sets the four side-set lanes. Lane n drives pin LANE_PIN[n] when LANE_EN[n] = 1. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+
+[[fig-psm-reg-sidectrl]]
+.PSM SIDECTRL (0x02C)
+[wavedrom, target=psm-reg-sidectrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 5, name: 'LANE0_PIN', attr: 'RW'},
+  {bits: 5, name: 'LANE1_PIN', attr: 'RW'},
+  {bits: 5, name: 'LANE2_PIN', attr: 'RW'},
+  {bits: 1, name: 'LANE3_PIN[0]', attr: 'RW'},
+  {bits: 4, name: 'LANE3_PIN[4:1]', attr: 'RW'},
+  {bits: 4, name: 'LANE_EN', attr: 'RW'},
+  {bits: 4, name: 'LANE_IDLE', attr: 'RW'},
+  {bits: 4}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-sidectrl]]
+.PSM SIDECTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[4:0] |LANE0_PIN |RW |0 |Pin of lane 0 (LANE_PIN is 5 bits for each lane: lane n at [5n+4:5n]).
+|[9:5] |LANE1_PIN |RW |0 |Pin of lane 1.
+|[14:10] |LANE2_PIN |RW |0 |Pin of lane 2.
+|[19:15] |LANE3_PIN |RW |0 |Pin of lane 3.
+|[23:20] |LANE_EN |RW |0 |Bit n = 1: lane n is enabled.
+|[27:24] |LANE_IDLE |RW |0 |Idle level of lane n (bit n). During a stall, and while CTRL.EN = 0 (the PSM is stopped), a lane with R /= F goes to its idle level. A lane with R = F keeps its level.
+|[31:28] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-pin-od]]
+[discrete]
+==== PIN_OD (offset 0x030)
+
+PIN_OD makes pins open drain. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1. It has one bit for each pin: 16 bits in PSM0, 8 bits in PSM1.
+
+[[fig-psm-reg-pins]]
+.PSM PIN_OD (0x030) and SYNC_BYP (0x054), PSM0
+[wavedrom, target=psm-reg-pins, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'pin 15 ... pin 0', attr: 'RW'},
+  {bits: 16}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-pin-od]]
+.PSM PIN_OD fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |PIN_OD |RW |0 |Bit n = 1: pin n is open drain (a 0 drives the pin low, a 1 releases it: output driver off). PSM0 has pins 0-15, PSM1 has pins 0-7 (bits [15:8] read 0).
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-txf]]
+[discrete]
+==== TXF (offset 0x034)
+
+TXF pushes one word to the TX FIFO. It is a 32-bit data register.
+
+[[tab-psm-reg-txf]]
+.PSM TXF fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |TXF |WO |- |Push one word to TX. The write waits while TX is full (at most 4095 clocks, then an access fault). Only when STREAM.TX_SRC = 0 (else the write is ignored and sets CFG_LOCKED). Reads 0.
+|===
+
+[[reg-psm-rxf]]
+[discrete]
+==== RXF (offset 0x038)
+
+RXF pops one word from the RX FIFO. It is a 32-bit data register.
+
+[[tab-psm-reg-rxf]]
+.PSM RXF fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |RXF |RO |- |Pop one word from RX. The read waits while RX is empty (at most 4095 clocks, then an access fault). Only when STREAM.RX_SNK = 0 (else reads 0 and sets CFG_LOCKED).
+|===
+
+[[reg-psm-exec]]
+[discrete]
+==== EXEC (offset 0x03C)
+
+EXEC runs one instruction word once. It is a 32-bit data register.
+
+[[tab-psm-reg-exec]]
+.PSM EXEC fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |EXEC |WO |- |Execute this instruction word once. A write while an earlier EXEC is pending is ignored and sets CFG_LOCKED. Reads 0.
+|===
+
+[[reg-psm-dbg-xy]]
+[discrete]
+==== DBG_XY (offset 0x040)
+
+DBG_XY shows the scratch registers X and Y. The DBG registers are in PSM0 only (in PSM1 they read 0). A DBG read waits until a pending STEP or EXEC has executed.
+
+[[fig-psm-reg-dbgxy]]
+.PSM DBG_XY (0x040), PSM0 only
+[wavedrom, target=psm-reg-dbgxy, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'X', type: 2, attr: 'RO'},
+  {bits: 16, name: 'Y', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-dbg-xy]]
+.PSM DBG_XY fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |X |RO |0 |Register X.
+|[31:16] |Y |RO |0 |Register Y.
+|===
+
+[[reg-psm-dbg-osr]]
+[discrete]
+==== DBG_OSR (offset 0x044)
+
+DBG_OSR shows the output shift register. It is a 32-bit data register, in PSM0 only.
+
+[[tab-psm-reg-dbg-osr]]
+.PSM DBG_OSR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |OSR |RO |0 |Output shift register.
+|===
+
+[[reg-psm-dbg-isr]]
+[discrete]
+==== DBG_ISR (offset 0x048)
+
+DBG_ISR shows the input shift register. It is a 32-bit data register, in PSM0 only.
+
+[[tab-psm-reg-dbg-isr]]
+.PSM DBG_ISR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |ISR |RO |0 |Input shift register.
+|===
+
+[[reg-psm-dbg-cnt]]
+[discrete]
+==== DBG_CNT (offset 0x04C)
+
+DBG_CNT shows the shift counters and the step count, in PSM0 only.
+
+[[fig-psm-reg-dbgcnt]]
+.PSM DBG_CNT (0x04C), PSM0 only
+[wavedrom, target=psm-reg-dbgcnt, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 6, name: 'OCNT', type: 2, attr: 'RO'},
+  {bits: 2},
+  {bits: 6, name: 'ICNT', type: 2, attr: 'RO'},
+  {bits: 2},
+  {bits: 16, name: 'STEPS', type: 2, attr: 'RO'}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-dbg-cnt]]
+.PSM DBG_CNT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[5:0] |OCNT |RO |0 |Output shift counter (OCNT = 32: the OSR is empty).
+|[7:6] |- |- |0 |Reserved. Read 0.
+|[13:8] |ICNT |RO |0 |Input shift counter.
+|[15:14] |- |- |0 |Reserved. Read 0.
+|[31:16] |STEPS |RO |0 |Step count.
+|===
+
+[[reg-psm-memctrl]]
+[discrete]
+==== MEMCTRL (offset 0x050)
+
+MEMCTRL has only bit 0. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+
+[[tab-psm-reg-memctrl]]
+.PSM MEMCTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |MODE |RW |0 |No function in this chip.
+|[31:1] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-sync-byp]]
+[discrete]
+==== SYNC_BYP (offset 0x054)
+
+SYNC_BYP bypasses the input synchronisers. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1. It has one bit for each pin and the layout of PIN_OD (<<fig-psm-reg-pins>>): 16 bits in PSM0, 8 bits in PSM1.
+
+[[tab-psm-reg-sync-byp]]
+.PSM SYNC_BYP fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |SYNC_BYP |RW |0 |Bit n = 1: bypass the input synchroniser of pin n (removes the second flop: one clock less latency). PSM0 has pins 0-15, PSM1 has pins 0-7 (bits [15:8] read 0).
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-rstctrl]]
+[discrete]
+==== RSTCTRL (offset 0x058)
+
+RSTCTRL sets the pin restart. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+
+[[fig-psm-reg-rstctrl]]
+.PSM RSTCTRL (0x058)
+[wavedrom, target=psm-reg-rstctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 5, name: 'RST_PIN', attr: 'RW'},
+  {bits: 3},
+  {bits: 1, name: 'RST_EN', attr: 'RW'},
+  {bits: 1, name: 'RST_POL', attr: 'RW'},
+  {bits: 1, name: 'RST_PUSH', attr: 'RW'},
+  {bits: 21}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-rstctrl]]
+.PSM RSTCTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[4:0] |RST_PIN |RW |0 |Pin that holds the PSM in restart (absolute pin number).
+|[7:5] |- |- |0 |Reserved. Read 0.
+|[8] |RST_EN |RW |0 |1: the PSM is held in restart while pin RST_PIN = RST_POL.
+|[9] |RST_POL |RW |0 |Level of RST_PIN that holds the restart.
+|[10] |RST_PUSH |RW |0 |1: a partly filled ISR goes to RX when the restart begins.
+|[31:11] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-stream]]
+[discrete]
+==== STREAM (offset 0x05C)
+
+STREAM selects the owner of each FIFO: the memory bridge (the stream port) or the bus (TXF, RXF). It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+A write that changes the owner of a FIFO empties that FIFO, so one owner never sees the words of the other.
+Change STREAM only with the PSM stopped (CTRL = 0) and the bridge idle: a request word that the bridge has already put in TX is lost.
+
+[[fig-psm-reg-stream]]
+.PSM STREAM (0x05C)
+[wavedrom, target=psm-reg-stream, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'TX_SRC', attr: 'RW'},
+  {bits: 1, name: 'RX_SNK', attr: 'RW'},
+  {bits: 30}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-reg-stream]]
+.PSM STREAM fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |TX_SRC |RW |1 |1 = the memory bridge fills TX. 0 = the bus (TXF) fills TX.
+|[1] |RX_SNK |RW |1 |1 = the memory bridge empties RX. 0 = the bus (RXF) empties RX.
+|[31:2] |- |- |0 |Reserved. Read 0.
+|===
+
+The reset value 0x3 gives both FIFOs to the bridge (PSM0: PSRAM, PSM1: flash). Write STREAM = 0 before a program uses TXF or RXF.
+
+[[reg-psm-imem]]
+[discrete]
+==== IMEM (offset 0x400-0x5FC)
+
+IMEM is the instruction memory: instruction n is at 0x400 + 4n. It is a 32-bit data register array.
+
+[[tab-psm-reg-imem]]
+.PSM IMEM fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |IMEM |RW |- |Instruction word. Writes are permitted at any time. Reads return valid data only while EN = 0.
+|===

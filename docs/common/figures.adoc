@@ -1,0 +1,74 @@
+// Figure conventions, shared by the spec and the TRM.
+// Included under a section heading of each document.
+
+All figures use the same style and the same scale in both documents. Timing and register diagrams are printed 10% smaller than block diagrams.
+
+*Block diagrams* show the data and control paths of a block.
+The fill colour shows the kind of element (<<fig-legend>>).
+A thick line is a bus of more than one bit.
+A dashed line is an optional or a control path.
+A red line is an error or fault path.
+
+[[fig-legend]]
+.Block diagram legend
+image::{dia}/legend.drawio.svg[Legend,pdfwidth={diagram-scale}]
+
+*Logic diagrams* draw gates, flip-flops and multiplexers with the IEEE Std 91 distinctive shapes (<<fig-logic-symbols>>).
+The shape library `docs/diagrams/lib/tricycle.drawio.xml` (draw.io: File > Open Library) holds these symbols and the block colours; `docs/tools/dio.py` draws the same symbols from Python (`dff()`, `latch()`, `gate()`, `mux()`, `icg()`, `sync()`) and returns their pin coordinates.
+
+[[fig-logic-symbols]]
+.Logic symbols
+image::{dia}/logic-symbols.drawio.svg[Logic symbols,pdfwidth={diagram-scale}]
+
+*Timing diagrams* show one clock cycle as two columns, and the same width in each figure.
+Unless the caption tells otherwise, signals change after the rising edge of `clk` (the core clock, {fclk}).
+The fill of a data value shows its kind (<<fig-wave-legend>>): yellow for an address, orange for write data, blue for read data, green for a state, white for other values.
+A hatched value is not known or not used.
+Many timing diagrams are sampled from RTL simulation (`make waves`).
+A gap (`~`) is a break in time: the cycles in the gap are not shown.
+
+[[fig-wave-legend]]
+.Timing diagram conventions
+[wavedrom, target=wave-legend, format=svg, pdfwidth="{wave-scale}"]
+....
+{signal: [
+  {name: 'clk',         wave: 'p.........'},
+  {name: 'strobe',      wave: '01.0..1.0.'},
+  {name: 'address',     wave: 'x3..x.....', data: ['address']},
+  {name: 'write data',  wave: 'x4..x.....', data: ['wdata']},
+  {name: 'read data',   wave: 'x...5..x..', data: ['rdata']},
+  {name: 'state',       wave: '7..7...7..', data: ['IDLE', 'BUSY', 'DONE']},
+  {name: 'other value', wave: 'x=..x.....', data: ['value']},
+  {name: 'not driven',  wave: 'z...0..z..'}
+]}
+....
+
+*Register diagrams* show bit 0 at the right and use one width for each bit in every figure.
+The fill of a field shows its access type:
+
+[cols="1,4",options="header",width=60%]
+|===
+|Fill |Access
+
+|white |RW: read and write
+|yellow |RO: read only (hardware value)
+|orange |W1C / W1S / WO: write one to clear, write one to set, write only
+|grey (no name) |Reserved: reads 0, writes are ignored
+|===
+
+A 32-bit register is drawn as two rows of 16 bits (<<fig-reg-example>>).
+The access type is under each field.
+
+[[fig-reg-example]]
+.Register diagram example
+[wavedrom, target=reg-example, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'EN', attr: 'RW'},
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'DONE', type: 3, attr: 'W1C'},
+  {bits: 5},
+  {bits: 8, name: 'DIV', attr: 'RW'},
+  {bits: 16}
+], config: {lanes: 2}}
+....

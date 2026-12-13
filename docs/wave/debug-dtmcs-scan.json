@@ -1,0 +1,8 @@
+{ "signal": [
+  {"name": "TCK", "wave": "lhlhlhlhlhlhlhlhlhlhlh|lhlhlhlh"},
+  {"name": "TMS", "wave": "0.....................|..1...0."},
+  {"name": "TDO", "wave": "z.1.0.....1.....0.....|....z..."},
+  {"name": "DTMCS field", "wave": "z.=.......=...........|=...z...", "data": ["version", "abits", "0"]},
+  {"name": "TAP state", "wave": "77....................|...7.7.7", "data": ["CapDR", "ShDR", "Ex1DR", "UpDR", "RTI"]},
+  {"name": "IR", "wave": "=.....................|........", "data": ["DTMCS"]}
+] }

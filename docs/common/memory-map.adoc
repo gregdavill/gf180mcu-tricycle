@@ -1,0 +1,177 @@
+// Shared: the address map that every core sees.
+
+<<fig-memory-map>> shows the address map. The right side expands the 16 register windows.
+<<tab-memory-map>> gives the details.
+
+[[fig-memory-map]]
+.Address map, as seen by each core (not to scale)
+image::{dia}/memory-map.drawio.svg[Address map,pdfwidth={diagram-scale}]
+
+[[tab-memory-map]]
+.Address map, as seen by each core
+[cols="3,3,2,5,7",options="header"]
+|===
+|Start |End |Size |Region |Notes
+
+|0x0000_0000
+|0x0000_01FF
+|512 B
+|Core SRAM (local)
+|Each core has its own SRAM. Code and data use 0x000-0x16F. Bytes 0x170-0x1FF hold the register file and four CSRs (<<tab-rf-layout>>). Fetch and data take about 6 clocks for each word.
+
+|0x0000_0200
+|0x3FFF_FFFF
+|-
+|SRAM aliases
+|Addresses with bits [31:30] = 0b00 select the local SRAM. The 512 B repeat through this range, for fetch and data.
+
+|0x4000_0000
+|0x4000_0FFF
+|4 KB
+|Boot ROM
+|Register window 0. Shared by all cores; the reset address of every core. Read only: writes complete without effect. The 2 KB image repeats at 0x4000_0800.
+
+|0x4000_1000
+|0x4000_1FFF
+|4 KB
+|GRAM
+|Register window 1. 2 KB RAM. The 2 KB repeats two times in the window.
+
+|0x4000_2000
+|0x4000_2FFF
+|4 KB
+|COREMEM
+|Register window 2.
+
+|0x4000_3000
+|0x4000_3FFF
+|4 KB
+|GPIO A
+|Register window 3.
+
+|0x4000_4000
+|0x4000_4FFF
+|4 KB
+|GPIO B
+|Register window 4.
+
+|0x4000_5000
+|0x4000_5FFF
+|4 KB
+|PSM0 registers
+|Register window 5. IMEM at offset 0x400.
+
+|0x4000_6000
+|0x4000_6FFF
+|4 KB
+|PSM0 memory bridge
+|Register window 6.
+
+|0x4000_7000
+|0x4000_7FFF
+|4 KB
+|PSM1 registers
+|Register window 7. IMEM at offset 0x400. No DBG registers.
+
+|0x4000_8000
+|0x4000_8FFF
+|4 KB
+|PSM1 memory bridge
+|Register window 8.
+
+|0x4000_9000
+|0x4000_9FFF
+|4 KB
+|TIMER0
+|Register window 9.
+
+|0x4000_A000
+|0x4000_AFFF
+|4 KB
+|UART
+|Register window 10.
+
+|0x4000_B000
+|0x4000_BFFF
+|4 KB
+|SPI
+|Register window 11. SPI master.
+
+|0x4000_C000
+|0x4000_CFFF
+|4 KB
+|I2C
+|Register window 12. I2C master.
+
+|0x4000_D000
+|0x4000_DFFF
+|4 KB
+|DMA
+|Register window 13. DMA channel registers.
+
+|0x4000_E000
+|0x4000_EFFF
+|4 KB
+|MAILBOX
+|Register window 14. Messages, doorbells, semaphores.
+
+|0x4000_F000
+|0x4000_FFFF
+|4 KB
+|SYSCTL
+|Register window 15. Core run control, watchdog, reset cause.
+
+|0x8000_0000
+|0x80FF_FFFF
+|16 MB
+|Boot flash (through PSM1)
+|Memory window 16. Read and execute. The flash program discards writes.
+
+|0x8100_0000
+|0x81FF_FFFF
+|16 MB
+|PSRAM (through PSM0)
+|Memory window 17. Read, write and execute, after software sets up PSM0.
+
+|0x8200_0000
+|0x8FFF_FFFF
+|224 MB
+|(none)
+|Memory windows 18-31. An access causes an access fault.
+
+|0xC000_0000
+|0xC000_0FFF
+|4 KB
+|CLIC (core-local)
+|Each core sees its own interrupt controller at this address. Data access only: a fetch causes an instruction access fault.
+
+|All other addresses
+|
+|
+|-
+|An access causes an access fault.
+|===
+
+Notes on the address map:
+
+* Only addresses with bits [31:30] = 0b00 (the SRAM and its aliases) stay in the core. All other addresses go to the serial bus master of the core.
+  The master accepts 0x4000_0000-0x4000_FFFF, 0x8000_0000-0x8FFF_FFFF and (data only) 0xC000_0000-0xC000_0FFF.
+* An access to any other address, or to a window without a target, causes an access fault: mcause 5 (load), 7 (store) or 1 (instruction fetch). `mtval` is the address.
+* Code can run from the local SRAM, the boot ROM, GRAM, the flash and the PSRAM (<<tab-fetch-latency>>).
+* The system bus access of the debug module reaches the windows at 0x4000_0000-0x4000_FFFF and 0x8000_0000-0x8FFF_FFFF while the cores run.
+  It does not reach the SRAM of a core or the CLIC at 0xC000_0000 (sberror 2). The SRAM of a held core is in COREMEM.
+
+[[tab-fetch-latency]]
+.Instruction fetch time for each 32-bit word
+[cols="3,3,6",options="header"]
+|===
+|Region |Clocks |Notes
+
+|Local SRAM |6 |
+|Boot ROM |60 (59-60) |Four byte reads behind the serial bus. Mean 60.4 during the boot, with contention from the parked cores.
+|GRAM |about 55 |
+|Flash |about 138 (112-150) |SPI READ through PSM1. Sequential words are faster than random words.
+|PSRAM |about 91 (sequential), 114 (random) |Quad SPI through PSM0 with `fw/psm/psram.s`. Sequential: CS_MAX = 0, a run of words in one transaction (11-114). Random: CS_MAX = 1, each word a new transaction (70-114).
+|===
+
+A fetch over the serial bus waits when another core uses the same window.

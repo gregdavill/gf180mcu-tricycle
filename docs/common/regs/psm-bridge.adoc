@@ -1,0 +1,188 @@
+// PSM memory bridge register map (src/psm/psm_mem_bridge.sv), shared by the
+// spec (sections/psm.adoc) and the TRM (sections/psm-bridge.adoc).
+// Included under a "Registers" heading.
+
+The bridge register window is at 0x4000_6000 (PSM0 bridge, PSRAM) and 0x4000_8000 (PSM1 bridge, flash).
+<<tab-psm-bridge-map>> lists the registers.
+Offsets 0x1C-0xFFF read 0.
+
+[[tab-psm-bridge-map]]
+.PSM memory bridge registers
+[cols="2,3,2,2,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 |CTRL |RW |0 |Control
+|0x04 |STATUS |W1C, RO |0 |Status flags
+|0x08 |TIMEOUT |RW |1024 |Request timeout
+|0x0C |CS_MAX |RW |0 |Run length limit
+|0x10 |CMD_DATA |RW |0 |Command data
+|0x14 |CMD |WO |- |Send command
+|0x18 |RSP |RO |0 |Command response
+|===
+
+[[reg-psm-bridge-ctrl]]
+[discrete]
+==== CTRL (offset 0x00)
+
+CTRL enables the bridge and its sequential-run detection.
+
+[[fig-psm-bridge-reg-ctrl]]
+.Bridge CTRL (0x00)
+[wavedrom, target=psm-bridge-reg-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'EN', attr: 'RW'},
+  {bits: 1, name: 'SEQ_EN', attr: 'RW'},
+  {bits: 2, name: 'PAGE', attr: 'RW'},
+  {bits: 28}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-bridge-reg-ctrl]]
+.Bridge CTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |EN |RW |0 |1: the bridge is enabled.
+|[1] |SEQ_EN |RW |0 |1: sequential detection is enabled.
+|[3:2] |PAGE |RW |0 |A sequential run stops at a page start: 0 none, 1 256 B, 2 1 KB, 3 4 KB.
+|[31:4] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-bridge-status]]
+[discrete]
+==== STATUS (offset 0x04)
+
+STATUS shows the timeout flag and the busy state of the bridge.
+
+[[fig-psm-bridge-reg-status]]
+.Bridge STATUS (0x04)
+[wavedrom, target=psm-bridge-reg-status, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'TIMEOUT', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 30}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-bridge-reg-status]]
+.Bridge STATUS fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |TIMEOUT |W1C |0 |1: a request timed out, and EN was cleared. Write 1 to clear.
+|[1] |BUSY |RO |0 |1: a request is in progress.
+|[31:2] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-bridge-timeout]]
+[discrete]
+==== TIMEOUT (offset 0x08)
+
+TIMEOUT limits the time that a request can wait for the PSM. It has the layout shown in <<fig-psm-bridge-reg-timeout>>.
+
+[[fig-psm-bridge-reg-timeout]]
+.Bridge TIMEOUT (0x08) and CS_MAX (0x0C)
+[wavedrom, target=psm-bridge-reg-timeout, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'TIMEOUT / CS_MAX', attr: 'RW'},
+  {bits: 16}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-bridge-reg-timeout]]
+.Bridge TIMEOUT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |TIMEOUT |RW |1024 |Clocks that a request can wait for the PSM. 0 selects the longest wait, 65536 clocks. There is no setting without a limit.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-bridge-cs-max]]
+[discrete]
+==== CS_MAX (offset 0x0C)
+
+CS_MAX limits the length of a sequential run. It has the layout shown in <<fig-psm-bridge-reg-timeout>>.
+
+[[tab-psm-bridge-reg-cs-max]]
+.Bridge CS_MAX fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |CS_MAX |RW |0 |Clocks from the start of a sequential run. After this time, the next access starts a new run. 0 = no limit.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-psm-bridge-cmd-data]]
+[discrete]
+==== CMD_DATA (offset 0x10)
+
+CMD_DATA is a 32-bit data register.
+
+[[tab-psm-bridge-reg-cmd-data]]
+.Bridge CMD_DATA fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |CMD_DATA |RW |0 |Command data word. NOUT bits are sent from bit 31 down.
+|===
+
+[[reg-psm-bridge-cmd]]
+[discrete]
+==== CMD (offset 0x14)
+
+A write to CMD sends a command to the memory.
+
+[[fig-psm-bridge-reg-cmd]]
+.Bridge CMD (0x14)
+[wavedrom, target=psm-bridge-reg-cmd, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8, name: 'NOUT-1', type: 3, attr: 'WO'},
+  {bits: 8, name: 'NIN', type: 3, attr: 'WO'},
+  {bits: 1, name: 'HOLD', type: 3, attr: 'WO'},
+  {bits: 1, name: 'CONT', type: 3, attr: 'WO'},
+  {bits: 14}
+], config: {lanes: 2}}
+....
+
+[[tab-psm-bridge-reg-cmd]]
+.Bridge CMD fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |NOUT - 1 |WO |- |Number of bits to send, minus 1.
+|[15:8] |NIN |WO |- |Number of bits to receive.
+|[16] |HOLD |WO |- |1: CS# stays low after the command. Without HOLD, the bridge sends a release request after the command, and CS# goes high.
+|[17] |CONT |WO |- |1: CS# does not go high before the command (it continues a held command).
+|[31:18] |- |- |0 |Reserved.
+|===
+
+The write completes when the response is in RSP.
+While EN = 0 or after a timeout, the write ends with an access fault.
+Reads return 0.
+
+[[reg-psm-bridge-rsp]]
+[discrete]
+==== RSP (offset 0x18)
+
+RSP is a 32-bit data register.
+
+[[tab-psm-bridge-reg-rsp]]
+.Bridge RSP fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |RSP |RO |0 |Response of the last command, right-aligned. The format depends on the PSM program. A command that fails (EN = 0) or times out sets RSP to 0xFFFF_FFFF.
+|===

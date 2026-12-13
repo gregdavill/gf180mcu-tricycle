@@ -1,0 +1,286 @@
+// Shared: MBIST wrapper registers (IEEE 1500 WIR and data registers).
+// Included by docs/spec/sections/dft-mbist.adoc and docs/trm/sections/mbist.adoc.
+// Sources: src/mbist/mbist_pkg.sv, mbist_1500.sv, mbist_r1w.sv, mbist_engine.sv, mbist_rom.sv,
+// mbist_rom_engine.sv; sizes and EXP_SIG from src/chip_core.sv, src/core/boot_rom.sv, src/psm/psm_ram.sv.
+
+The MBIST registers are not in the memory map: they are scan registers in each of the 14 wrappers, and only JTAG can access them (IR = MBIST_WIR for the WIR, IR = MBIST_WDR for the register that the WIR code selects).
+
+[[tab-mbist-map]]
+.MBIST register map
+[cols="2,3,3,2,3,5",options="header"]
+|===
+|WIR code |Name |Width (bits) |Access |Reset |Description
+
+|- |WIR |3 |RW |0 (WS_BYPASS) |Register select
+|0 |WS_BYPASS |1 |RW |0 |Bypass
+|1 |MB_CTRL |SRAM 13, ROM 25 |RW |SRAM 0x0000, ROM 0x01FF_C004 |Control
+|2 |MB_STATUS |SRAM 28 or 50, ROM 35 |RO |SRAM 0x10, ROM 0x7_FFFF_FFF8 |Status
+|3 |MB_INFO |20 |RO |Constant |Geometry and ID
+|4 |MB_EXP |ROM 32 |RO |{rom-exp-sig} |Expected signature
+|===
+
+All registers shift least significant bit first, and a scan of a register has exactly its width.
+WIR codes 5 to 7 (in the SRAM wrappers, 4 to 7) select WS_BYPASS.
+Only MB_CTRL and the WIR have an update stage: bits shifted into an RO register are ignored.
+In a diagram, grey bits above the register width are not part of the register.
+
+[[reg-mbist-wir]]
+[discrete]
+==== WIR (IR = MBIST_WIR)
+
+The wrapper instruction register selects the data register for IR = MBIST_WDR; its capture value lets one WIR scan poll every wrapper.
+
+[[fig-mbist-reg-wir]]
+.MBIST WIR register (capture value)
+[wavedrom, target=mbist-reg-wir, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: '1', type: 2, attr: 'RO'},
+  {bits: 1, name: '0', type: 2, attr: 'RO'},
+  {bits: 1, name: 'READY', type: 2, attr: 'RO'}
+], config: {lanes: 1}}
+....
+
+[[tab-mbist-reg-wir]]
+.MBIST WIR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |- |RO |1 |Capture: 1. With bit 1, checks the chain.
+|[1] |- |RO |0 |Capture: 0.
+|[2] |READY |RO |0 |Capture: 1 when the test is done or halted (ROM: done) and no START is pending.
+|[2:0] |code |W |0 |Update-DR (falling TCK) loads the shifted bits as the WIR code: 0 WS_BYPASS, 1 MB_CTRL, 2 MB_STATUS, 3 MB_INFO, 4 MB_EXP (ROM only), others WS_BYPASS. Reset (WRSTN low): WS_BYPASS.
+|===
+
+[[reg-mbist-ws-bypass]]
+[discrete]
+==== WS_BYPASS (WIR code 0)
+
+The 1-bit wrapper bypass register keeps a not-selected wrapper short in a DR scan.
+
+[[tab-mbist-reg-ws-bypass]]
+.MBIST WS_BYPASS fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |WBY |RW |0 |Captures 0, shifts WSI to WSO with one TCK delay. No effect on the harness.
+|===
+
+[[reg-mbist-ctrl]]
+[discrete]
+==== MB_CTRL, SRAM wrappers (WIR code 1)
+
+MB_CTRL selects MBIST mode, starts the algorithm and sets its options; the update stage loads on the falling TCK edge in Update-DR.
+
+[[fig-mbist-reg-ctrl]]
+.MBIST MB_CTRL register, SRAM wrappers (13 bits)
+[wavedrom, target=mbist-reg-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'EN', attr: 'RW'},
+  {bits: 1, name: 'START', type: 3, attr: 'W1'},
+  {bits: 1, name: 'RESUME', attr: 'RW'},
+  {bits: 1, name: 'SOF', attr: 'RW'},
+  {bits: 2, name: 'CHK', attr: 'RW'},
+  {bits: 2, name: 'ALG', attr: 'RW'},
+  {bits: 3, name: 'BGSEL', attr: 'RW'},
+  {bits: 1, name: 'BGCOL', attr: 'RW'},
+  {bits: 1, name: 'BGROW', attr: 'RW'}
+], config: {lanes: 1}}
+....
+
+[[tab-mbist-ctrl]]
+.MBIST MB_CTRL fields, SRAM wrappers
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |EN |RW |0 |1 = MBIST mode: the engine owns the SRAM and its user is held. 0 = functional mode. Clearing EN stops a run.
+|[1] |START |W1 |0 |Write 1: start the algorithm (also in the same scan that sets EN). Not stored: captures BUSY (running, or START pending).
+|[2] |RESUME |RW |0 |With START = 1 after a stop on failure: continue at the op after the failing op. Without RESUME, START starts again and clears the result.
+|[3] |SOF |RW |0 |Stop on failure: the engine halts at each failing compare (MB_STATUS.HALTED).
+|[5:4] |CHK |RW |0 |Read ports to compare: bit 4 = port 1 (`q1`), bit 5 = port 2 (`q2`). 3 = both ports.
+|[7:6] |ALG |RW |0 |0 = March C- (10N), 1 = March SS (22N), 2 = write background B(w0), 3 = read background B(r0).
+|[10:8] |BGSEL |RW |0 |Data background: 0 = solid; k = 1-7: data bit i = bit (k - 1) of i (k = 1: 0x..AA, k = 2: 0x..CC, k = 3: 0x..F0).
+|[11] |BGCOL |RW |0 |Invert the background where address bit 0 = 1.
+|[12] |BGROW |RW |0 |Invert the background where address bit ROW_LSB = 1 (bit 2 for the 512 x 8 SRAMs, bit 1 for the PSM IMEMs, bit 0 for the PSM FIFOs).
+|===
+
+Write RESUME, SOF, CHK, ALG and the background only in the scan that sets START, or while the engine is not busy.
+
+[[reg-mbist-rom-ctrl]]
+[discrete]
+==== MB_CTRL, boot ROM wrapper (WIR code 1)
+
+The boot ROM MB_CTRL selects MBIST mode, starts the read pass and sets the address range.
+
+[[fig-mbist-reg-rom-ctrl]]
+.MBIST MB_CTRL register, boot ROM wrapper (25 bits)
+[wavedrom, target=mbist-reg-rom-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'EN', attr: 'RW'},
+  {bits: 1, name: 'START', type: 3, attr: 'W1'},
+  {bits: 1, name: 'UD', attr: 'RW'},
+  {bits: 11, name: 'LO', attr: 'RW'},
+  {bits: 11, name: 'HI', attr: 'RW'},
+  {bits: 7}
+], config: {lanes: 2}}
+....
+
+[[tab-mbist-rom-ctrl]]
+.MBIST MB_CTRL fields, boot ROM wrapper
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |EN |RW |0 |1 = MBIST mode. All cores are held in reset while the ROM is in MBIST mode.
+|[1] |START |W1 |0 |Write 1: start the read pass. Not stored: captures BUSY.
+|[2] |UD |RW |1 |1 = read LO to HI, then HI to LO (two passes). 0 = LO to HI only.
+|[13:3] |LO |RW |0 |First address.
+|[24:14] |HI |RW |2047 |Last address.
+|===
+
+The reset value 0x01FF_C004 selects the full two-pass test, the test that EXP_SIG is for.
+
+[[reg-mbist-status]]
+[discrete]
+==== MB_STATUS, SRAM wrappers (WIR code 2)
+
+MB_STATUS gives the result of the algorithm and the position of the last failure; Capture-DR copies it into the shift register.
+Its width is 11 + AW + WIDTH: 28 bits for the 512 x 8 SRAMs, 50 bits for the 128 x 32 SRAMs of the PSMs.
+
+[[fig-mbist-reg-status]]
+.MBIST MB_STATUS register, 512 x 8 SRAM wrappers (28 bits)
+[wavedrom, target=mbist-reg-status, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'DONE', type: 2, attr: 'RO'},
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'FAIL', type: 2, attr: 'RO'},
+  {bits: 1, name: 'HALTED', type: 2, attr: 'RO'},
+  {bits: 1, name: 'CLK_READY', type: 2, attr: 'RO'},
+  {bits: 3, name: 'ELEM', type: 2, attr: 'RO'},
+  {bits: 3, name: 'OP', type: 2, attr: 'RO'},
+  {bits: 9, name: 'ADDR', type: 2, attr: 'RO'},
+  {bits: 8, name: 'FAIL_BITS', type: 2, attr: 'RO'},
+  {bits: 4}
+], config: {lanes: 2}}
+....
+
+[[fig-mbist-reg-status-psm]]
+.MBIST MB_STATUS register, 128 x 32 SRAM wrappers (50 bits)
+[wavedrom, target=mbist-reg-status-psm, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'DONE', type: 2, attr: 'RO'},
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'FAIL', type: 2, attr: 'RO'},
+  {bits: 1, name: 'HALTED', type: 2, attr: 'RO'},
+  {bits: 1, name: 'CLK_READY', type: 2, attr: 'RO'},
+  {bits: 3, name: 'ELEM', type: 2, attr: 'RO'},
+  {bits: 3, name: 'OP', type: 2, attr: 'RO'},
+  {bits: 7, name: 'ADDR', type: 2, attr: 'RO'},
+  {bits: 32, name: 'FAIL_BITS', type: 2, attr: 'RO'},
+  {bits: 14}
+], config: {lanes: 4}}
+....
+
+[[tab-mbist-status]]
+.MBIST MB_STATUS fields, SRAM wrappers
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |DONE |RO |0 |The algorithm has completed.
+|[1] |BUSY |RO |0 |The algorithm runs, or a START is pending.
+|[2] |FAIL |RO |0 |At least one compare failed since START. RESUME does not clear it.
+|[3] |HALTED |RO |0 |Stopped on a failure (SOF = 1). ELEM, OP and ADDR give the failing op.
+|[4] |CLK_READY |RO |1 |Always 1 in this chip (P2_CLK_MUX = 0: both SRAM ports use the core clock).
+|[7:5] |ELEM |RO |0 |March element counter (0 = the first element). 6 after a run without failure.
+|[10:8] |OP |RO |0 |Op counter in the element (0 = the first op).
+|[19:11] or [17:11] |ADDR |RO |0 |Address counter (AW = 9 or 7). The last address after a run without failure.
+|[27:20] or [49:18] |FAIL_BITS |RO |0 |With SOF: the failing data bits of the last failure. Without SOF: the OR of the failing bits of all failures (a map of failing bit columns).
+|===
+
+Read MB_STATUS only when the WIR capture shows READY = 1: while the engine runs, the multi-bit fields can be incoherent.
+
+[[reg-mbist-rom-status]]
+[discrete]
+==== MB_STATUS, boot ROM wrapper (WIR code 2)
+
+The boot ROM MB_STATUS gives the result and the MISR signature of the read pass.
+
+[[fig-mbist-reg-rom-status]]
+.MBIST MB_STATUS register, boot ROM wrapper (35 bits)
+[wavedrom, target=mbist-reg-rom-status, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'DONE', type: 2, attr: 'RO'},
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'FAIL', type: 2, attr: 'RO'},
+  {bits: 32, name: 'SIG', type: 2, attr: 'RO'},
+  {bits: 13}
+], config: {lanes: 3}}
+....
+
+[[tab-mbist-rom-status]]
+.MBIST MB_STATUS fields, boot ROM wrapper
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |DONE |RO |0 |The read pass has completed.
+|[1] |BUSY |RO |0 |The read pass runs, or a START is pending.
+|[2] |FAIL |RO |0 |DONE = 1 and SIG differs from MB_EXP. Correct only for the full two-pass test (LO = 0, HI = 2047, UD = 1); for other ranges, compare SIG with a value that the host calculates from the ROM image.
+|[34:3] |SIG |RO |0xFFFF_FFFF |MISR signature: CRC-32 polynomial 0x04C1_1DB7, seed 0xFFFF_FFFF. START loads the seed. After an abort it holds a partial value.
+|===
+
+[[reg-mbist-info]]
+[discrete]
+==== MB_INFO (WIR code 3)
+
+MB_INFO identifies the wrapper and its memory geometry; it has the same layout in every wrapper.
+
+[[fig-mbist-reg-info]]
+.MBIST MB_INFO register (20 bits)
+[wavedrom, target=mbist-reg-info, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8, name: 'WIDTH', type: 2, attr: 'RO'},
+  {bits: 4, name: 'AW', type: 2, attr: 'RO'},
+  {bits: 8, name: 'INST_ID', type: 2, attr: 'RO'},
+  {bits: 12}
+], config: {lanes: 2}}
+....
+
+[[tab-mbist-reg-info]]
+.MBIST MB_INFO fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |WIDTH |RO |8 or 32 |Word width.
+|[11:8] |AW |RO |9, 7 or 11 |Address width.
+|[19:12] |INST_ID |RO |0-13 |Instance ID, equal to the chain position.
+|===
+
+For example, the boot ROM reads 0x03B08 and the core 0 SRAM 0x00908.
+One MB_INFO scan of all wrappers (280 bits) shows the chain order and the register widths.
+
+[[reg-mbist-exp]]
+[discrete]
+==== MB_EXP, boot ROM wrapper only (WIR code 4)
+
+MB_EXP holds the expected signature of the full two-pass test of the boot image (EXP_LOAD = 0: capture only).
+
+[[tab-mbist-reg-exp]]
+.MBIST MB_EXP fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |EXP_SIG |RO |{rom-exp-sig} |Constant from `src/core/boot_rom.sv`. `scripts/gen_rom.py` calculates it from the boot image. Bits shifted in are ignored.
+|===

@@ -1,0 +1,9 @@
+{ "signal": [
+  {"name": "TCK", "wave": "lhlhlhlhlhlhlhlhlhlhlhlh"},
+  {"name": "TMS", "wave": "0.1...0...........1...0."},
+  {"name": "TDI", "wave": "0.................1.0..."},
+  {"name": "TDI bit", "wave": "z.........=.=.=.=.=.z...", "data": ["IR[0]", "IR[1]", "IR[2]", "IR[3]", "IR[4]"]},
+  {"name": "TDO", "wave": "z.........1.0.......z..."},
+  {"name": "TAP state", "wave": "77.7.7.7.7.........7.7.7", "data": ["TLR", "RTI", "SelDR", "SelIR", "CapIR", "ShIR", "Ex1IR", "UpIR", "RTI"]},
+  {"name": "IR", "wave": "=.....................=.", "data": ["IDCODE", "DTMCS"]}
+] }

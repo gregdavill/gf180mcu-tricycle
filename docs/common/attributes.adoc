@@ -1,0 +1,45 @@
+// Shared attributes for the tricycle documents.
+// The Makefile (make docs) sets revnumber from git describe.
+:chip: tricycle
+:company: tricycle project
+:pdk: gf180mcuD
+:template: wafer.space gf180mcu project template 1.6.3
+:slot: 1x0p5
+:scl: gf180mcu_as_sc_mcu7t3v3
+:padlib: gf180mcu_ocd_io
+:fclk: 50 MHz
+:tclk: 20 ns
+:ncores: 3
+:idcode: 0x1000_1001
+// boot ROM MBIST signature (EXP_SIG in src/core/boot_rom.sv, from scripts/gen_rom.py)
+:rom-exp-sig: 0xDA4C_F1B3
+:magic: 0x5443_4230
+:doctype: book
+:toc: left
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 3
+:xrefstyle: short
+:table-caption: Table
+:figure-caption: Figure
+:listing-caption: Listing
+:experimental:
+:chapter-signifier!:
+:icons: font
+:pdf-page-size: A4
+:hyphens:
+// syntax highlighting: Rouge, with the riscv and psm lexers of docs/tools/rouge_lexers.rb
+:source-highlighter: rouge
+:rouge-style: github
+ifndef::revnumber[:revnumber: draft]
+ifndef::revdate[:revdate: undated]
+// Figures (docs/common/figures.adoc). Paths are relative to the document
+// directory (docs/spec, docs/trm); generated SVGs go to docs/build/gen.
+:dia: ../diagrams
+:wave: ../wave
+:imagesoutdir: {docdir}/../build/gen
+// every figure at the same scale (percent of its intrinsic size), so lanes,
+// time slots, register bits and text have one size in both documents
+:diagram-scale: 62iw
+// timing and register (WaveDrom) diagrams: 10% smaller than the block diagrams
+:wave-scale: 56iw

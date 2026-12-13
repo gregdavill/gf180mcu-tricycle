@@ -1,0 +1,54 @@
+// Shared: signal pad functions.
+// Sources: src/chip_core.sv (GPIO, ALT and PSM wiring, INIT_ALT,
+// INIT_PU), src/chip_top.sv (dedicated pads).
+
+[[tab-pin-functions]]
+.Functions of the bidirectional pads (bidir_PAD[n])
+[cols="1,1,5,3,4",options="header"]
+|===
+|Pad n |GPIO |ALT function |Reset state |Notes
+
+|0 |A0 |UART TX |input |The UART drives the pin when ALT = 1.
+|1 |A1 |UART RX |input |The UART sees idle (1) while ALT = 0.
+|2 |A2 |PSM1 pin 0: flash CS# |ALT, pull-up |Boot flash.
+|3 |A3 |PSM1 pin 1: flash SCK |ALT |Boot flash.
+|4 |A4 |PSM1 pin 2: flash IO0 (SI) |ALT |Boot flash.
+|5 |A5 |PSM1 pin 3: flash IO1 (SO) |ALT |Boot flash.
+|6 |A6 |PSM1 pin 4: flash IO2 (WP#) |ALT, pull-up |flash.s drives it high.
+|7 |A7 |PSM1 pin 5: flash IO3 (HOLD#) |ALT, pull-up |flash.s drives it high.
+|8 |A8 |PSM1 pin 6 |input |Not used by flash.s.
+|9 |A9 |PSM1 pin 7 |input |Not used by flash.s.
+|10-13 |A10-A13 |TIMER0 outputs 0-3 (channels 0-3) |input |
+|14-15 |A14-A15 |TIMER0 outputs 4-5 (inverse of channels 0-1) |input |
+|16-17 |A16-A17 |TIMER0 outputs 6-7 (inverse of channels 2-3) |input |
+|18-25 |A18-A25 |TIMER0 inputs 0-7 |input |
+|26 |A26 |SPI SCK |input |
+|27 |A27 |SPI MOSI |input |
+|28 |A28 |SPI MISO |input |
+|29 |A29 |SPI CS# |input |Add an external pull-up if the slave must stay deselected before ALT is set.
+|30 |A30 |PSM0 pin 0: PSRAM CS# |input, pull-up |
+|31 |A31 |PSM0 pin 1: PSRAM SCK |input |
+|32-35 |B0-B3 |PSM0 pins 2-5: PSRAM IO0-IO3 |input |
+|36-45 |B4-B13 |PSM0 pins 6-15 |input |
+|46 |B14 |I2C SCL (open drain) |input |External pull-up required.
+|47 |B15 |I2C SDA (open drain) |input |External pull-up required.
+|48-51 |B16-B19 |(none) |input |
+|52 |- |cJTAG TCKC |input, pull-down, Schmitt |Not a GPIO.
+|53 |- |cJTAG TMSC |input, pull-up, Schmitt |Not a GPIO. The cJTAG bridge drives it in the TDO slot.
+|===
+
+"Reset state" is the state after reset, before software changes the GPIO registers.
+"input" means DIR = 0 (output driver off).
+After reset, every GPIO pad has slow slew (SLEW = 1) and a Schmitt input (SCHMIT = 1).
+"ALT" means that the ALT bit of the pin is 1 after reset.
+A pin with ALT = 0 is a plain GPIO pin, also when it has an ALT function.
+
+[[tab-dedicated-pads]]
+.Dedicated signal pads
+[cols="2,3,3,6",options="header"]
+|===
+|Port |Pad cell |Direction |Function
+
+|clk_PAD |in_s (Schmitt) |input |Core clock, 50 MHz (20 ns) design target.
+|rst_n_PAD |in_c (CMOS) |input |Chip reset, active low. No pull-up or pull-down.
+|===

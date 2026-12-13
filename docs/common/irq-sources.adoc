@@ -1,0 +1,35 @@
+// Shared: interrupt sources of the CLIC.
+
+[[tab-irq-sources]]
+.CLIC interrupt sources (the same in every core)
+[cols="2,4,6",options="header"]
+|===
+|Source |Signal |Notes
+
+|0 |Software interrupt (SWI) |Local to each core. Set and clear it with the CLIC SWI register or with bit 0 of source word 0.
+|1-4 |TIMER0 channels 0-3 |Wrap flag or capture flag of the channel. Clear it in the TIMER0 STATUS register.
+|5 |UART RX |RXV or OVR, when CTRL.RXIE = 1.
+|6 |UART TX |TXE, when CTRL.TXIE = 1.
+|7 |TIMER0 TIMECMP |TIME = TIMECMP flag (STATUS bit 8). Clear it with a write to TIMECMP or to STATUS bit 8.
+|8 |Watchdog early warning |While the watchdog runs with IRQ_EN = 1 and its count is less than LOAD / 2. A kick clears it.
+|9 |PSM0 line 0 |Causes selected by PSM0 INTE[4:0].
+|10 |PSM0 line 1 |Causes selected by PSM0 INTE[12:8].
+|11 |PSM1 line 0 |Causes selected by PSM1 INTE[4:0].
+|12 |PSM1 line 1 |Causes selected by PSM1 INTE[12:8].
+|13 |MAILBOX doorbell, core 0 |PEND[0]. Clear it with MAILBOX CLR.
+|14 |MAILBOX doorbell, core 1 |PEND[1].
+|15 |MAILBOX doorbell, core 2 |PEND[2].
+|16-19 |GPIO A interrupt lines 0-3 |OR of the GPIO A pins that select the line (IRQ_CFG). Edge modes: clear the pin's IRQ_PEND bit. Level modes: the source follows the pin.
+|20-23 |GPIO B interrupt lines 0-3 |As sources 16-19, for GPIO B.
+|24-25 |Reserved |Always 0.
+|26 |SPI |STAT.DONE, when CTRL.IE = 1. Write 1 to STAT bit 1, or start a transfer.
+|27 |I2C |STAT.DONE, when CTRL.IE = 1. Write 1 to STAT bit 3, or start a command.
+|28 |DMA channel 0 |STATUS.DONE or STATUS.ERR, when CTRL.IE = 1. Write 1 to the STATUS bits.
+|29 |DMA channel 1 |As source 28, for channel 1.
+|30-31 |Reserved |Always 0.
+|===
+
+All sources are level sensitive and active high, and every core sees all of them.
+Each core enables only the sources that it handles, for example its own doorbell.
+All sources stay high until software clears their cause, except a GPIO line with a pin in a level mode: it follows the pin.
+A GPIO pin in an edge mode latches the edge (one clock is enough), so the CLIC sees it however short the pulse.

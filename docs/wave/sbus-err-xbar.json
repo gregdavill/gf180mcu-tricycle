@@ -1,0 +1,13 @@
+{ "signal": [
+  {"name": "clk", "wave": "hlhlhlhlhlhlhl"},
+  ["master",
+    {"name": "wb_stb", "wave": "0.1.......0..."},
+    {"name": "wb_err", "wave": "0.......1.0..."},
+    {"name": "state", "wave": "7...7...7.7...", "data": ["IDLE", "REQ", "ERR", "IDLE"]},
+    {"name": "req", "wave": "0...1...0....."},
+    {"name": "idx", "wave": "z...3...z.....", "data": ["2"]},
+    {"name": "err (crossbar)", "wave": "0.....1.0....."},
+    {"name": "tx_vld", "wave": "0............."}
+  ]
+],
+  "config": { "hscale": 1 } }

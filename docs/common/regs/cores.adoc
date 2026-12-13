@@ -1,0 +1,172 @@
+// Machine-mode CSRs of the cores (src/servile/serv_csr.v, serv_decode.v),
+// shared by the spec (sections/processor.adoc) and the TRM (sections/cores.adoc).
+// Included under a "Registers" heading.
+
+Each core has the machine-mode CSRs in <<tab-csrs>>. Software accesses them with the CSR instructions.
+
+[[tab-csrs]]
+.Core CSR map
+[cols="2,3,2,3,5",options="header"]
+|===
+|Address |Name |Access |Reset |Description
+
+|0x300 |mstatus |RW |0x0000_1800 |Machine status
+|0x301 |misa |RO |0x4000_0104 |ISA (RV32IC)
+|0x304 |mie |RW |0 |Interrupt enable
+|0x305 |mtvec |RW |- |Trap vector
+|0x340 |mscratch |RW |- |Scratch
+|0x341 |mepc |RW |- |Trap PC
+|0x342 |mcause |RW |- |Trap cause
+|0x343 |mtval |RW |- |Trap value
+|0x344 |mip |RO |- |Interrupt pending
+|0xF11 |mvendorid |RO |0 |Vendor ID
+|0xF12 |marchid |RO |0 |Architecture ID
+|0xF13 |mimpid |RO |0 |Implementation ID
+|0xF14 |mhartid |RO |0, 1 or 2 |Hart ID
+|===
+
+`mtvec`, `mscratch`, `mepc`, `mtval` and `mcause` are stored in the core SRAM and have no reset.
+All CSR addresses 0x800-0xFFF are read only. They read 0, except `mhartid`.
+Below 0x800 the core decodes only some address bits: use only the CSRs in this table.
+
+[[reg-csr-mstatus]]
+[discrete]
+==== mstatus (0x300)
+
+The global interrupt enable and the trap state.
+
+[[fig-csr-mstatus]]
+.mstatus register
+[wavedrom, target=csr-mstatus, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 3},
+  {bits: 1, name: 'MIE', attr: 'RW'},
+  {bits: 7},
+  {bits: 2, name: 'MPP', type: 2, attr: 'RO'},
+  {bits: 19}
+], config: {lanes: 2}}
+....
+
+[[tab-csr-mstatus]]
+.mstatus fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[2:0] |- |- |0 |Reserved.
+|[3] |MIE |RW |0 |Global interrupt enable. 1 = the core can take the CLIC interrupt. A trap copies MIE into MPIE and clears MIE. `mret` restores MIE from MPIE. MPIE is inside the core and does not read back (bit 7 reads 0).
+|[10:4] |- |- |0 |Reserved.
+|[12:11] |MPP |RO |0b11 |Previous privilege: always machine mode.
+|[31:13] |- |- |0 |Reserved.
+|===
+
+[[reg-csr-misa]]
+[discrete]
+==== misa (0x301)
+
+The ISA of the core. Writes have no effect.
+
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |misa |RO |0x4000_0104 |MXL = 1 (32 bits), extensions I and C.
+|===
+
+[[reg-csr-mie]]
+[discrete]
+==== mie (0x304)
+
+The enable of the CLIC interrupt line.
+
+[[fig-csr-mie]]
+.mie register
+[wavedrom, target=csr-mie, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 7},
+  {bits: 1, name: 'MTIE', attr: 'RW'},
+  {bits: 24}
+], config: {lanes: 2}}
+....
+
+[[tab-csr-mie]]
+.mie fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[6:0] |- |- |0 |Reserved.
+|[7] |MTIE |RW |0 |1 = enable the CLIC interrupt line. Reads back the value written.
+|[31:8] |- |- |0 |Reserved.
+|===
+
+[[reg-csr-mtvec]]
+[discrete]
+==== mtvec, mscratch, mepc, mtval (0x305, 0x340, 0x341, 0x343)
+
+32-bit values in the core SRAM.
+
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |value |RW |- |`mtvec`: trap handler address, direct mode only, 4-byte aligned. `mscratch`: scratch value. `mepc`: PC of the trapped instruction. `mtval`: fault address, or the PC for a fetch fault or an illegal instruction.
+|===
+
+[[reg-csr-mcause]]
+[discrete]
+==== mcause (0x342)
+
+The cause of the last trap.
+
+[[fig-csr-mcause]]
+.mcause register
+[wavedrom, target=csr-mcause, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 4, name: 'code', attr: 'RW'},
+  {bits: 27},
+  {bits: 1, name: 'INT', attr: 'RW'}
+], config: {lanes: 2}}
+....
+
+[[tab-csr-mcause]]
+.mcause fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[3:0] |code |RW |- |Cause code. With INT = 1: 7, the CLIC interrupt. With INT = 0: the exception (1 fetch fault, 2 illegal instruction, 3 breakpoint, 4 and 6 misaligned load and store, 5 and 7 load and store fault, 11 `ecall`).
+|[30:4] |- |- |0 |Reserved.
+|[31] |INT |RW |- |1 = interrupt, 0 = exception.
+|===
+
+[[reg-csr-mip]]
+[discrete]
+==== mip (0x344)
+
+The level of the CLIC interrupt line. Writes have no effect.
+
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[6:0] |- |- |0 |Reserved.
+|[7] |MTIP |RO |- |Level of the CLIC interrupt line (before MIE and MTIE).
+|[31:8] |- |- |0 |Reserved.
+|===
+
+[[reg-csr-ids]]
+[discrete]
+==== mvendorid, marchid, mimpid, mhartid (0xF11-0xF14)
+
+Constant identification values.
+
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |value |RO |- |`mvendorid`, `marchid`, `mimpid`: 0. `mhartid`: the core number, 0, 1 or 2.
+|===

@@ -1,0 +1,134 @@
+// UART register map (src/uart/uart.sv), shared by the spec
+// (sections/uart.adoc) and the TRM (sections/uart.adoc).
+// Included under a "Registers" heading.
+
+The UART register window is at 0x4000_A000 (<<tab-uart-map>>).
+
+[[tab-uart-map]]
+.UART register map
+[cols="2,3,2,3,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 |DATA |RW |- |Transmit and receive byte
+|0x04 |STAT |RO, W1C |0x0000_0001 |Status flags
+|0x08 |CTRL |RW |0x0000_0000 |Interrupt enables
+|0x0C |DIV |RW |0x0000_1B20 |Bit period
+|===
+
+The data path is 16 bits: bits [31:16] read 0 and are ignored in writes.
+Byte and half-word writes change only the selected bytes.
+Offsets 0x10-0xFFF read 0. Writes to them have no effect.
+
+[[reg-uart-data]]
+[discrete]
+==== DATA (offset 0x00)
+
+A write gives the next byte to send. A read returns the last received byte.
+
+[[fig-uart-reg-data]]
+.UART DATA register
+[wavedrom, target=uart-reg-data, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8, name: 'DATA', attr: 'RW'},
+  {bits: 8}
+], config: {lanes: 1}}
+....
+
+[[tab-uart-reg-data]]
+.UART DATA fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |DATA |RW |- |Write: the byte to send. It goes into the holding byte, and STAT.TXE changes to 0. The UART takes the write only while STAT.TXE = 1; a write while TXE = 0 is lost. Read: the last received byte. A read clears STAT.RXV. A read by the debug module (system bus access) does not clear it.
+|[31:8] |- |- |0 |Reserved.
+|===
+
+[[reg-uart-stat]]
+[discrete]
+==== STAT (offset 0x04)
+
+The status of the transmitter and the receiver.
+
+[[fig-uart-reg-stat]]
+.UART STAT register
+[wavedrom, target=uart-reg-stat, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'TXE', type: 2, attr: 'RO'},
+  {bits: 1, name: 'TXBUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'RXV', type: 2, attr: 'RO'},
+  {bits: 1, name: 'OVR', type: 3, attr: 'W1C'},
+  {bits: 12}
+], config: {lanes: 1}}
+....
+
+[[tab-uart-reg-stat]]
+.UART STAT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |TXE |RO |1 |1: the holding byte is empty, and a DATA write is accepted. A DATA write clears it. It changes to 1 when the transmitter takes the holding byte. With CTRL.TXIE, it is the TX interrupt (CLIC source 6). DMA trigger 2.
+|[1] |TXBUSY |RO |0 |1: a byte is sent or waits in the holding byte.
+|[2] |RXV |RO |0 |1: a received byte is in DATA. A read of DATA clears it, except a read by the debug module (system bus access). With CTRL.RXIE, it is the RX interrupt (CLIC source 5). DMA trigger 1.
+|[3] |OVR |W1C |0 |1: a byte arrived while RXV = 1, and is lost. Write 1 to clear. With CTRL.RXIE, it also gives the RX interrupt.
+|[31:4] |- |- |0 |Reserved.
+|===
+
+[[reg-uart-ctrl]]
+[discrete]
+==== CTRL (offset 0x08)
+
+The interrupt enables.
+
+[[fig-uart-reg-ctrl]]
+.UART CTRL register
+[wavedrom, target=uart-reg-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'TXIE', attr: 'RW'},
+  {bits: 1, name: 'RXIE', attr: 'RW'},
+  {bits: 14}
+], config: {lanes: 1}}
+....
+
+[[tab-uart-reg-ctrl]]
+.UART CTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |TXIE |RW |0 |1: interrupt (CLIC source 6) while STAT.TXE = 1.
+|[1] |RXIE |RW |0 |1: interrupt (CLIC source 5) while STAT.RXV = 1 or STAT.OVR = 1.
+|[31:2] |- |- |0 |Reserved.
+|===
+
+[[reg-uart-div]]
+[discrete]
+==== DIV (offset 0x0C)
+
+The bit period of both directions, in 1/16 clock (12.4 fixed point).
+
+[[fig-uart-reg-div]]
+.UART DIV register
+[wavedrom, target=uart-reg-div, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 4, name: 'DIV[3:0] fraction', attr: 'RW'},
+  {bits: 12, name: 'DIV[15:4] whole clocks', attr: 'RW'}
+], config: {lanes: 1}}
+....
+
+[[tab-uart-reg-div]]
+.UART DIV fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[3:0] |DIV[3:0] |RW |0x0 |Fraction of the bit period in sixteenths of a clock. At each bit boundary it is added into a 4-bit accumulator; a carry makes that bit one clock longer.
+|[15:4] |DIV[15:4] |RW |0x1B2 |Whole clocks of the bit period. Each bit is DIV[15:4] or DIV[15:4] + 1 clocks long. DIV must be 0x0020 or more. The reset value 0x1B20 gives 115200 baud at {fclk}.
+|[31:16] |- |- |0 |Reserved.
+|===

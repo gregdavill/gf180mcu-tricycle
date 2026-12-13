@@ -1,0 +1,275 @@
+<mxlibrary>[
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"green\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=12;fillColor=#d5e8d4;strokeColor=#000000;verticalAlign=middle;align=center;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"120\" height=\"50\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 120,
+  "h": 50,
+  "aspect": "fixed",
+  "title": "Block green"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"blue\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=12;fillColor=#dae8fc;strokeColor=#000000;verticalAlign=middle;align=center;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"120\" height=\"50\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 120,
+  "h": 50,
+  "aspect": "fixed",
+  "title": "Block blue"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"yellow\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=12;fillColor=#fff2cc;strokeColor=#000000;verticalAlign=middle;align=center;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"120\" height=\"50\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 120,
+  "h": 50,
+  "aspect": "fixed",
+  "title": "Block yellow"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"orange\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=12;fillColor=#ffe6cc;strokeColor=#000000;verticalAlign=middle;align=center;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"120\" height=\"50\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 120,
+  "h": 50,
+  "aspect": "fixed",
+  "title": "Block orange"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"purple\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=12;fillColor=#e1d5e7;strokeColor=#000000;verticalAlign=middle;align=center;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"120\" height=\"50\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 120,
+  "h": 50,
+  "aspect": "fixed",
+  "title": "Block purple"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"grey\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=12;fillColor=#f5f5f5;strokeColor=#000000;verticalAlign=middle;align=center;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"120\" height=\"50\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 120,
+  "h": 50,
+  "aspect": "fixed",
+  "title": "Block grey"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"register\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=12;fillColor=#ffffff;strokeColor=#000000;verticalAlign=middle;align=center;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"120\" height=\"50\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 120,
+  "h": 50,
+  "aspect": "fixed",
+  "title": "Block white (register)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"block\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=12;fillColor=#d5e8d4;strokeColor=#000000;verticalAlign=top;align=center;strokeWidth=1.5;fontStyle=1;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"120\" height=\"50\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 120,
+  "h": 50,
+  "aspect": "fixed",
+  "title": "Block bold title"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"clock domain\" style=\"rounded=1;arcSize=4;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#d5e8d4;strokeColor=none;opacity=60;verticalAlign=bottom;fontStyle=0;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"200\" height=\"120\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 200,
+  "h": 120,
+  "aspect": "fixed",
+  "title": "Region"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"PAD\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;fillColor=#f5f5f5;strokeColor=#000000;verticalAlign=middle;align=center;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"24\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 24,
+  "aspect": "fixed",
+  "title": "Pad"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"IDLE\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#d5e8d4;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"90\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 90,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "State"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"note\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;fontStyle=0;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"20\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 20,
+  "aspect": "fixed",
+  "title": "Text note"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"endArrow=block;endFill=1;endSize=5;startArrow=none;startFill=1;startSize=5;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;edgeStyle=none;rounded=0;labelBackgroundColor=#ffffff;strokeColor=#000000;strokeWidth=1;\" edge=\"1\" parent=\"1\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"10\" y=\"10\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"90\" y=\"10\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 80,
+  "h": 1,
+  "aspect": "variable",
+  "title": "Signal arrow"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"endArrow=block;endFill=1;endSize=5;startArrow=none;startFill=1;startSize=5;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;edgeStyle=none;rounded=0;labelBackgroundColor=#ffffff;strokeColor=#000000;strokeWidth=3;\" edge=\"1\" parent=\"1\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"10\" y=\"10\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"90\" y=\"10\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 80,
+  "h": 1,
+  "aspect": "variable",
+  "title": "Bus arrow"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"endArrow=block;endFill=1;endSize=5;startArrow=none;startFill=1;startSize=5;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;edgeStyle=none;rounded=0;labelBackgroundColor=#ffffff;strokeColor=#000000;strokeWidth=1;dashed=1;\" edge=\"1\" parent=\"1\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"10\" y=\"10\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"90\" y=\"10\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 80,
+  "h": 1,
+  "aspect": "variable",
+  "title": "Control arrow (dashed)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"endArrow=block;endFill=1;endSize=5;startArrow=none;startFill=1;startSize=5;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;edgeStyle=none;rounded=0;labelBackgroundColor=#ffffff;strokeColor=#b85450;fontColor=#b85450;strokeWidth=1;\" edge=\"1\" parent=\"1\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"10\" y=\"10\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"90\" y=\"10\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 80,
+  "h": 1,
+  "aspect": "variable",
+  "title": "Error arrow (red)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"endArrow=none;endFill=1;endSize=5;startArrow=none;startFill=1;startSize=5;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;edgeStyle=none;rounded=0;labelBackgroundColor=#ffffff;strokeColor=#000000;strokeWidth=1;\" edge=\"1\" parent=\"1\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"10\" y=\"10\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"90\" y=\"10\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 80,
+  "h": 1,
+  "aspect": "variable",
+  "title": "Wire (no arrow)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10.5\" y=\"10.5\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 7,
+  "h": 7,
+  "aspect": "fixed",
+  "title": "Inversion bubble"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"3\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"33\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"40\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 50,
+  "h": 60,
+  "aspect": "fixed",
+  "title": "D flip-flop (rising edge)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"50\" height=\"67\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"3\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"33\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"40\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"R\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"19\" y=\"42\" width=\"12\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-8\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"21.5\" y=\"60\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 50,
+  "h": 67,
+  "aspect": "fixed",
+  "title": "D flip-flop, async reset R (active low)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"50\" height=\"80\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"50\" height=\"80\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"3\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"33\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"60\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"EN\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"11\" y=\"27\" width=\"20\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 50,
+  "h": 80,
+  "aspect": "fixed",
+  "title": "D flip-flop with enable EN"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"50\" height=\"87\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"50\" height=\"80\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"3\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"33\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"60\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"EN\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"11\" y=\"27\" width=\"20\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-8\" value=\"R\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"19\" y=\"62\" width=\"12\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-9\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"21.5\" y=\"80\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 50,
+  "h": 87,
+  "aspect": "fixed",
+  "title": "D flip-flop with EN and reset"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"11\" y=\"10\" width=\"57\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"7\" y=\"0\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"10\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"40\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"7\" y=\"40\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"41.5\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 57,
+  "h": 60,
+  "aspect": "fixed",
+  "title": "D flip-flop, falling edge"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"11\" y=\"10\" width=\"57\" height=\"67\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"7\" y=\"0\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"10\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"40\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"7\" y=\"40\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"41.5\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-8\" value=\"R\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=center;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"26\" y=\"42\" width=\"12\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-9\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"28.5\" y=\"60\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 57,
+  "h": 67,
+  "aspect": "fixed",
+  "title": "D flip-flop, falling edge, reset"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"3\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"33\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"G\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"3\" y=\"37\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 50,
+  "h": 60,
+  "aspect": "fixed",
+  "title": "Latch (transparent high)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"11\" y=\"10\" width=\"57\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"7\" y=\"0\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"10\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"40\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"G\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"10\" y=\"37\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"41.5\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 57,
+  "h": 60,
+  "aspect": "fixed",
+  "title": "Latch (transparent low)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.logic_gate;operation=and;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "AND gate"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.logic_gate;operation=or;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "OR gate"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.logic_gate;operation=xor;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "XOR gate"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.logic_gate;operation=and;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"48\" y=\"16.5\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "NAND gate"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.logic_gate;operation=or;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"48\" y=\"16.5\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "NOR gate"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.logic_gate;operation=xor;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"48\" y=\"16.5\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "XNOR gate"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.buffer;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"\" style=\"ellipse;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"48\" y=\"16.5\" width=\"7\" height=\"7\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "NOT (inverter)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.buffer;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 40,
+  "aspect": "fixed",
+  "title": "Buffer"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"60\" height=\"48\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=mxgraph.electrical.logic_gates.buffer;whiteSpace=nowrap;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"60\" height=\"40\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"\" style=\"endArrow=none;edgeStyle=none;rounded=0;strokeColor=#000000;strokeWidth=1.5;\" edge=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"30\" y=\"30\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"30\" y=\"48\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 60,
+  "h": 48,
+  "aspect": "fixed",
+  "title": "Tri-state buffer (EN)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"26\" height=\"66\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=trapezoid;perimeter=trapezoidPerimeter;direction=south;size=0.166667;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"26\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"0\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"2\" y=\"8\" width=\"12\" height=\"14\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"1\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"2\" y=\"38\" width=\"12\" height=\"14\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"\" style=\"endArrow=none;edgeStyle=none;rounded=0;strokeColor=#000000;strokeWidth=1.5;\" edge=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"13\" y=\"55\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"13\" y=\"66\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 26,
+  "h": 66,
+  "aspect": "fixed",
+  "title": "Mux 2:1"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"30\" height=\"106\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"shape=trapezoid;perimeter=trapezoidPerimeter;direction=south;size=0.125;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;fillColor=#ffffff;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"30\" height=\"100\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"0\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"2\" y=\"5.5\" width=\"12\" height=\"14\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"1\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"2\" y=\"30.5\" width=\"12\" height=\"14\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"2\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"2\" y=\"55.5\" width=\"12\" height=\"14\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"3\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"2\" y=\"80.5\" width=\"12\" height=\"14\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-8\" value=\"\" style=\"endArrow=none;edgeStyle=none;rounded=0;strokeColor=#000000;strokeWidth=1.5;\" edge=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"15\" y=\"93.75\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"15\" y=\"106\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 30,
+  "h": 106,
+  "aspect": "fixed",
+  "title": "Mux 4:1"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"64\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"ICG\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#e1d5e7;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"64\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"E\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"3\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"GCLK\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"30\" y=\"7\" width=\"31\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"0\" y=\"40\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"CLK\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-2\"&gt;&lt;mxGeometry x=\"11\" y=\"37\" width=\"28\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 64,
+  "h": 60,
+  "aspect": "fixed",
+  "title": "Clock gate (ICG)"
+ },
+ {
+  "xml": "&lt;mxGraphModel&gt;&lt;root&gt;&lt;mxCell id=\"0\"/&gt;&lt;mxCell id=\"1\" parent=\"0\"/&gt;&lt;mxCell id=\"lib-2\" value=\"synchroniser\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;fillColor=none;strokeColor=#000000;strokeWidth=1;dashed=1;verticalAlign=bottom;\" vertex=\"1\" parent=\"1\"&gt;&lt;mxGeometry x=\"10\" y=\"10\" width=\"150\" height=\"118\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-3\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"24\" y=\"24\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-4\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#e1d5e7;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-3\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-5\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-3\"&gt;&lt;mxGeometry x=\"3\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-6\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-3\"&gt;&lt;mxGeometry x=\"33\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-7\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-3\"&gt;&lt;mxGeometry x=\"0\" y=\"40\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-8\" value=\"\" style=\"group\" vertex=\"1\" connectable=\"0\" parent=\"1\"&gt;&lt;mxGeometry x=\"96\" y=\"24\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-9\" value=\"\" style=\"rounded=0;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fillColor=#e1d5e7;strokeColor=#000000;strokeWidth=1.5;fontSize=10;\" vertex=\"1\" parent=\"lib-8\"&gt;&lt;mxGeometry x=\"0\" y=\"0\" width=\"50\" height=\"60\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-10\" value=\"D\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=left;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-8\"&gt;&lt;mxGeometry x=\"3\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-11\" value=\"Q\" style=\"text;whiteSpace=nowrap;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=10;align=right;verticalAlign=middle;strokeColor=none;fillColor=none;\" vertex=\"1\" parent=\"lib-8\"&gt;&lt;mxGeometry x=\"33\" y=\"7\" width=\"14\" height=\"16\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-12\" value=\"\" style=\"triangle;direction=east;whiteSpace=nowrap;fillColor=none;strokeColor=#000000;strokeWidth=1.5;\" vertex=\"1\" parent=\"lib-8\"&gt;&lt;mxGeometry x=\"0\" y=\"40\" width=\"8\" height=\"10\" as=\"geometry\"/&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-13\" value=\"\" style=\"endArrow=none;endFill=1;endSize=5;startArrow=none;startFill=1;startSize=5;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;edgeStyle=none;rounded=0;labelBackgroundColor=#ffffff;strokeColor=#000000;strokeWidth=1;\" edge=\"1\" parent=\"1\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"74\" y=\"39\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"96\" y=\"39\" as=\"targetPoint\"/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-14\" value=\"\" style=\"endArrow=none;endFill=1;endSize=5;startArrow=none;startFill=1;startSize=5;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;edgeStyle=none;rounded=0;labelBackgroundColor=#ffffff;strokeColor=#000000;strokeWidth=1;\" edge=\"1\" parent=\"1\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"14\" y=\"92\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"24\" y=\"69\" as=\"targetPoint\"/&gt;&lt;Array as=\"points\"&gt;&lt;mxPoint x=\"16\" y=\"92\"/&gt;&lt;mxPoint x=\"16\" y=\"69\"/&gt;&lt;/Array&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;mxCell id=\"lib-15\" value=\"\" style=\"endArrow=none;endFill=1;endSize=5;startArrow=none;startFill=1;startSize=5;fontFamily=Noto Serif;fontSize=12;html=0;fontSize=11;edgeStyle=none;rounded=0;labelBackgroundColor=#ffffff;strokeColor=#000000;strokeWidth=1;\" edge=\"1\" parent=\"1\"&gt;&lt;mxGeometry relative=\"1\" as=\"geometry\"&gt;&lt;mxPoint x=\"14\" y=\"92\" as=\"sourcePoint\"/&gt;&lt;mxPoint x=\"96\" y=\"69\" as=\"targetPoint\"/&gt;&lt;Array as=\"points\"&gt;&lt;mxPoint x=\"88\" y=\"92\"/&gt;&lt;mxPoint x=\"88\" y=\"69\"/&gt;&lt;/Array&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;&lt;/root&gt;&lt;/mxGraphModel&gt;",
+  "w": 150,
+  "h": 118,
+  "aspect": "fixed",
+  "title": "Synchroniser (2 flops)"
+ }
+]</mxlibrary>

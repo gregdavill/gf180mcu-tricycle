@@ -1,0 +1,20 @@
+// Shared: COREMEM window layout (0x4000_2000). Included by the spec and
+// the TRM SYSCTL sections. Source: src/sysctl/coremem.sv.
+
+COREMEM has no registers. Its 4 KB window maps the 512-byte SRAM of each core (<<tab-coremem-map>>).
+
+[[tab-coremem-map]]
+.COREMEM window
+[cols="2,2,6",options="header"]
+|===
+|Offset |Size |Memory
+
+|0x000-0x1FF |512 B |Core 0 SRAM, local address 0x000-0x1FF.
+|0x200-0x3FF |512 B |Core 1 SRAM, local address 0x000-0x1FF.
+|0x400-0x5FF |512 B |Core 2 SRAM, local address 0x000-0x1FF.
+|0x600-0xFFF |- |No core. Reads 0. Writes have no effect.
+|===
+
+Byte, half-word and word accesses are permitted.
+An access has an effect only while the addressed core is in reset (SYSCTL HELD bit = 1).
+Otherwise it completes without effect, and a read returns 0.

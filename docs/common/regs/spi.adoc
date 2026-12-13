@@ -1,0 +1,115 @@
+// SPI master register map (src/spi/spi.sv), shared by the spec
+// (sections/spi.adoc) and the TRM (sections/spi.adoc).
+// Included under a "Registers" heading.
+
+The SPI register window is at 0x4000_B000 (<<tab-spi-map>>).
+
+[[tab-spi-map]]
+.SPI register map
+[cols="2,3,2,3,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 |DATA |RW |- |Transfer byte
+|0x04 |STAT |RO, W1C |0x0000_0000 |Status flags
+|0x08 |CTRL |RW |0x0000_0000 |Mode and chip select
+|0x0C |DIV |RW |0x0000_0018 |SCK divider
+|===
+
+The data path is 8 bits: bits [31:8] read 0 and are ignored in writes.
+A write must select byte 0.
+Offsets 0x10-0xFFF read 0. Writes to them have no effect.
+
+[[reg-spi-data]]
+[discrete]
+==== DATA (offset 0x00)
+
+A write starts a transfer. A read returns the byte received by the last transfer.
+
+[[tab-spi-reg-data]]
+.SPI DATA fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |DATA |RW |- |Write: the byte to send, MSB first. The write starts a transfer when STAT.BUSY = 0; a write while BUSY = 1 is lost. Read: the byte received by the last transfer.
+|[31:8] |- |- |0 |Reserved.
+|===
+
+[[reg-spi-stat]]
+[discrete]
+==== STAT (offset 0x04)
+
+The transfer status.
+
+[[fig-spi-reg-stat]]
+.SPI STAT register
+[wavedrom, target=spi-reg-stat, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'DONE', type: 3, attr: 'W1C'},
+  {bits: 6}
+], config: {lanes: 1}}
+....
+
+[[tab-spi-reg-stat]]
+.SPI STAT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |BUSY |RO |0 |1: a transfer is in progress. It changes to 0 when the last bit is captured. The inverse is DMA trigger 3.
+|[1] |DONE |W1C |0 |1: a transfer has ended. Write 1 to clear. The start of a transfer also clears it. With CTRL.IE, it is the interrupt (CLIC source 26).
+|[31:2] |- |- |0 |Reserved.
+|===
+
+[[reg-spi-ctrl]]
+[discrete]
+==== CTRL (offset 0x08)
+
+The SPI mode, the chip select and the interrupt enable.
+
+[[fig-spi-reg-ctrl]]
+.SPI CTRL register
+[wavedrom, target=spi-reg-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'CPOL', attr: 'RW'},
+  {bits: 1, name: 'CPHA', attr: 'RW'},
+  {bits: 1, name: 'CS', attr: 'RW'},
+  {bits: 1, name: 'AUTOCS', attr: 'RW'},
+  {bits: 1, name: 'IE', attr: 'RW'},
+  {bits: 3}
+], config: {lanes: 1}}
+....
+
+[[tab-spi-reg-ctrl]]
+.SPI CTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |CPOL |RW |0 |SCK idle level.
+|[1] |CPHA |RW |0 |0: MOSI has the first bit before the first edge, and the master samples on the leading SCK edges. 1: MOSI changes on the leading edges, and the master samples on the trailing edges.
+|[2] |CS |RW |0 |1: drive CS# low. Use it for transactions of more than one byte.
+|[3] |AUTOCS |RW |0 |1: drive CS# low during each transfer, from half an SCK period before the first edge until the last bit is captured.
+|[4] |IE |RW |0 |1: interrupt (CLIC source 26) while STAT.DONE = 1.
+|[31:5] |- |- |0 |Reserved.
+|===
+
+[[reg-spi-div]]
+[discrete]
+==== DIV (offset 0x0C)
+
+The SCK frequency.
+
+[[tab-spi-reg-div]]
+.SPI DIV fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |DIV |RW |0x18 |SCK half period in clocks, minus 1: SCK = f~clk~ / (2 x (DIV + 1)). The reset value gives 1 MHz at {fclk}. 0 gives f~clk~ / 2.
+|[31:8] |- |- |0 |Reserved.
+|===

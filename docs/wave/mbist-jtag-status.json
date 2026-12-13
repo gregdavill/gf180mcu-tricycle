@@ -1,0 +1,12 @@
+{ "signal": [
+  {"name": "TCK", "wave": "lhlhlhlhlhlhlhlhlhlh|lhlhlhlh"},
+  {"name": "TMS", "wave": "0...................|1...0.1."},
+  {"name": "TDO", "wave": "z...1.0.....1.0.1...|0.z....."},
+  {"name": "TDO bit", "wave": "z...5.5.5.5.5.5.5.5.|5.z.....", "data": ["DONE", "BUSY", "FAIL", "HALTED", "CLKRDY", "ELEM0", "ELEM1", "ELEM2", "FB7"]},
+  {"name": "TAP state", "wave": "77.7................|.7.7.7.7", "data": ["SelDR", "CapDR", "ShDR", "Ex1DR", "UpDR", "RTI", "SelDR"]},
+  {},
+  ["WSP",
+    {"name": "CaptureWR", "wave": "01.0................|........"},
+    {"name": "ShiftWR", "wave": "0..1................|.0......"}
+  ]
+] }

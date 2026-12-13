@@ -1,0 +1,7 @@
+{ "signal": [
+  {"name": "TCKC", "wave": "hlh......lhlhlhlhlhlhlhlhlhlhlhlhlh"},
+  {"name": "TMSC", "wave": "0..101010....1...0.....1.0.......1."},
+  {"name": "host sends", "wave": "z=.......=.......=.......=.......=.", "data": ["select esc.", "OAC", "EC", "CP", "OScan1"]},
+  {"name": "bridge state", "wave": "7.........7.....................7..", "data": ["offline", "activate", "online"]},
+  {"name": "trst_n", "wave": "0...............................1.."}
+] }

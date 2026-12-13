@@ -1,0 +1,17 @@
+{ "signal": [
+  ["TCK domain",
+    {"name": "TCK", "wave": "0.1....0...............|......1."},
+    {"name": "TAP state", "wave": "7.7....................|........", "data": ["UpDR", "RTI"]},
+    {"name": "req_tgl", "wave": "1.0....................|........"}
+  ],
+  {},
+  ["clk domain",
+    {"name": "clk", "wave": "hlhlhlhlhlhlhlhlhlhlhlh|.lhlhlhl"},
+    {"name": "dmi_req", "wave": "0.....1.0..............|........"},
+    {"name": "haltreq", "wave": "0.........1............|........"},
+    {"name": "fetch req", "wave": "1......................|0......."},
+    {"name": "fetch ack", "wave": "0......................|........"},
+    {"name": "hart state", "wave": "7......................|........", "data": ["run"]},
+    {"name": "allhalted", "wave": "0......................|........"}
+  ]
+] }

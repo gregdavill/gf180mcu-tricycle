@@ -1,0 +1,18 @@
+{ "signal": [
+  ["TCK domain",
+    {"name": "TCK", "wave": "h..l..h..l..h..l..h..l..h..l..h..l"},
+    {"name": "TMS", "wave": "1..........................0......"},
+    {"name": "TAP state", "wave": "7.....7.....7.................7...", "data": ["SelDR", "SelIR", "TLR", "RTI"]},
+    {"name": "WRSTN", "wave": "1..............0.................1"},
+    {"name": "WIR", "wave": "=..............=..................", "data": ["MB_CTRL", "WS_BYPASS"]},
+    {"name": "MB_CTRL", "wave": "4..............4..................", "data": ["31", "0"]}
+  ],
+  {},
+  ["clk domain",
+    {"name": "clk", "wave": "lhlhlhlhlhlhlhlhlhlhlhlhlhlhlhlhlh"},
+    {"name": "rst_n (sync)", "wave": "1..............0.................."},
+    {"name": "en_s", "wave": "1..............0.................."},
+    {"name": "engine", "wave": "7..............7..................", "data": ["ACC", "IDLE"]},
+    {"name": "mbist_mode", "wave": "1..............0.................."}
+  ]
+] }

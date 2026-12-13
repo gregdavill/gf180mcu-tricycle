@@ -1,0 +1,22 @@
+// Shared: register file layout in the core SRAM.
+
+[[tab-rf-layout]]
+.Register file in the core SRAM
+[cols="2,2,3,6",options="header"]
+|===
+|Slot s |Register |SRAM bytes |Notes
+
+|0 |x0 |0x1FC-0x1FF |The core reads x0 as zero. The debug module uses these bytes to move the PC.
+|1-31 |x1-x31 |0x1FC-4s to 0x1FF-4s |x1 at 0x1F8-0x1FB, x31 at 0x180-0x183.
+|32 |mscratch |0x17C-0x17F |CSR 0x340.
+|33 |mtvec |0x178-0x17B |CSR 0x305.
+|34 |mepc |0x174-0x177 |CSR 0x341.
+|35 |mtval |0x170-0x173 |CSR 0x343.
+|===
+
+The SRAM address of register byte b (b = 0 is the least significant byte) is 0x1FF - 4s - b.
+Thus the byte order in the SRAM is the reverse of the normal little-endian order.
+A word load from 0x1FC - 4s gives the register value with its bytes swapped.
+
+IMPORTANT: A store to 0x170-0x1FF changes a register or a CSR.
+Keep code, data and the stack below 0x170.

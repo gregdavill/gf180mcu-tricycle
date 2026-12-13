@@ -1,0 +1,18 @@
+{ "signal": [
+  {"name": "TCK", "wave": "lhlhlhlhlhlhlh|lhlhlhlhlh"},
+  {"name": "TMS", "wave": "0.1.0.........|..1...0..."},
+  {"name": "TDI", "wave": "0.......1.0...|.........."},
+  {"name": "TDI bit", "wave": "z.......4.4.4.|4.4.z.....", "data": ["#13.0", "#13.1", "#13.2", "#0.1", "#0.2"]},
+  {"name": "TDO", "wave": "z.......1.0...|....z....."},
+  {"name": "TAP state", "wave": "77.7.7.7......|...7.7.7..", "data": ["UpIR", "RTI", "SelDR", "CapDR", "ShDR", "Ex1DR", "UpDR", "RTI"]},
+  {},
+  ["WSP",
+    {"name": "SelectWIR", "wave": "1.............|.........."},
+    {"name": "CaptureWR", "wave": "0....1.0......|.........."},
+    {"name": "ShiftWR", "wave": "0......1......|...0......"},
+    {"name": "UpdateWR", "wave": "0.............|.....1.0.."}
+  ],
+  {},
+  {"name": "WIR #13", "wave": "=.............|......=...", "data": ["WS_BYPASS", "MB_CTRL"]},
+  {"name": "WIR #0", "wave": "=.............|......=...", "data": ["WS_BYPASS", "MB_CTRL"]}
+] }

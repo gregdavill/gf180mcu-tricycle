@@ -1,0 +1,19 @@
+{ "signal": [
+  {"name": "clk", "wave": "hlhlhlhlhl|hlhl|hlhlhlhlhl"},
+  ["master",
+    {"name": "wb_stb", "wave": "0.1.......|....|........0."},
+    {"name": "wb_err", "wave": "0.........|....|......1.0."},
+    {"name": "state", "wave": "7...7...7.|7...|......7.7.", "data": ["IDLE", "REQ", "TX", "RSP", "ERR", "IDLE"]},
+    {"name": "tx_vld", "wave": "0.......1.|0...|.........."},
+    {"name": "rx_vld", "wave": "0.........|....|..1.0....."},
+    {"name": "rx", "wave": "0.........|....|..1.0....."},
+    {"name": "frame", "wave": "z.......=.|z...|..=.z.....", "data": ["we=0", "error"]}
+  ],
+  {},
+  ["port (window 1)",
+    {"name": "stb", "wave": "0.........|..1.|..0......."},
+    {"name": "ack", "wave": "0.........|....|1.0......."},
+    {"name": "err", "wave": "0.........|1...|.........."}
+  ]
+],
+  "config": { "hscale": 1 } }

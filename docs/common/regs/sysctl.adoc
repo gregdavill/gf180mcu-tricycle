@@ -1,0 +1,154 @@
+// Shared: SYSCTL register map (0x4000_F000). Included by the spec and the
+// TRM SYSCTL sections. Source: src/sysctl/sysctl.sv.
+
+The SYSCTL registers are at 0x4000_F000 (<<tab-sysctl-map>>).
+The watchdog and reset-cause registers at 0x20-0x30 are in <<tab-wdt-map>>.
+
+[[tab-sysctl-map]]
+.SYSCTL register map
+[cols="2,3,2,3,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 |RUN |RW |0x0000_0001 |Core run mask
+|0x04 |INFO |RO |0x0000_0003 |Number of cores
+|0x08 |RUN_SET |W1S |- |Release cores
+|0x0C |RUN_CLR |W1C |- |Hold cores
+|0x10 |HELD |RO |- |Cores in reset
+|0x14 |BOOT |W1S |0x0000_0000 |Boot done flag
+|0x20-0x30 |WDT_*, RSTCAUSE | | |Watchdog, reset cause
+|===
+
+Other offsets read 0. Writes to them have no effect.
+RUN, RUN_SET, RUN_CLR and BOOT change only if byte lane 0 is selected.
+A RUN, RUN_SET or RUN_CLR write takes effect at the end of the access, for all bits at the same time.
+
+[[reg-sysctl-run]]
+[discrete]
+==== RUN (offset 0x00)
+
+RUN holds one bit for each core. A bit of 1 releases the core, a bit of 0 holds the core in reset.
+
+[[fig-sysctl-reg-run]]
+.RUN, RUN_SET, RUN_CLR and HELD (RUN is RW, RUN_SET W1S, RUN_CLR W1C, HELD RO)
+[wavedrom, target=reg-sysctl-run, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'C0', attr: 'RW'},
+  {bits: 1, name: 'C1', attr: 'RW'},
+  {bits: 1, name: 'C2', attr: 'RW'},
+  {bits: 29}
+], config: {lanes: 2}}
+....
+
+[[tab-sysctl-reg-run]]
+.SYSCTL RUN fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |C0 |RW |1 |Core 0. 1: released. 0: held in reset. A write that would hold every core (RUN = 0) releases core 0 instead, so this bit is forced to 1.
+|[1] |C1 |RW |0 |Core 1. 1: released. 0: held in reset.
+|[2] |C2 |RW |0 |Core 2. 1: released. 0: held in reset.
+|[31:3] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-sysctl-info]]
+[discrete]
+==== INFO (offset 0x04)
+
+INFO gives the number of cores.
+
+[[fig-sysctl-reg-info]]
+.INFO
+[wavedrom, target=reg-sysctl-info, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8, name: 'NCORES = 3', type: 2, attr: 'RO'},
+  {bits: 24}
+], config: {lanes: 2}}
+....
+
+[[tab-sysctl-reg-info]]
+.SYSCTL INFO fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[7:0] |NCORES |RO |3 |Number of cores (3).
+|[31:8] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-sysctl-run-set]]
+[discrete]
+==== RUN_SET (offset 0x08)
+
+RUN_SET releases cores without a read-modify-write. It has the layout of RUN (<<fig-sysctl-reg-run>>).
+
+[[tab-sysctl-reg-run-set]]
+.SYSCTL RUN_SET fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[2:0] |C2:C0 |W1S |- |Write 1 in bit k: release core k (set RUN bit k). A bit written as 0 does not change. Reads RUN.
+|[31:3] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-sysctl-run-clr]]
+[discrete]
+==== RUN_CLR (offset 0x0C)
+
+RUN_CLR holds cores without a read-modify-write. It has the layout of RUN (<<fig-sysctl-reg-run>>).
+
+[[tab-sysctl-reg-run-clr]]
+.SYSCTL RUN_CLR fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[2:0] |C2:C0 |W1C |- |Write 1 in bit k: hold core k in reset (clear RUN bit k). A bit written as 0 does not change. A write that would hold every core releases core 0 instead. Reads RUN.
+|[31:3] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-sysctl-held]]
+[discrete]
+==== HELD (offset 0x10)
+
+HELD shows which cores are in reset now. It has the layout of RUN (<<fig-sysctl-reg-run>>).
+
+[[tab-sysctl-reg-held]]
+.SYSCTL HELD fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[2:0] |C2:C0 |RO |- |Bit k = 1: core k is in reset now.
+|[31:3] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-sysctl-boot]]
+[discrete]
+==== BOOT (offset 0x14)
+
+BOOT records that the first boot has ended.
+
+[[fig-sysctl-reg-boot]]
+.BOOT
+[wavedrom, target=reg-sysctl-boot, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'BOOTED', type: 3, attr: 'W1S'},
+  {bits: 31}
+], config: {lanes: 2}}
+....
+
+[[tab-sysctl-reg-boot]]
+.SYSCTL BOOT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |BOOTED |W1S |0 |Write 1 to set. Only the chip reset (pad, watchdog, ndmreset) clears it. The boot ROM sets it at the end of the first boot.
+|[31:1] |- |- |0 |Reserved. Read 0.
+|===

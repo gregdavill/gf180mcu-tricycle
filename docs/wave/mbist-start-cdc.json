@@ -1,0 +1,21 @@
+{ "signal": [
+  ["TCK domain",
+    {"name": "TCK", "wave": "l..h..l..h..l..h..l..h..l..h.."},
+    {"name": "TAP state", "wave": "7..7.....7.....7.....7.....7..", "data": ["Ex1DR", "UpDR", "RTI", "SelDR", "SelIR", "CapIR"]},
+    {"name": "UpdateWR", "wave": "0..1.....0...................."},
+    {"name": "MB_CTRL", "wave": "4.....4.......................", "data": ["0", "31"]},
+    {"name": "start_tgl", "wave": "0.....1......................."},
+    {"name": "ack (sync)", "wave": "0....................1........"},
+    {"name": "pending", "wave": "0.....1..............0........"}
+  ],
+  {},
+  ["clk domain",
+    {"name": "clk", "wave": "hlhlhlhlhlhlhlhlhlhlhlhlhlhlhl"},
+    {"name": "en_s", "wave": "0.........1..................."},
+    {"name": "req (sync)", "wave": "0.........1..................."},
+    {"name": "start", "wave": "0.........1.0................."},
+    {"name": "ack_tgl", "wave": "0...........1................."},
+    {"name": "engine", "wave": "7...........7.7...............", "data": ["IDLE", "INIT", "ACC"]},
+    {"name": "ce1, ce2", "wave": "0.............1..............."}
+  ]
+] }

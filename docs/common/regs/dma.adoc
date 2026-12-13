@@ -1,0 +1,174 @@
+// DMA register map, shared by the spec (sections/dma.adoc) and the TRM
+// (sections/dma.adoc). Source: src/dma/dma.sv.
+
+The DMA registers are at 0x4000_D000 (register window 13).
+Channel c (0 or 1) has its registers at 0x4000_D000 + 0x20 x c (<<tab-dma-map>>).
+
+[[tab-dma-map]]
+.DMA register map (offset from the channel base)
+[cols="2,3,3,2,5",options="header"]
+|===
+|Offset |Name |Access |Reset |Description
+
+|0x00 |SRC |RW |- |Source address
+|0x04 |DST |RW |- |Destination address
+|0x08 |COUNT |RW |- |Transfer count
+|0x0C |CTRL |RW |0 |Control
+|0x10 |STATUS |RO, W1C |0 |Status flags
+|0x14-0x1C |- |- |0 |Reserved
+|===
+
+Offsets 0x40-0xFFF read 0. Writes to them have no effect.
+Use word accesses for all DMA registers.
+SRC, DST and COUNT have no reset.
+They ignore writes while the channel is busy (STATUS.BUSY = 1).
+A read of SRC, DST or COUNT while the channel is busy waits until the current transfer ends.
+
+[[reg-dma-src]]
+[discrete]
+==== SRC (offset 0x00)
+
+SRC is the byte address of the next source transfer.
+
+[[fig-dma-reg-addr]]
+.DMA SRC and DST registers
+[wavedrom, target=dma-reg-addr, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 32, name: 'ADDR[31:0]', attr: 'RW'}
+], config: {lanes: 2}}
+....
+
+[[tab-dma-reg-src]]
+.DMA SRC fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |ADDR |RW |- |Byte address of the next source transfer. After each transfer, SRC increments by the size (1, 2 or 4) if CTRL.SINC = 1. The address must be aligned to CTRL.SIZE, in the register region (0x4000_0000-0x4000_FFFF) or the memory region (0x8000_0000-0x8FFF_FFFF), and not in the DMA window (0x4000_D000-0x4000_DFFF).
+|===
+
+[[reg-dma-dst]]
+[discrete]
+==== DST (offset 0x04)
+
+DST is the byte address of the next destination transfer. It has the layout of SRC (<<fig-dma-reg-addr>>).
+
+[[tab-dma-reg-dst]]
+.DMA DST fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[31:0] |ADDR |RW |- |Byte address of the next destination transfer. After each transfer, DST increments by the size (1, 2 or 4) if CTRL.DINC = 1. The address must be aligned to CTRL.SIZE, in the register region (0x4000_0000-0x4000_FFFF) or the memory region (0x8000_0000-0x8FFF_FFFF), and not in the DMA window (0x4000_D000-0x4000_DFFF).
+|===
+
+[[reg-dma-count]]
+[discrete]
+==== COUNT (offset 0x08)
+
+COUNT is the number of transfers (of CTRL.SIZE each) that the channel must still make.
+
+[[fig-dma-reg-count]]
+.DMA COUNT register
+[wavedrom, target=dma-reg-count, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'COUNT', attr: 'RW'},
+  {bits: 16}
+], config: {lanes: 2}}
+....
+
+[[tab-dma-reg-count]]
+.DMA COUNT fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[15:0] |COUNT |RW |- |Number of transfers that the channel must still make (0-65535). A transfer is a byte, half-word or word (CTRL.SIZE). COUNT decrements by 1 when the write frame of a transfer goes out. When COUNT = 0, the channel sets STATUS.DONE and clears CTRL.EN.
+|[31:16] |- |- |0 |Reserved. Read 0.
+|===
+
+[[reg-dma-ctrl]]
+[discrete]
+==== CTRL (offset 0x0C)
+
+CTRL starts and stops the channel and sets the transfer size, the address increments, the trigger and the interrupt.
+
+[[fig-dma-reg-ctrl]]
+.DMA CTRL register
+[wavedrom, target=dma-reg-ctrl, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'EN', attr: 'RW'},
+  {bits: 1, name: 'SINC', attr: 'RW'},
+  {bits: 1, name: 'DINC', attr: 'RW'},
+  {bits: 3, name: 'TRIG', attr: 'RW'},
+  {bits: 1, name: 'IE', attr: 'RW'},
+  {bits: 2, name: 'SIZE', attr: 'RW'},
+  {bits: 23}
+], config: {lanes: 2}}
+....
+
+[[tab-dma-ctrl]]
+.DMA CTRL fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |EN |RW |0 |Write 1 to start the channel. The DMA clears EN when the channel ends (DONE or ERR). Write 0 to stop the channel after the current transfer. A write of EN = 1 also clears STATUS.DONE, ERR, ERRW and ALGN. EN changes only if byte lane 0 is selected; it takes its new value at the end of the write frame.
+|[1] |SINC |RW |0 |1: SRC + size after each transfer. 0: SRC does not change (for example, a peripheral data register).
+|[2] |DINC |RW |0 |1: DST + size after each transfer.
+|[5:3] |TRIG |RW |0 |Trigger that paces the channel (<<tab-dma-trig>>). 0: no trigger, the transfers are made back to back.
+|[6] |IE |RW |0 |1: the channel interrupts (CLIC source 28 + c) while STATUS.DONE = 1 or STATUS.ERR = 1.
+|[8:7] |SIZE |RW |0 |Transfer size. 0: word (4 bytes). 1: byte. 2: half-word (2 bytes). 3: reserved, acts as 1 (byte). SRC and DST must be aligned to the size.
+|[31:9] |- |- |0 |Reserved. Read 0.
+|===
+
+[[tab-dma-trig]]
+.DMA triggers (CTRL.TRIG)
+[cols="1,3,6",options="header"]
+|===
+|TRIG |Trigger (level) |Use
+
+|0 |None |Copy back to back.
+|1 |UART RX valid (STAT.RXV) |SRC = UART DATA (0x4000_A000), SINC = 0. The read of DATA clears RXV.
+|2 |UART TX empty (STAT.TXE) |DST = UART DATA, DINC = 0. The write to DATA clears TXE.
+|3 |SPI idle (STAT.BUSY = 0) |DST = SPI DATA (0x4000_B000), DINC = 0. The write starts a transfer.
+|4 |I2C idle (STAT.BUSY = 0) |DST = I2C CMD (0x4000_C000), DINC = 0. Each transfer is one command (SIZE = 2 writes a 16-bit command).
+|5-7 |Never |Do not use.
+|===
+
+[[reg-dma-status]]
+[discrete]
+==== STATUS (offset 0x10)
+
+STATUS shows the state of the channel and the cause of its end.
+
+[[fig-dma-reg-status]]
+.DMA STATUS register
+[wavedrom, target=dma-reg-status, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 1, name: 'BUSY', type: 2, attr: 'RO'},
+  {bits: 1, name: 'DONE', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'ERR', type: 3, attr: 'W1C'},
+  {bits: 1, name: 'ERRW', type: 2, attr: 'RO'},
+  {bits: 1, name: 'ALGN', type: 2, attr: 'RO'},
+  {bits: 27}
+], config: {lanes: 2}}
+....
+
+[[tab-dma-status]]
+.DMA STATUS fields
+[cols="2,3,2,2,9",options="header"]
+|===
+|Bits |Field |Access |Reset |Description
+
+|[0] |BUSY |RO |0 |1: CTRL.EN = 1, or the engine makes a transfer of this channel.
+|[1] |DONE |W1C |0 |1: the channel ended with COUNT = 0. Write 1 to clear.
+|[2] |ERR |W1C |0 |1: an error stopped the channel (a misaligned address, an address that is not valid, no target in the window, or an error response). Write 1 to clear. Clearing ERR also clears ALGN.
+|[3] |ERRW |RO |0 |Valid when ERR = 1. 1: the error was on the write (DST). 0: the error was on the read (SRC).
+|[4] |ALGN |RO |0 |Valid when ERR = 1. 1: SRC or DST was not aligned to CTRL.SIZE (ERRW says which); no frame went out. Cleared by a write of 1 to ERR and by a write of CTRL.EN = 1.
+|[31:5] |- |- |0 |Reserved. Read 0.
+|===

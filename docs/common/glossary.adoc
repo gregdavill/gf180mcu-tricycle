@@ -1,0 +1,31 @@
+// Shared glossary.
+
+[glossary]
+ALT:: Alternate function. A GPIO pin with its ALT bit set to 1 belongs to a peripheral (PSM, timer or UART).
+cJTAG:: Compact JTAG, IEEE 1149.7. Here, only the OScan1 scan format on two pads (TCKC, TMSC).
+CLIC:: Core-local interrupt controller. Here, a CLIC-inspired controller with one level and one priority. The core takes its interrupts in CLINT mode, so it is not compatible with RISC-V CLIC firmware.
+COREMEM:: A byte window into the SRAM of a core that is held in reset.
+CSR:: Control and status register of a RISC-V hart.
+DDR:: Double data rate. Data on both clock edges.
+DM:: RISC-V debug module (Debug Specification 1.0).
+DMI:: Debug module interface. The JTAG data register that carries DM register accesses.
+Doorbell:: A MAILBOX pending bit that interrupts one core.
+DTM:: Debug transport module. The JTAG side of the RISC-V debug system.
+GRAM:: Global RAM. 2 KB of RAM that all cores can access.
+Hart:: A RISC-V hardware thread. Here, one hart is one SERV core.
+IMEM:: Instruction memory of a PSM (128 words of 32 bits).
+MBIST:: Memory built-in self-test.
+MISR:: Multiple-input signature register. It compresses the ROM data into a 32-bit signature.
+PSM:: Programmable state machine. A small processor for pin protocols, with its own instruction set.
+PSRAM:: Pseudo-static RAM with a quad SPI interface (APS6404 class).
+SBUS:: The bit-serial peripheral bus of this chip.
+SERV:: A bit-serial RISC-V CPU (https://github.com/olofk/serv).
+servile:: The SERV wrapper that this chip uses, in a modified (forked) copy.
+SWI:: Software interrupt.
+TAP:: JTAG test access port (IEEE 1149.1).
+UART:: Universal asynchronous receiver-transmitter. Here, 8N1 only.
+W1C:: Write 1 to clear. A write of 1 to a bit clears it. A write of 0 has no effect.
+WDR:: Wrapper data register of an IEEE 1500 wrapper.
+WDT:: Watchdog timer.
+WIR:: Wrapper instruction register of an IEEE 1500 wrapper.
+XIP:: Execute in place. The core fetches instructions directly from the flash or the PSRAM.
