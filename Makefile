@@ -246,6 +246,29 @@ lint-comments: ## Comment ratchet: no file may gain code comments (.comment-lint
 	python3 scripts/lint_comments.py check
 .PHONY: lint-comments
 
+VERIBLE ?=
+VERIBLE_FORMAT = $(if $(VERIBLE),$(VERIBLE)/)verible-verilog-format
+VERIBLE_LINT = $(if $(VERIBLE),$(VERIBLE)/)verible-verilog-lint
+VERIBLE_EXCLUDE = src/servile/% src/core/boot_rom.sv src/io/io_cell.sv src/psm/psm_ram.sv
+SV_FILES = $(filter-out $(VERIBLE_EXCLUDE),$(shell git ls-files 'src/*.sv' 'src/*.svh' 'tb/*.sv'))
+
+format: ## Format the SystemVerilog sources with Verible (.verible-format)
+	$(VERIBLE_FORMAT) --flagfile=.verible-format --inplace $(SV_FILES)
+	python3 scripts/lint_comments.py banners $(SV_FILES)
+.PHONY: format
+
+format-check: ## Fail if any SystemVerilog source is not formatted (CI)
+	@fail=0; for f in $(SV_FILES); do \
+		$(VERIBLE_FORMAT) --flagfile=.verible-format --verify $$f >/dev/null 2>&1 || \
+			{ echo "$$f: not formatted (make format)"; fail=1; }; \
+	done; exit $$fail
+	python3 scripts/lint_comments.py banners --check $(SV_FILES)
+.PHONY: format-check
+
+lint-style: ## Verible style lint of the SystemVerilog sources (.rules.verible_lint)
+	$(VERIBLE_LINT) --rules_config=.rules.verible_lint --waiver_files=.verible-waivers $(SV_FILES)
+.PHONY: lint-style
+
 AREA_LIB = ${PDK_ROOT}/${PDK}/libs.ref/${SCL}/lib/${SCL}__tt_025C_3v30.lib
 area: clone-pdk defines ## Standard cell area per top-level block after synthesis (LibreLane's Yosys.Synthesis)
 	SRAM_DEFINE=${SRAM_DEFINE} PYTHONPATH=$(MAKEFILE_DIR)/librelane/plugins$${PYTHONPATH:+:$$PYTHONPATH} librelane ${LIBRELANE_CONFIGS} ${LIBRELANE_OPTS} \
