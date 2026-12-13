@@ -37,6 +37,7 @@ built with LibreLane from the wafer.space project template.
 | `librelane/` | Flow configuration: slot, macros, SDC, pad placement |
 | `scripts/` | Macro placer, flash image builder, pad placement generator |
 | `docs/` | Specification and TRM (AsciiDoc) |
+| `rdl/` | SystemRDL register maps: one file per block, `tricycle.rdl` places them in the core address map |
 
 ## Use
 
@@ -46,6 +47,7 @@ Run everything in the Nix shell (`nix develop`).
 make sim          # chip-level RTL simulation (cocotb, Icarus Verilog)
 make test-uart    # one of the unit tests (make help lists them)
 make docs         # specification and TRM
+make rdl-check    # compile the SystemRDL maps, check them against the docs
 make macro-check  # macro placement rules, before a harden
 make librelane    # full flow (synthesis to GDS); results in final/
 ```

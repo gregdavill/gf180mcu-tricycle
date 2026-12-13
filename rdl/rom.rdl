@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap rom {
+    name = "Boot ROM";
+    desc = "
+    The 2 KB boot ROM, register window 0. Shared by all cores; the reset
+    address of every core. Read only: writes complete without effect.
+    Address bit 11 is not decoded, so the image repeats at offset 0x800.
+
+    The ROM services header is at offset 0x7A0: the magic 0x4D4F_5254
+    (TROM), then [31:16] version and [15:0] number of entries at 0x7A4,
+    then one j instruction for each entry from 0x7A8. The default flash
+    device descriptor (rom_flash_default, 20 bytes) is at 0x78C.
+    ";
+
+    external mem {
+        name = "ROM image";
+        desc = "Boot code, ROM services and the M extension emulator.";
+        mementries = 512;
+        memwidth = 32;
+        sw = r;
+    } image @ 0x000;
+
+    external mem {
+        name = "ROM image mirror";
+        desc = "Repeats offsets 0x000-0x7FF.";
+        mementries = 512;
+        memwidth = 32;
+        sw = r;
+    } mirror @ 0x800;
+};

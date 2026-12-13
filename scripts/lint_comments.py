@@ -27,7 +27,8 @@ import tokenize
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONFIG = os.path.join(ROOT, ".comment-lint.json")
 
-C_EXT = {".sv", ".svh", ".v", ".vh", ".c", ".h", ".ld", ".js"}
+C_EXT = {".sv", ".svh", ".v", ".vh", ".c", ".h", ".ld", ".js",
+         ".rdl"}
 HASH_EXT = {".mk", ".tcl", ".sdc", ".yaml", ".yml", ".nix", ".sh", ".cfg",
             ".toml", ".rb"}
 PREPROC = re.compile(r"#\s*(include|define|undef|if|ifdef|ifndef|elif|else|"

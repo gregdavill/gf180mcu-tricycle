@@ -1,0 +1,223 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap timer {
+    name = "Timer";
+    desc = "
+    Four-channel timer with a 32-bit timebase (src/timer/timer.sv). The
+    TIMER0 registers are at 0x4000_9000.
+
+    The channel registers and CTRL, STATUS, PRESCALE, CTRL_SET and
+    CTRL_CLR are 16 bits; bits [31:16] read 0. TIME and TIMECMP are 32
+    bits. The timer decodes only address bits [7:2], so the 256-byte
+    register block repeats in the 4 KB window. Offsets 0x50-0x7F and
+    0x90-0xFF read 0. Writes to them have no effect.
+    ";
+
+    reg {
+        name = "Channel run bits";
+        desc = "
+        CTRL starts and stops the four channels. CTRL_SET and CTRL_CLR
+        change single RUN bits.
+        ";
+
+        field {
+            desc = "
+            Bit c = 1: channel c counts. One write can start several
+            channels together. A one-shot channel clears its RUN bit when it
+            stops.
+            ";
+            sw = rw; hw = rw;
+        } run[3:0] = 0;
+    } ctrl @ 0x00;
+
+    reg {
+        name = "Event flags";
+        desc = "
+        STATUS holds the event flags of the channels and of the timebase.
+        ";
+
+        default sw = rw;
+        default hw = r;
+        default onwrite = woclr;
+        default hwset;
+
+        field {
+            desc = "
+            Bit c = 1: channel c reached 0 and reloaded. Write 1 to clear.
+            ";
+        } wrap[3:0] = 0;
+
+        field {
+            desc = "Bit c = 1: channel c captured. Write 1 to clear.";
+        } cap[7:4] = 0;
+
+        field {
+            desc = "1: TIME was equal to TIMECMP. Write 1 to clear.";
+        } tcmp[8:8] = 0;
+    } status @ 0x04;
+
+    reg {
+        name = "Tick divider";
+        desc = "PRESCALE divides the pass rate of the channels.";
+
+        field {
+            desc = "One tick every PRESCALE + 1 passes. One pass is 16 clocks.";
+            sw = rw; hw = r;
+        } prescale[7:0] = 0;
+    } prescale @ 0x08;
+
+    regfile {
+        name = "Channel registers";
+        desc = "
+        The registers of channel c, at 0x10 + 0x10 x c, for c = 0 to 3.
+        ";
+
+        reg {
+            name = "Channel configuration";
+            desc = "
+            CFGc sets the mode of channel c: one-shot, PWM polarity, capture
+            and gate.
+            ";
+
+            default sw = rw;
+            default hw = r;
+
+            field {
+                desc = "1 = stop (clear RUN) at the first wrap.";
+            } oneshot[0:0] = 0;
+
+            field {
+                desc = "1 = invert the PWM output.";
+            } invert[1:1] = 0;
+
+            field {
+                desc = "
+                1 = an edge on the selected input copies CNT into CMP and
+                sets STATUS.CAP.
+                ";
+            } capen[2:2] = 0;
+
+            field {
+                desc = "
+                0 = capture on the rising edge. 1 = capture on the falling
+                edge.
+                ";
+            } capfall[3:3] = 0;
+
+            field {
+                desc = "1 = count only while the selected input is high.";
+            } gate[4:4] = 0;
+
+            field {
+                desc = "Stored and read back. No function.";
+            } spare[7:5] = 0;
+
+            field {
+                desc = "Input for capture and gate: 0-7 = GPIO A18-A25.";
+            } insel[10:8] = 0;
+        } cfg @ 0x0;
+
+        reg {
+            name = "Channel counter";
+            desc = "
+            CNTc is the counter of channel c. It has no reset: write it
+            before you start the channel.
+            ";
+
+            field {
+                desc = "Counter value.";
+                sw = rw; hw = rw;
+            } cnt[15:0];
+        } cnt @ 0x4;
+
+        reg {
+            name = "Channel reload value";
+            desc = "
+            TOPc is the reload value of channel c. It has no reset: write it
+            before you start the channel.
+            ";
+
+            field {
+                desc = "Reload value.";
+                sw = rw; hw = r;
+            } top[15:0];
+        } top @ 0x8;
+
+        reg {
+            name = "Channel compare value";
+            desc = "
+            CMPc is the compare value of channel c. It has no reset: write
+            it before you start the channel.
+            ";
+
+            field {
+                desc = "Compare value. Capture writes CNT into CMP.";
+                sw = rw; hw = rw;
+            } cmp[15:0];
+        } cmp @ 0xC;
+    } ch[4] @ 0x10 += 0x10;
+
+    reg {
+        name = "Timebase";
+        desc = "TIME is the free-running timebase.";
+
+        field {
+            desc = "
+            Timebase. Increments by 1 at each clock from reset. A read
+            returns the value at the access strobe, at the end of the request
+            frame (all 32 bits from the same clock). Writes have no effect.
+            ";
+            sw = r; hw = w;
+        } time[31:0] = 0;
+    } time @ 0x80;
+
+    reg {
+        name = "Timebase compare";
+        desc = "TIMECMP is the compare value of the timebase.";
+
+        field {
+            desc = "
+            Timebase compare. When TIME = TIMECMP, STATUS.TCMP is set. A
+            write clears STATUS.TCMP. Byte writes change only the selected
+            bytes.
+            ";
+            sw = rw; hw = r;
+            swmod;
+        } timecmp[31:0] = 0xFFFFFFFF;
+    } timecmp @ 0x84;
+
+    reg {
+        name = "Set run bits";
+        desc = "
+        CTRL_SET starts channels without a read-modify-write. It has the
+        layout of CTRL.
+        ";
+
+        field {
+            desc = "
+            Write 1: set these RUN bits. Bits written as 0 do not change.
+            Reads return CTRL.
+            ";
+            sw = rw; hw = r;
+            onwrite = woset;
+        } run[3:0];
+    } ctrl_set @ 0x88;
+
+    reg {
+        name = "Clear run bits";
+        desc = "
+        CTRL_CLR stops channels without a read-modify-write. It has the
+        layout of CTRL.
+        ";
+
+        field {
+            desc = "
+            Write 1: clear these RUN bits. Bits written as 0 do not change.
+            Reads return CTRL.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+        } run[3:0];
+    } ctrl_clr @ 0x8C;
+};

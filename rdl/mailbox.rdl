@@ -1,0 +1,109 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap mailbox {
+    name = "MAILBOX";
+    desc = "
+    Inter-core mailbox (src/mailbox/mailbox.sv) at 0x4000_E000 (register
+    window 14): one message word and one doorbell for each of the 3 cores,
+    and 8 semaphores. All other offsets read 0. Writes to them have no
+    effect. The 4 KB window has no aliases.
+
+    A read of a semaphore by the debug module (system bus access) returns
+    the value and does not set the semaphore.
+    ";
+
+    reg {
+        name = "Core message";
+        desc = "
+        MSG[n] is the message word of core n (n = 0-2). It is a plain 32-bit
+        read/write register.
+        ";
+
+        field {
+            desc = "
+            Message word of core n (n = 0-2). Byte and half-word writes
+            change only the selected bytes.
+            ";
+            sw = rw; hw = r;
+        } msg[31:0] = 0;
+    } msg[3] @ 0x00 += 0x4;
+
+    reg {
+        name = "Doorbells pending";
+        desc = "
+        PEND shows the doorbell of each core: bit n (P[n]) is the doorbell
+        of core n.
+        ";
+
+        default sw = r;
+        default hw = rw;
+
+        field {
+            desc = "Doorbell of core 0. Drives CLIC source 13 in all cores.";
+        } p0[0:0] = 0;
+
+        field {
+            desc = "Doorbell of core 1. Drives CLIC source 14 in all cores.";
+        } p1[1:1] = 0;
+
+        field {
+            desc = "Doorbell of core 2. Drives CLIC source 15 in all cores.";
+        } p2[2:2] = 0;
+    } pend @ 0x40;
+
+    reg {
+        name = "Set doorbells";
+        desc = "SET rings the doorbell of a core.";
+
+        default sw = rw;
+        default hw = r;
+        default onwrite = woset;
+        default swmod;
+
+        field {
+            desc = "
+            Write 1 to bit n: set PEND bit n. A write of 0 has no effect.
+            Reads 0. A bit changes only if byte lane 0 is selected. The PEND
+            bit changes while the write frame arrives, when its data bit goes
+            past.
+            ";
+        } pend[2:0];
+    } set @ 0x44;
+
+    reg {
+        name = "Clear doorbells";
+        desc = "CLR clears the doorbell of a core.";
+
+        default sw = rw;
+        default hw = r;
+        default onwrite = woclr;
+        default swmod;
+
+        field {
+            desc = "
+            Write 1 to bit n: clear PEND bit n. A write of 0 has no
+            effect. Reads 0. A bit changes only if byte lane 0 is selected.
+            The PEND bit changes while the write frame arrives, when its data
+            bit goes past.
+            ";
+        } pend[2:0];
+    } clr @ 0x48;
+
+    reg {
+        name = "Semaphore";
+        desc = "SEM[k] is a test-and-set semaphore (k = 0-7).";
+
+        field {
+            desc = "
+            A read returns the old value of semaphore k and sets the
+            semaphore to 1. A read value of 0: the reader has taken the
+            semaphore. A read by the debugger with system bus access does
+            not set the semaphore. A write sets the semaphore to bit 0 of
+            the data, if byte lane 0 is selected.
+            ";
+            sw = rw; hw = r;
+            onread = rset;
+        } sem[0:0] = 0;
+    } sem[8] @ 0x80 += 0x4;
+};

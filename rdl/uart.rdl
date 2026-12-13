@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap uart {
+    name = "UART";
+    desc = "
+    8N1 UART with a fractional bit-period divider (src/uart/uart.sv).
+
+    The data path is 16 bits: bits [31:16] read 0 and are ignored in
+    writes. Byte and half-word writes change only the selected bytes.
+    Offsets 0x10-0xFFF read 0. Writes to them have no effect.
+    ";
+
+    reg {
+        name = "Transmit and receive byte";
+        desc = "
+        A write gives the next byte to send. A read returns the last
+        received byte.
+        ";
+
+        field {
+            desc = "
+            Write: the byte to send. It goes into the holding byte, and
+            STAT.TXE changes to 0. The UART takes the write only while
+            STAT.TXE = 1; a write while TXE = 0 is lost. Read: the last
+            received byte. A read clears STAT.RXV. A read by the debug
+            module (system bus access) does not clear it.
+            ";
+            sw = rw; hw = rw;
+            swmod;
+            swacc;
+        } data[7:0];
+    } data @ 0x00;
+
+    reg {
+        name = "Status flags";
+        desc = "The status of the transmitter and the receiver.";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "
+            1: the holding byte is empty, and a DATA write is accepted. A
+            DATA write clears it. It changes to 1 when the transmitter takes
+            the holding byte. With CTRL.TXIE, it is the TX interrupt (CLIC
+            source 6). DMA trigger 2.
+            ";
+        } txe[0:0] = 1;
+
+        field {
+            desc = "1: a byte is sent or waits in the holding byte.";
+        } txbusy[1:1] = 0;
+
+        field {
+            desc = "
+            1: a received byte is in DATA. A read of DATA clears it, except
+            a read by the debug module (system bus access). With CTRL.RXIE,
+            it is the RX interrupt (CLIC source 5). DMA trigger 1.
+            ";
+        } rxv[2:2] = 0;
+
+        field {
+            desc = "
+            1: a byte arrived while RXV = 1, and is lost. Write 1 to clear.
+            With CTRL.RXIE, it also gives the RX interrupt.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } ovr[3:3] = 0;
+    } stat @ 0x04;
+
+    reg {
+        name = "Interrupt enables";
+        desc = "The interrupt enables.";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "1: interrupt (CLIC source 6) while STAT.TXE = 1.";
+        } txie[0:0] = 0;
+
+        field {
+            desc = "
+            1: interrupt (CLIC source 5) while STAT.RXV = 1 or STAT.OVR = 1.
+            ";
+        } rxie[1:1] = 0;
+    } ctrl @ 0x08;
+
+    reg {
+        name = "Bit period";
+        desc = "
+        The bit period of both directions, in 1/16 clock (12.4 fixed point).
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "
+            Fraction of the bit period in sixteenths of a clock. At each bit
+            boundary it is added into a 4-bit accumulator; a carry makes that
+            bit one clock longer.
+            ";
+        } frac[3:0] = 0x0;
+
+        field {
+            desc = "
+            Whole clocks of the bit period. Each bit is DIV[15:4] or
+            DIV[15:4] + 1 clocks long. DIV must be 0x0020 or more. The reset
+            value 0x1B20 gives 115200 baud at 50 MHz.
+            ";
+        } whole[15:4] = 0x1B2;
+    } div @ 0x0C;
+};

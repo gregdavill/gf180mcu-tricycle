@@ -1,0 +1,20 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap flash {
+    name = "Boot flash";
+    desc = "
+    The SPI boot flash, memory window 16, read through the PSM1 memory
+    bridge. Read and execute: the flash program (fw/psm/flash.s) discards
+    writes. A fetch takes about 138 clocks a word (112-150); sequential
+    words are faster than random words.
+    ";
+
+    external mem {
+        name = "Flash";
+        desc = "16 MB of flash address space.";
+        mementries = 0x400000;
+        memwidth = 32;
+        sw = r;
+    } data @ 0x0;
+};

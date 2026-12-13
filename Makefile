@@ -269,6 +269,10 @@ lint-style: ## Verible style lint of the SystemVerilog sources (.rules.verible_l
 	$(VERIBLE_LINT) --rules_config=.rules.verible_lint $(SV_FILES)
 .PHONY: lint-style
 
+rdl-check: ## Compile the SystemRDL register maps (rdl/) and check them against docs/common/regs and fw/lib/soc_map.h
+	python3 scripts/rdl_check.py
+.PHONY: rdl-check
+
 AREA_LIB = ${PDK_ROOT}/${PDK}/libs.ref/${SCL}/lib/${SCL}__tt_025C_3v30.lib
 area: clone-pdk defines ## Standard cell area per top-level block after synthesis (LibreLane's Yosys.Synthesis)
 	SRAM_DEFINE=${SRAM_DEFINE} PYTHONPATH=$(MAKEFILE_DIR)/librelane/plugins$${PYTHONPATH:+:$$PYTHONPATH} librelane ${LIBRELANE_CONFIGS} ${LIBRELANE_OPTS} \

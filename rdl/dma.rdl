@@ -1,0 +1,192 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap dma {
+    name = "DMA";
+    desc = "
+    Two-channel DMA engine (src/dma/dma.sv) at 0x4000_D000 (register window
+    13). Channel c (0 or 1) has its registers at 0x20 x c. Offsets 0x14-0x1C
+    of a channel are reserved and read 0. Offsets 0x40-0xFFF read 0. Writes to
+    them have no effect. Use word accesses for all DMA registers.
+
+    SRC, DST and COUNT have no reset. They ignore writes while the channel is
+    busy (STATUS.BUSY = 1). A read of SRC, DST or COUNT while the channel is
+    busy waits until the current transfer ends.
+    ";
+
+    regfile {
+        name = "DMA channel";
+        desc = "The registers of one DMA channel.";
+
+        reg {
+            name = "Source address";
+            desc = "SRC is the byte address of the next source transfer.";
+
+            field {
+                desc = "
+                Byte address of the next source transfer. After each
+                transfer, SRC increments by the size (1, 2 or 4) if
+                CTRL.SINC = 1. The address must be aligned to CTRL.SIZE, in
+                the register region (0x4000_0000-0x4000_FFFF) or the memory
+                region (0x8000_0000-0x8FFF_FFFF), and not in the DMA window
+                (0x4000_D000-0x4000_DFFF).
+                ";
+                sw = rw; hw = rw;
+            } addr[31:0];
+        } src @ 0x00;
+
+        reg {
+            name = "Destination address";
+            desc = "
+            DST is the byte address of the next destination transfer. It has
+            the layout of SRC.
+            ";
+
+            field {
+                desc = "
+                Byte address of the next destination transfer. After each
+                transfer, DST increments by the size (1, 2 or 4) if
+                CTRL.DINC = 1. The address must be aligned to CTRL.SIZE, in
+                the register region (0x4000_0000-0x4000_FFFF) or the memory
+                region (0x8000_0000-0x8FFF_FFFF), and not in the DMA window
+                (0x4000_D000-0x4000_DFFF).
+                ";
+                sw = rw; hw = rw;
+            } addr[31:0];
+        } dst @ 0x04;
+
+        reg {
+            name = "Transfer count";
+            desc = "
+            COUNT is the number of transfers (of CTRL.SIZE each) that the
+            channel must still make.
+            ";
+
+            field {
+                desc = "
+                Number of transfers that the channel must still make
+                (0-65535). A transfer is a byte, half-word or word
+                (CTRL.SIZE). COUNT decrements by 1 when the write frame of a
+                transfer goes out. When COUNT = 0, the channel sets
+                STATUS.DONE and clears CTRL.EN.
+                ";
+                sw = rw; hw = rw;
+            } count[15:0];
+        } count @ 0x08;
+
+        reg {
+            name = "Control";
+            desc = "
+            CTRL starts and stops the channel and sets the transfer size,
+            the address increments, the trigger and the interrupt.
+            ";
+
+            default sw = rw;
+            default hw = r;
+
+            field {
+                desc = "
+                Write 1 to start the channel. The DMA clears EN when the
+                channel ends (DONE or ERR). Write 0 to stop the channel after
+                the current transfer. A write of EN = 1 also clears
+                STATUS.DONE, ERR, ERRW and ALGN. EN changes only if byte
+                lane 0 is selected; it takes its new value at the end of the
+                write frame.
+                ";
+                hw = rw;
+                swmod;
+            } en[0:0] = 0;
+
+            field {
+                desc = "
+                1: SRC + size after each transfer. 0: SRC does not change
+                (for example, a peripheral data register).
+                ";
+            } sinc[1:1] = 0;
+
+            field {
+                desc = "1: DST + size after each transfer.";
+            } dinc[2:2] = 0;
+
+            field {
+                desc = "
+                Trigger (level) that paces the channel. 0: none, the
+                transfers are made back to back. 1: UART RX valid (STAT.RXV);
+                SRC = UART DATA (0x4000_A000), SINC = 0; the read of DATA
+                clears RXV. 2: UART TX empty (STAT.TXE); DST = UART DATA,
+                DINC = 0; the write to DATA clears TXE. 3: SPI idle
+                (STAT.BUSY = 0); DST = SPI DATA (0x4000_B000), DINC = 0; the
+                write starts a transfer. 4: I2C idle (STAT.BUSY = 0); DST =
+                I2C CMD (0x4000_C000), DINC = 0; each transfer is one command
+                (SIZE = 2 writes a 16-bit command). 5-7: never, do not use.
+                ";
+            } trig[5:3] = 0;
+
+            field {
+                desc = "
+                1: the channel interrupts (CLIC source 28 + c) while
+                STATUS.DONE = 1 or STATUS.ERR = 1.
+                ";
+            } ie[6:6] = 0;
+
+            field {
+                desc = "
+                Transfer size. 0: word (4 bytes). 1: byte. 2: half-word (2
+                bytes). 3: reserved, acts as 1 (byte). SRC and DST must be
+                aligned to the size.
+                ";
+            } size[8:7] = 0;
+        } ctrl @ 0x0C;
+
+        reg {
+            name = "Status flags";
+            desc = "
+            STATUS shows the state of the channel and the cause of its end.
+            ";
+
+            default sw = r;
+            default hw = w;
+
+            field {
+                desc = "
+                1: CTRL.EN = 1, or the engine makes a transfer of this
+                channel.
+                ";
+            } busy[0:0] = 0;
+
+            field {
+                desc = "1: the channel ended with COUNT = 0. Write 1 to clear.";
+                sw = rw; hw = r;
+                onwrite = woclr;
+                hwset;
+            } done[1:1] = 0;
+
+            field {
+                desc = "
+                1: an error stopped the channel (a misaligned address, an
+                address that is not valid, no target in the window, or an
+                error response). Write 1 to clear. Clearing ERR also clears
+                ALGN.
+                ";
+                sw = rw; hw = r;
+                onwrite = woclr;
+                hwset;
+            } err[2:2] = 0;
+
+            field {
+                desc = "
+                Valid when ERR = 1. 1: the error was on the write (DST). 0:
+                the error was on the read (SRC).
+                ";
+            } errw[3:3] = 0;
+
+            field {
+                desc = "
+                Valid when ERR = 1. 1: SRC or DST was not aligned to
+                CTRL.SIZE (ERRW says which); no frame went out. Cleared by a
+                write of 1 to ERR and by a write of CTRL.EN = 1.
+                ";
+            } algn[4:4] = 0;
+        } status @ 0x10;
+    } ch[2] @ 0x00 += 0x20;
+};

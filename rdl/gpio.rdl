@@ -1,0 +1,271 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap gpio #(
+    longint unsigned GPIO_NUM = 32,
+    longint unsigned PU_RESET = 0x4000_00C4,
+    longint unsigned ALT_RESET = 0x0000_00FC
+) {
+    name = "GPIO";
+    desc = "
+    GPIO port (src/gpio/gpio.sv). GPIO A is at 0x4000_3000 with GPIO_NUM = 32
+    (pads 0-31, PU_RESET = 0x4000_00C4, ALT_RESET = 0x0000_00FC). GPIO B is at
+    0x4000_4000 with GPIO_NUM = 20 (pads 32-51, PU_RESET = 0, ALT_RESET = 0).
+
+    Each register has one bit for each pin: bit n is pin n of the port. Bits
+    above GPIO_NUM - 1 read 0 and writes to them have no effect. The offsets
+    are the same in both ports. A write changes only the pins in the written
+    byte lanes. Byte and half-word stores are permitted. All other offsets
+    read 0. Writes to them have no effect. The 4 KB window has no aliases.
+    ";
+
+    reg {
+        name = "Output value";
+        desc = "
+        OUT holds the output value of each pin. OUT_SET, OUT_CLR and OUT_TOG
+        change single bits of OUT without a read-modify-write.
+        ";
+
+        field {
+            desc = "Output value of each pin (used when DIR = 1 and ALT = 0).";
+            sw = rw; hw = r;
+        } out[GPIO_NUM-1:0] = 0;
+    } out @ 0x00;
+
+    reg {
+        name = "Set output bits";
+        desc = "
+        OUT_SET changes only the OUT bits written as 1. Use it when more
+        than one core uses the same port.
+        ";
+
+        field {
+            desc = "Sets the OUT bits written as 1. Reads OUT.";
+            sw = rw; hw = r;
+            onwrite = woset;
+        } out_set[GPIO_NUM-1:0];
+    } out_set @ 0x04;
+
+    reg {
+        name = "Clear output bits";
+        desc = "
+        OUT_CLR changes only the OUT bits written as 1. Use it when more
+        than one core uses the same port.
+        ";
+
+        field {
+            desc = "Clears the OUT bits written as 1. Reads OUT.";
+            sw = rw; hw = r;
+            onwrite = woclr;
+        } out_clr[GPIO_NUM-1:0];
+    } out_clr @ 0x08;
+
+    reg {
+        name = "Toggle output bits";
+        desc = "
+        OUT_TOG changes only the OUT bits written as 1. Use it when more
+        than one core uses the same port.
+        ";
+
+        field {
+            desc = "Inverts the OUT bits written as 1. Reads OUT.";
+            sw = rw; hw = r;
+            onwrite = wot;
+        } out_tog[GPIO_NUM-1:0];
+    } out_tog @ 0x0C;
+
+    reg {
+        name = "Direction";
+        desc = "
+        DIR holds the direction of each pin. DIR_SET, DIR_CLR and DIR_TOG
+        change single bits of DIR without a read-modify-write.
+        ";
+
+        field {
+            desc = "Direction: 1 = output, 0 = input.";
+            sw = rw; hw = r;
+        } dir[GPIO_NUM-1:0] = 0;
+    } dir @ 0x10;
+
+    reg {
+        name = "Set direction bits";
+        desc = "DIR_SET changes only the DIR bits written as 1.";
+
+        field {
+            desc = "Sets the DIR bits written as 1. Reads DIR.";
+            sw = rw; hw = r;
+            onwrite = woset;
+        } dir_set[GPIO_NUM-1:0];
+    } dir_set @ 0x14;
+
+    reg {
+        name = "Clear direction bits";
+        desc = "DIR_CLR changes only the DIR bits written as 1.";
+
+        field {
+            desc = "Clears the DIR bits written as 1. Reads DIR.";
+            sw = rw; hw = r;
+            onwrite = woclr;
+        } dir_clr[GPIO_NUM-1:0];
+    } dir_clr @ 0x18;
+
+    reg {
+        name = "Toggle direction bits";
+        desc = "DIR_TOG changes only the DIR bits written as 1.";
+
+        field {
+            desc = "Inverts the DIR bits written as 1. Reads DIR.";
+            sw = rw; hw = r;
+            onwrite = wot;
+        } dir_tog[GPIO_NUM-1:0];
+    } dir_tog @ 0x1C;
+
+    reg {
+        name = "Pull-up enable";
+        desc = "
+        PU enables the pull-up of each pin. It has no SET or CLR alias. PU,
+        PD, SLEW and SCHMIT are write-only. One core (for example, the boot
+        code of core 0) must set them up. Keep a copy in software if you
+        change single bits.
+        ";
+
+        field {
+            desc = "Pull-up enable of each pin. Reads 0. Reset: PU_RESET.";
+            sw = w; hw = r;
+        } pu[GPIO_NUM-1:0] = PU_RESET;
+    } pu @ 0x20;
+
+    reg {
+        name = "Pull-down enable";
+        desc = "
+        PD enables the pull-down of each pin. It has no SET or CLR alias.
+        ";
+
+        field {
+            desc = "Pull-down enable of each pin. Reads 0.";
+            sw = w; hw = r;
+        } pd[GPIO_NUM-1:0] = 0;
+    } pd @ 0x30;
+
+    reg {
+        name = "Pin level";
+        desc = "IN shows the level of each pin.";
+
+        field {
+            desc = "
+            Pin level, from the input flop at the pad. IN has two
+            synchroniser stages: the pad input flop and the scan flop in the
+            GPIO cell. While a pin drives (DIR = 1, or ALT with output
+            enable), its input buffer is off: do not use IN to read back an
+            output pin.
+            ";
+            sw = r; hw = w;
+        } in[GPIO_NUM-1:0];
+    } in @ 0x40;
+
+    reg {
+        name = "Slew rate";
+        desc = "
+        SLEW sets the slew rate of each pad. It has no SET or CLR alias.
+        ";
+
+        field {
+            desc = "Slew rate: 1 = slow, 0 = fast. Reads 0. Reset: all 1.";
+            sw = w; hw = r;
+        } slew[GPIO_NUM-1:0] = (1 << GPIO_NUM) - 1;
+    } slew @ 0x80;
+
+    reg {
+        name = "Input type";
+        desc = "
+        SCHMIT sets the input type of each pad. It has no SET or CLR alias.
+        ";
+
+        field {
+            desc = "
+            Input type: 1 = Schmitt trigger, 0 = CMOS. Reads 0. Reset: all
+            1.
+            ";
+            sw = w; hw = r;
+        } schmit[GPIO_NUM-1:0] = (1 << GPIO_NUM) - 1;
+    } schmit @ 0x84;
+
+    reg {
+        name = "Alternate function";
+        desc = "
+        ALT gives each pin to its alternate function. ALT_SET and ALT_CLR
+        change single bits of ALT without a read-modify-write.
+        ";
+
+        field {
+            desc = "
+            1 = the pin belongs to its alternate function. Reset: ALT_RESET.
+            ";
+            sw = rw; hw = r;
+        } alt[GPIO_NUM-1:0] = ALT_RESET;
+    } alt @ 0x88;
+
+    reg {
+        name = "Set alternate bits";
+        desc = "ALT_SET changes only the ALT bits written as 1.";
+
+        field {
+            desc = "Sets the ALT bits written as 1. Reads ALT.";
+            sw = rw; hw = r;
+            onwrite = woset;
+        } alt_set[GPIO_NUM-1:0];
+    } alt_set @ 0x8C;
+
+    reg {
+        name = "Clear alternate bits";
+        desc = "ALT_CLR changes only the ALT bits written as 1.";
+
+        field {
+            desc = "Clears the ALT bits written as 1. Reads ALT.";
+            sw = rw; hw = r;
+            onwrite = woclr;
+        } alt_clr[GPIO_NUM-1:0];
+    } alt_clr @ 0x90;
+
+    reg {
+        name = "Interrupt pending";
+        desc = "IRQ_PEND shows the interrupt pending bit of each pin.";
+
+        field {
+            desc = "
+            1 = the pin has an interrupt pending and drives its line. In an
+            edge mode the bit is set by the edge and a write of 1 clears it;
+            an edge in the same clock as the clear wins. In a level mode the
+            bit follows the pin (inverted with INV) and writes have no
+            effect. Off: 0.
+            ";
+            sw = rw; hw = w;
+            onwrite = woclr;
+        } pend[GPIO_NUM-1:0] = 0;
+    } irq_pend @ 0xA0;
+
+    reg {
+        name = "Interrupt configuration";
+        desc = "
+        The 32 IRQ_CFG registers set the interrupt configuration of pins.
+        The configuration c is the word offset of the register: c = (offset
+        - 0x100) / 4. A write gives configuration c to the pins written as 1
+        and clears their IRQ_PEND bits. The other pins keep theirs.
+        Configuration c is encoded as MODE = c[1:0], INV = c[2] and LINE =
+        c[4:3]. MODE: 0 = off (reset), 1 = level, 2 = edge, 3 = both edges.
+        INV: level: 0 = high, 1 = low; edge: 0 = rising, 1 = falling; no
+        effect with MODE = 3. LINE: interrupt line 0-3 of the port (CLIC
+        sources 16-19 for GPIO A, 20-23 for GPIO B).
+        ";
+
+        field {
+            desc = "
+            1 = the pin takes configuration c. 0 = the pin keeps its
+            configuration. Reads 0.
+            ";
+            sw = w; hw = r;
+            swmod;
+        } pins[GPIO_NUM-1:0];
+    } irq_cfg[32] @ 0x100 += 0x4;
+
+};

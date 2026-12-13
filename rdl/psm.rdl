@@ -1,0 +1,684 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap psm #(boolean DBG = true, longint unsigned PINS = 16) {
+    name = "Programmable state machine";
+    desc = "
+    Programmable state machine (src/psm/psm_regs.sv, psm_sbus.sv). The
+    window is at 0x4000_5000 (PSM0) and 0x4000_7000 (PSM1).
+
+    Registers are written as whole words. Byte selects are ignored. Other
+    offsets read 0.
+
+    L: the register is locked while CTRL.EN = 1 or STATUS.BUSY = 1. A write
+    is ignored and sets FLAGS.CFG_LOCKED.
+
+    The DBG registers are in PSM0 only (parameter DBG). In PSM1 they read 0.
+    PIN_OD and SYNC_BYP have one bit for each pin (parameter PINS): 16 bits
+    in PSM0, 8 bits in PSM1.
+    ";
+
+    reg {
+        name = "Control and actions";
+        desc = "
+        CTRL enables the state machine and starts its actions. The FIFO owners
+        are in STREAM. Bits 1-4 are actions and read 0. A CTRL write never
+        changes the FIFO owners. CTRL = 0 stops a PSM, and its bridge keeps both
+        FIFOs. Bits [13:12] (TX_SRC, RX_SNK in earlier revisions) are ignored.
+        ";
+
+        field {
+            desc = "
+            1 = run. A write of EN = 1 while EN = 0 restarts the program at
+            START.
+            ";
+            sw = rw; hw = r;
+            swmod;
+        } en[0:0] = 0;
+
+        field {
+            desc = "1 = restart the program at START. Reads 0.";
+            sw = w; hw = r;
+            swmod;
+        } restart[1:1] = 0;
+
+        field {
+            desc = "
+            With EN = 0 in the same write: advance the state machine by one
+            clock cycle. Reads 0.
+            ";
+            sw = w; hw = r;
+            swmod;
+        } step[2:2] = 0;
+
+        field {
+            desc = "
+            With EN = 0 in the same write, and EN = 0 before: empty the TX FIFO.
+            Reads 0.
+            ";
+            sw = w; hw = r;
+            swmod;
+        } tx_flush[3:3] = 0;
+
+        field {
+            desc = "
+            With EN = 0 in the same write, and EN = 0 before: empty the RX FIFO.
+            Reads 0.
+            ";
+            sw = w; hw = r;
+            swmod;
+        } rx_flush[4:4] = 0;
+    } ctrl @ 0x000;
+
+    reg {
+        name = "Tick length";
+        desc = "
+        CLKCTRL sets the length of one tick. It is locked (L) while CTRL.EN = 1
+        or STATUS.BUSY = 1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "Read back only. The PSM always runs on the core clock.";
+        } clk_src[1:0] = 0;
+
+        field {
+            desc = "Tick length in clocks (0 = 1).";
+        } div[31:16] = 0;
+    } clkctrl @ 0x004;
+
+    reg {
+        name = "Status";
+        desc = "STATUS shows the state of the state machine and the FIFOs.";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "The next instruction.";
+        } pc[6:0] = 0;
+
+        field {
+            desc = "1: the state machine is enabled.";
+        } en[8:8] = 0;
+
+        field {
+            desc = "1: the state machine is stalled.";
+        } stalled[9:9] = 0;
+
+        field {
+            desc = "1: halted on an illegal opcode.";
+        } halt_ill[10:10] = 0;
+
+        field {
+            desc = "1: a STEP or EXEC is pending.";
+        } busy[11:11] = 0;
+
+        field {
+            desc = "
+            1: a bus access to this window waited 4095 clocks and ended with an
+            access fault (sticky). Write 1 to clear.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } timeout[12:12] = 0;
+
+        field {
+            desc = "Words in TX.";
+        } tx_used[23:16] = 0;
+
+        field {
+            desc = "Words in RX.";
+        } rx_avail[31:24] = 0;
+    } status @ 0x008;
+
+    reg {
+        name = "Error flags";
+        desc = "FLAGS holds sticky error flags. Write 1 to a bit to clear it.";
+
+        field {
+            desc = "Set when an autopull finds TX empty.";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } tx_underrun[0:0] = 0;
+
+        field {
+            desc = "
+            Set when an autopush finds RX full, or two pushes come in the same
+            cycle.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } rx_overrun[1:1] = 0;
+
+        field {
+            desc = "
+            Set when a non-blocking PUSH finds RX full. The word is lost.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } push_drop[2:2] = 0;
+
+        field {
+            desc = "
+            Set when a non-blocking PULL finds TX empty. The OSR gets X.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } pull_empty[3:3] = 0;
+
+        field {
+            desc = "
+            Set by an illegal opcode, JMP condition or MOV destination.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } illegal[4:4] = 0;
+
+        field {
+            desc = "
+            Set by a write to a locked register, STREAM while locked, TXF while
+            STREAM.TX_SRC = 1, RXF while STREAM.RX_SNK = 1, or an access to the
+            PSM memory window while the bridge owns the FIFOs.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } cfg_locked[5:5] = 0;
+    } flags @ 0x00C;
+
+    reg {
+        name = "IRQ flags";
+        desc = "
+        IRQF holds the eight IRQ flags. The IRQ instruction and the bus set
+        them.
+        ";
+
+        field {
+            desc = "IRQ flags. Write 1 to clear.";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } irqf[7:0] = 0;
+    } irqf @ 0x010;
+
+    reg {
+        name = "Set IRQ flags";
+        desc = "
+        IRQF_SET sets IRQ flags from the bus. It has the layout of IRQF.
+        ";
+
+        field {
+            desc = "Write 1 to set IRQ flags. Reads 0.";
+            sw = w; hw = r;
+            onwrite = woset;
+        } irqf[7:0];
+    } irqf_set @ 0x014;
+
+    reg {
+        name = "Interrupt causes";
+        desc = "INTE selects the causes of the two interrupt lines.";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "
+            Causes for interrupt line 0. Cause bits: 0 IRQF[0], 1 IRQF[1], 2
+            TX_DREQ, 3 RX_DREQ, 4 any FLAGS bit.
+            ";
+        } line0[4:0] = 0;
+
+        field {
+            desc = "
+            Causes for interrupt line 1. The cause bits are the same as for line
+            0.
+            ";
+        } line1[12:8] = 0;
+    } inte @ 0x018;
+
+    reg {
+        name = "FIFO thresholds";
+        desc = "FIFOCTRL sets the DREQ thresholds of the FIFOs.";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "DREQ threshold of TX. TX_DREQ = (TX_USED <= TX_THR).";
+        } tx_thr[7:0] = 0;
+
+        field {
+            desc = "DREQ threshold of RX. RX_DREQ = (RX_AVAIL >= RX_THR).";
+        } rx_thr[23:16] = 0;
+    } fifoctrl @ 0x01C;
+
+    reg {
+        name = "Wrap and start";
+        desc = "
+        EXECCTRL sets the program wrap, the start address and the pin for JMP
+        PIN. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "After the instruction at WRAP_TOP, PC = WRAP_BOT.";
+        } wrap_bot[6:0] = 0;
+
+        field {
+            desc = "Address of the instruction after which PC = WRAP_BOT.";
+        } wrap_top[14:8] = 0x7F;
+
+        field {
+            desc = "PC at a restart.";
+        } start[22:16] = 0;
+
+        field {
+            desc = "
+            Pin that the JMP conditions `pin` and `!pin` test (absolute pin
+            number).
+            ";
+        } jmp_pin[28:24] = 0;
+    } execctrl @ 0x020;
+
+    reg {
+        name = "Shift control";
+        desc = "
+        SHIFTCTRL sets the shift direction, the autopull and autopush thresholds
+        and the input delay. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY =
+        1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "
+            1 = OUT takes bits from the MSB end of the OSR. 0 = from the LSB
+            end.
+            ";
+        } out_left[0:0] = 0;
+
+        field {
+            desc = "
+            1 = IN shifts the ISR left (new bits enter at the LSB). 0 = right
+            (new bits enter at the MSB).
+            ";
+        } in_left[1:1] = 0;
+
+        field {
+            desc = "
+            1 = a `shift out` step loads the OSR from TX when OCNT >= PULL_THR.
+            ";
+        } autopull[2:2] = 0;
+
+        field {
+            desc = "1 = the ISR goes to RX when ICNT >= PUSH_THR.";
+        } autopush[3:3] = 0;
+
+        field {
+            desc = "
+            With AUTOPULL: if TX is empty, load 0 and continue (else stall).
+            ";
+        } tx_nostall[4:4] = 0;
+
+        field {
+            desc = "
+            With AUTOPUSH: if RX is full, discard the word and continue (else
+            stall).
+            ";
+        } rx_nostall[5:5] = 0;
+
+        field {
+            desc = "Autopull threshold in bits, 1-31. 0 = 32.";
+        } pull_thr[12:8] = 0;
+
+        field {
+            desc = "Autopush threshold in bits, 1-31. 0 = 32.";
+        } push_thr[20:16] = 0;
+
+        field {
+            desc = "
+            IN sample delay after the middle of the step, in half cycles.
+            ";
+        } in_dly[25:24] = 0;
+
+        field {
+            desc = "
+            Width of shift code W = 3: 0 = 8, 1 = 16, 2 = 32 bits. Do not use a
+            width larger than the number of pins for pin shifts.
+            ";
+        } wide[27:26] = 0;
+    } shiftctrl @ 0x024;
+
+    reg {
+        name = "Pin groups";
+        desc = "
+        PINCTRL sets the pin ranges of the OUT, IN and SET groups. It is locked
+        (L) while CTRL.EN = 1 or STATUS.BUSY = 1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "First pin of the OUT group.";
+        } out_base[4:0] = 0;
+
+        field {
+            desc = "Number of pins of the OUT group, minus 1.";
+        } out_count_m1[9:5] = 0;
+
+        field {
+            desc = "
+            First pin of the IN group (the pins are rotated right by IN_BASE:
+            bit 0 = pin IN_BASE).
+            ";
+        } in_base[14:10] = 0;
+
+        field {
+            desc = "First pin of the SET group.";
+        } set_base[19:15] = 0;
+
+        field {
+            desc = "Number of pins of the SET group, minus 1.";
+        } set_count_m1[23:20] = 0;
+    } pinctrl @ 0x028;
+
+    reg {
+        name = "Side-set lanes";
+        desc = "
+        SIDECTRL sets the four side-set lanes. Lane n drives pin LANE_PIN[n]
+        when LANE_EN[n] = 1. It is locked (L) while CTRL.EN = 1 or STATUS.BUSY =
+        1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "
+            Pin of lane 0 (LANE_PIN is 5 bits for each lane: lane n at
+            [5n+4:5n]).
+            ";
+        } lane0_pin[4:0] = 0;
+
+        field {
+            desc = "Pin of lane 1.";
+        } lane1_pin[9:5] = 0;
+
+        field {
+            desc = "Pin of lane 2.";
+        } lane2_pin[14:10] = 0;
+
+        field {
+            desc = "Pin of lane 3.";
+        } lane3_pin[19:15] = 0;
+
+        field {
+            desc = "Bit n = 1: lane n is enabled.";
+        } lane_en[23:20] = 0;
+
+        field {
+            desc = "
+            Idle level of lane n (bit n). During a stall, and while CTRL.EN = 0
+            (the PSM is stopped), a lane with R /= F goes to its idle level. A
+            lane with R = F keeps its level.
+            ";
+        } lane_idle[27:24] = 0;
+    } sidectrl @ 0x02C;
+
+    reg {
+        name = "Open drain";
+        desc = "
+        PIN_OD makes pins open drain. It is locked (L) while CTRL.EN = 1 or
+        STATUS.BUSY = 1. It has one bit for each pin: 16 bits in PSM0, 8 bits in
+        PSM1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "
+            Bit n = 1: pin n is open drain (a 0 drives the pin low, a 1 releases
+            it: output driver off). PSM0 has pins 0-15, PSM1 has pins 0-7 (bits
+            [15:8] read 0).
+            ";
+        } pin_od[PINS-1:0] = 0;
+    } pin_od @ 0x030;
+
+    reg {
+        name = "TX FIFO push";
+        desc = "
+        TXF pushes one word to the TX FIFO. It is a 32-bit data register.
+        ";
+
+        field {
+            desc = "
+            Push one word to TX. The write waits while TX is full (at most 4095
+            clocks, then an access fault). Only when STREAM.TX_SRC = 0 (else the
+            write is ignored and sets CFG_LOCKED). Reads 0.
+            ";
+            sw = w; hw = r;
+            swmod;
+        } txf[31:0];
+    } txf @ 0x034;
+
+    reg {
+        name = "RX FIFO pop";
+        desc = "
+        RXF pops one word from the RX FIFO. It is a 32-bit data register.
+        ";
+
+        field {
+            desc = "
+            Pop one word from RX. The read waits while RX is empty (at most 4095
+            clocks, then an access fault). Only when STREAM.RX_SNK = 0 (else
+            reads 0 and sets CFG_LOCKED).
+            ";
+            sw = r; hw = w;
+            swacc;
+        } rxf[31:0];
+    } rxf @ 0x038;
+
+    reg {
+        name = "Execute instruction";
+        desc = "
+        EXEC runs one instruction word once. It is a 32-bit data register.
+        ";
+
+        field {
+            desc = "
+            Execute this instruction word once. A write while an earlier EXEC is
+            pending is ignored and sets CFG_LOCKED. Reads 0.
+            ";
+            sw = w; hw = r;
+            swmod;
+        } exec[31:0];
+    } exec @ 0x03C;
+
+    reg {
+        name = "X and Y";
+        ispresent = DBG;
+        desc = "
+        DBG_XY shows the scratch registers X and Y. A DBG read waits until a
+        pending STEP or EXEC has executed.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "Register X.";
+        } x[15:0] = 0;
+
+        field {
+            desc = "Register Y.";
+        } y[31:16] = 0;
+    } dbg_xy @ 0x040;
+
+    reg {
+        name = "Output shift register";
+        ispresent = DBG;
+        desc = "
+        DBG_OSR shows the output shift register. It is a 32-bit data
+        register.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "Output shift register.";
+        } osr[31:0] = 0;
+    } dbg_osr @ 0x044;
+
+    reg {
+        name = "Input shift register";
+        ispresent = DBG;
+        desc = "
+        DBG_ISR shows the input shift register. It is a 32-bit data
+        register.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "Input shift register.";
+        } isr[31:0] = 0;
+    } dbg_isr @ 0x048;
+
+    reg {
+        name = "Counters";
+        ispresent = DBG;
+        desc = "DBG_CNT shows the shift counters and the step count.";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "Output shift counter (OCNT = 32: the OSR is empty).";
+        } ocnt[5:0] = 0;
+
+        field {
+            desc = "Input shift counter.";
+        } icnt[13:8] = 0;
+
+        field {
+            desc = "Step count.";
+        } steps[31:16] = 0;
+    } dbg_cnt @ 0x04C;
+
+    reg {
+        name = "Memory mode";
+        desc = "
+        MEMCTRL has only bit 0. It is locked (L) while CTRL.EN = 1 or
+        STATUS.BUSY = 1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "No function in this chip.";
+        } mode[0:0] = 0;
+    } memctrl @ 0x050;
+
+    reg {
+        name = "Synchroniser bypass";
+        desc = "
+        SYNC_BYP bypasses the input synchronisers. It is locked (L) while
+        CTRL.EN = 1 or STATUS.BUSY = 1. It has one bit for each pin and the
+        layout of PIN_OD: 16 bits in PSM0, 8 bits in PSM1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "
+            Bit n = 1: bypass the input synchroniser of pin n (removes the
+            second flop: one clock less latency). PSM0 has pins 0-15, PSM1 has
+            pins 0-7 (bits [15:8] read 0).
+            ";
+        } sync_byp[PINS-1:0] = 0;
+    } sync_byp @ 0x054;
+
+    reg {
+        name = "Pin restart";
+        desc = "
+        RSTCTRL sets the pin restart. It is locked (L) while CTRL.EN = 1 or
+        STATUS.BUSY = 1.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "Pin that holds the PSM in restart (absolute pin number).";
+        } rst_pin[4:0] = 0;
+
+        field {
+            desc = "1: the PSM is held in restart while pin RST_PIN = RST_POL.";
+        } rst_en[8:8] = 0;
+
+        field {
+            desc = "Level of RST_PIN that holds the restart.";
+        } rst_pol[9:9] = 0;
+
+        field {
+            desc = "1: a partly filled ISR goes to RX when the restart begins.";
+        } rst_push[10:10] = 0;
+    } rstctrl @ 0x058;
+
+    reg {
+        name = "FIFO owners";
+        desc = "
+        STREAM selects the owner of each FIFO: the memory bridge (the stream
+        port) or the bus (TXF, RXF). It is locked (L) while CTRL.EN = 1 or
+        STATUS.BUSY = 1. A write that changes the owner of a FIFO empties that
+        FIFO, so one owner never sees the words of the other. Change STREAM only
+        with the PSM stopped (CTRL = 0) and the bridge idle: a request word that
+        the bridge has already put in TX is lost. The reset value 0x3 gives both
+        FIFOs to the bridge (PSM0: PSRAM, PSM1: flash). Write STREAM = 0 before
+        a program uses TXF or RXF.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "
+            1 = the memory bridge fills TX. 0 = the bus (TXF) fills TX.
+            ";
+        } tx_src[0:0] = 1;
+
+        field {
+            desc = "
+            1 = the memory bridge empties RX. 0 = the bus (RXF) empties RX.
+            ";
+        } rx_snk[1:1] = 1;
+    } stream @ 0x05C;
+
+    external mem {
+        name = "Instruction memory";
+        desc = "
+        Instruction n is at 0x400 + 4n. Writes are permitted at any time.
+        Reads return valid data only while CTRL.EN = 0.
+        ";
+        mementries = 128;
+        memwidth = 32;
+    } imem @ 0x400;
+};

@@ -1,0 +1,25 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap coremem {
+    name = "COREMEM";
+    desc = "
+    The 512-byte SRAM of each core, seen from the system bus, register
+    window 2. COREMEM has no registers. Byte, half-word and word accesses
+    are permitted. An access has an effect only while the addressed core
+    is in reset (SYSCTL HELD bit = 1). Otherwise it completes without
+    effect, and a read returns 0. Offsets 0x600-0xFFF read 0, and writes
+    to them have no effect.
+    ";
+
+    external mem {
+        name = "Core SRAM";
+        desc = "
+        The SRAM of core n at offset 0x200 x n, local address 0x000-0x1FF.
+        Bytes 0x170-0x1FF hold that core's register file and four CSRs.
+        ";
+        mementries = 128;
+        memwidth = 32;
+        sw = rw;
+    } core[3] @ 0x000 += 0x200;
+};

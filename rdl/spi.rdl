@@ -1,0 +1,105 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap spi {
+    name = "SPI master";
+    desc = "
+    SPI master (src/spi/spi.sv). The register window is at 0x4000_B000.
+
+    The data path is 8 bits: bits [31:8] read 0 and are ignored in
+    writes. A write must select byte 0. Offsets 0x10-0xFFF read 0.
+    Writes to them have no effect.
+    ";
+
+    reg {
+        name = "Transfer byte";
+        desc = "
+        A write starts a transfer. A read returns the byte received by the
+        last transfer.
+        ";
+
+        field {
+            desc = "
+            Write: the byte to send, MSB first. The write starts a transfer
+            when STAT.BUSY = 0; a write while BUSY = 1 is lost. Read: the
+            byte received by the last transfer.
+            ";
+            sw = rw; hw = rw;
+            swmod;
+        } data[7:0];
+    } data @ 0x00;
+
+    reg {
+        name = "Status flags";
+        desc = "The transfer status.";
+
+        field {
+            desc = "
+            1: a transfer is in progress. It changes to 0 when the last bit
+            is captured. The inverse is DMA trigger 3.
+            ";
+            sw = r; hw = w;
+        } busy[0:0] = 0;
+
+        field {
+            desc = "
+            1: a transfer has ended. Write 1 to clear. The start of a
+            transfer also clears it. With CTRL.IE, it is the interrupt (CLIC
+            source 26).
+            ";
+            sw = rw; hw = rw;
+            onwrite = woclr;
+            hwset;
+        } done[1:1] = 0;
+    } stat @ 0x04;
+
+    reg {
+        name = "Mode and chip select";
+        desc = "The SPI mode, the chip select and the interrupt enable.";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "SCK idle level.";
+        } cpol[0:0] = 0;
+
+        field {
+            desc = "
+            0: MOSI has the first bit before the first edge, and the master
+            samples on the leading SCK edges. 1: MOSI changes on the leading
+            edges, and the master samples on the trailing edges.
+            ";
+        } cpha[1:1] = 0;
+
+        field {
+            desc = "
+            1: drive CS# low. Use it for transactions of more than one byte.
+            ";
+        } cs[2:2] = 0;
+
+        field {
+            desc = "
+            1: drive CS# low during each transfer, from half an SCK period
+            before the first edge until the last bit is captured.
+            ";
+        } autocs[3:3] = 0;
+
+        field {
+            desc = "1: interrupt (CLIC source 26) while STAT.DONE = 1.";
+        } ie[4:4] = 0;
+    } ctrl @ 0x08;
+
+    reg {
+        name = "SCK divider";
+        desc = "The SCK frequency.";
+
+        field {
+            desc = "
+            SCK half period in clocks, minus 1: SCK = fclk / (2 x (DIV + 1)).
+            The reset value gives 1 MHz at 50 MHz. 0 gives fclk / 2.
+            ";
+            sw = rw; hw = r;
+        } div[7:0] = 0x18;
+    } div @ 0x0C;
+};

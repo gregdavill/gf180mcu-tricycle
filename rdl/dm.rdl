@@ -1,0 +1,591 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap dm {
+    name = "Debug module";
+    desc = "
+    RISC-V debug module registers (src/debug/dbg_dm.sv), reached by DMI
+    scans through the JTAG DTM, not by the core bus. They are not in the
+    core memory map.
+
+    DMI addresses are word addresses: each register is placed at byte
+    offset = DMI address x 4 (dmcontrol, DMI 0x10, is at 0x40). The data
+    path is 32 bits. Writes to dmcontrol, abstractcs, abstractauto,
+    command, data0 and the program buffer need dmactive = 1, and are
+    ignored while an abstract command runs (abstractcs.busy = 1).
+
+    The not implemented registers haltsum1, authdata, dmcs2, haltsum2 and
+    haltsum3 are modelled as read-only registers that read 0 and ignore
+    writes. sbaddress1-3 and sbdata1-3 (DMI 0x3A, 0x3B, 0x3D-0x3F) are not
+    implemented and are left out: they read 0 and ignore writes. Every
+    other DMI address reads 0 and ignores writes.
+    ";
+
+    reg {
+        name = "Abstract command data";
+        desc = "data0 holds the argument and the result of abstract commands.";
+
+        field {
+            desc = "
+            Argument and result of abstract commands. A write of dmactive = 0
+            clears it. A read or write runs the last command again when
+            abstractauto.autoexecdata = 1.
+            ";
+            sw = rw; hw = rw;
+            swacc;
+        } data0[31:0];
+    } data0 @ 0x10;
+
+    reg {
+        name = "Debug module control";
+        desc = "
+        dmcontrol selects the hart and controls halt, resume and reset.
+        While an abstract command runs (abstractcs.busy = 1), writes to
+        hartsello, haltreq, resumereq, ackhavereset, setresethaltreq and
+        clrresethaltreq are ignored. ackunavail, hasel, hartselhi,
+        setkeepalive and clrkeepalive are not implemented: they read 0 and
+        writes to them have no effect.
+        ";
+
+        field {
+            desc = "
+            1 = halt the selected hart. Keep it 1 until the hart is halted.
+            Reads 0.
+            ";
+            sw = w; hw = r;
+        } haltreq[31:31] = 0;
+
+        field {
+            desc = "
+            Write 1 (with haltreq = 0) to resume the selected hart. Reads 0.
+            ";
+            sw = w; hw = r;
+        } resumereq[30:30] = 0;
+
+        field {
+            desc = "1 = hold the selected hart in reset. Reads back.";
+            sw = rw; hw = r;
+        } hartreset[29:29] = 0;
+
+        field {
+            desc = "Write 1 to clear havereset of the selected hart. Reads 0.";
+            sw = w; hw = r;
+        } ackhavereset[28:28] = 0;
+
+        field {
+            desc = "Selected hart (0-2). Hart numbers 3 and up do not exist.";
+            sw = rw; hw = r;
+        } hartsello[25:16] = 0;
+
+        field {
+            desc = "
+            Write 1: the selected hart halts at its first instruction after
+            each reset. Reads 0.
+            ";
+            sw = w; hw = r;
+        } setresethaltreq[3:3] = 0;
+
+        field {
+            desc = "Write 1: clear the halt-on-reset request. Reads 0.";
+            sw = w; hw = r;
+        } clrresethaltreq[2:2] = 0;
+
+        field {
+            desc = "
+            1 = reset the chip, except the debug module and the JTAG logic.
+            ";
+            sw = rw; hw = r;
+        } ndmreset[1:1] = 0;
+
+        field {
+            desc = "
+            1 = the debug module is active. 0 resets the debug module. Write 1
+            first.
+            ";
+            sw = rw; hw = r;
+        } dmactive[0:0] = 0;
+    } dmcontrol @ 0x40;
+
+    reg {
+        name = "Debug module status";
+        desc = "
+        dmstatus shows the state of the selected hart and of the debug
+        module. With hasel = 0 the all and the any bit of each pair are the
+        same. The reset values assume hart 0 selected and running after the
+        power-on reset (havereset is set). authbusy and confstrptrvalid are
+        not implemented and read 0.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "
+            1 while ndmreset is 1, and until the chip reset that it started
+            has ended.
+            ";
+        } ndmresetpending[24:24] = 0x0;
+
+        field {
+            desc = "0: allunavail and anyunavail show the current state.";
+            sw = r; hw = r;
+        } stickyunavail[23:23] = 0;
+
+        field {
+            desc = "1: an implicit ebreak follows the program buffer.";
+        } impebreak[22:22] = 0x1;
+
+        field {
+            desc = "
+            The selected hart was reset since the last ackhavereset. Any reset
+            sets it: ndmreset, the watchdog, hartreset, a hold by SYSCTL RUN,
+            MBIST. Reset 1 with hart 0 selected after the power-on reset.
+            ";
+        } allhavereset[19:19] = 0x1;
+
+        field {
+            desc = "Same as allhavereset.";
+        } anyhavereset[18:18] = 0x1;
+
+        field {
+            desc = "The selected hart has resumed after the last resumereq.";
+        } allresumeack[17:17] = 0x0;
+
+        field {
+            desc = "Same as allresumeack.";
+        } anyresumeack[16:16] = 0x0;
+
+        field {
+            desc = "The selected hart does not exist.";
+        } allnonexistent[15:15] = 0x0;
+
+        field {
+            desc = "Same as allnonexistent.";
+        } anynonexistent[14:14] = 0x0;
+
+        field {
+            desc = "
+            The selected hart is in reset (held by SYSCTL, hartreset or
+            MBIST).
+            ";
+        } allunavail[13:13] = 0x0;
+
+        field {
+            desc = "Same as allunavail.";
+        } anyunavail[12:12] = 0x0;
+
+        field {
+            desc = "
+            The selected hart runs. Reset 1 with hart 0 selected after the
+            power-on reset.
+            ";
+        } allrunning[11:11] = 0x1;
+
+        field {
+            desc = "Same as allrunning.";
+        } anyrunning[10:10] = 0x1;
+
+        field {
+            desc = "The selected hart is halted.";
+        } allhalted[9:9] = 0x0;
+
+        field {
+            desc = "Same as allhalted.";
+        } anyhalted[8:8] = 0x0;
+
+        field {
+            desc = "1: no authentication.";
+        } authenticated[7:7] = 0x1;
+
+        field {
+            desc = "1: halt-on-reset is supported.";
+        } hasresethaltreq[5:5] = 0x1;
+
+        field {
+            desc = "3 (Debug Specification 1.0).";
+        } version[3:0] = 0x3;
+    } dmstatus @ 0x44;
+
+    reg {
+        name = "Hart information";
+        desc = "hartinfo gives information about the selected hart.";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "No dscratch registers, data registers not shadowed.";
+        } hartinfo[31:0] = 0x0;
+    } hartinfo @ 0x48;
+
+    reg {
+        name = "Not implemented";
+        desc = "
+        haltsum1 (DMI 0x13) is not implemented. It reads 0 and ignores
+        writes.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "
+            No authentication, no halt groups, 3 harts. Reads 0. Writes have
+            no effect.
+            ";
+        } haltsum1[31:0] = 0x0;
+    } haltsum1 @ 0x4c;
+
+    reg {
+        name = "Not implemented";
+        desc = "
+        authdata (DMI 0x30) is not implemented. It reads 0 and ignores
+        writes.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "
+            No authentication, no halt groups, 3 harts. Reads 0. Writes have
+            no effect.
+            ";
+        } authdata[31:0] = 0x0;
+    } authdata @ 0xc0;
+
+    reg {
+        name = "Not implemented";
+        desc = "
+        dmcs2 (DMI 0x32) is not implemented. It reads 0 and ignores writes.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "
+            No authentication, no halt groups, 3 harts. Reads 0. Writes have
+            no effect.
+            ";
+        } dmcs2[31:0] = 0x0;
+    } dmcs2 @ 0xc8;
+
+    reg {
+        name = "Not implemented";
+        desc = "
+        haltsum2 (DMI 0x34) is not implemented. It reads 0 and ignores
+        writes.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "
+            No authentication, no halt groups, 3 harts. Reads 0. Writes have
+            no effect.
+            ";
+        } haltsum2[31:0] = 0x0;
+    } haltsum2 @ 0xd0;
+
+    reg {
+        name = "Not implemented";
+        desc = "
+        haltsum3 (DMI 0x35) is not implemented. It reads 0 and ignores
+        writes.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "
+            No authentication, no halt groups, 3 harts. Reads 0. Writes have
+            no effect.
+            ";
+        } haltsum3[31:0] = 0x0;
+    } haltsum3 @ 0xd4;
+
+    reg {
+        name = "Abstract command status";
+        desc = "
+        abstractcs shows the state of the abstract command interface.
+        relaxedpriv is not implemented and reads 0.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "2 program buffer words.";
+        } progbufsize[28:24] = 2;
+
+        field {
+            desc = "
+            1 = an abstract command runs. Do not write command, data0 or the
+            program buffer.
+            ";
+        } busy[12:12] = 0;
+
+        field {
+            desc = "
+            0 none, 1 busy (access while busy), 2 not supported, 3 exception
+            (bad register, or the program buffer did not end), 4 hart not
+            halted. Write 1s to clear.
+            ";
+            sw = rw; hw = rw;
+            onwrite = woclr;
+        } cmderr[10:8] = 0;
+
+        field {
+            desc = "1 data register.";
+        } datacount[3:0] = 1;
+    } abstractcs @ 0x58;
+
+    reg {
+        name = "Abstract command";
+        desc = "
+        command starts an abstract command (Access Register, cmdtype 0). The
+        hart must be halted for each abstract command. A write starts the
+        command. Reads return 0.
+        ";
+
+        default sw = w;
+        default hw = r;
+        default swmod;
+
+        field {
+            desc = "0. Other values give cmderr 2.";
+        } cmdtype[31:24];
+
+        field {
+            desc = "2 (32 bits). Other values give cmderr 2.";
+        } aarsize[22:20];
+
+        field {
+            desc = "1 = add 1 to regno after the command (GPRs x1-x30).";
+        } aarpostincrement[19:19];
+
+        field {
+            desc = "1 = run the program buffer after the transfer.";
+        } postexec[18:18];
+
+        field {
+            desc = "1 = do the register transfer.";
+        } transfer[17:17];
+
+        field {
+            desc = "1 = data0 to the register. 0 = the register to data0.";
+        } write[16:16];
+
+        field {
+            desc = "
+            Register number: 0x1000-0x101F x0-x31 (x0 reads 0 and ignores
+            writes), mtvec, mscratch, mepc and mtval (0x0305, 0x0340, 0x0341,
+            0x0343, in the core SRAM), dcsr 0x07B0, dpc 0x07B1, tselect
+            0x07A0, tdata1 0x07A1, tdata2 0x07A2, tinfo 0x07A4, tcontrol
+            0x07A5, misa 0x0301, mhartid 0x0F14. Others give cmderr 3.
+            ";
+        } regno[15:0];
+    } command @ 0x5C;
+
+    reg {
+        name = "Command auto-repeat";
+        desc = "
+        abstractauto makes a read or write of a data register run the last
+        command again.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "1: a read or write of data0 runs the last command again.";
+        } autoexecdata[0:0] = 0;
+
+        field {
+            desc = "
+            Bit k = 1: a read or write of progbuf k runs the last command
+            again.
+            ";
+        } autoexecprogbuf[17:16] = 0;
+    } abstractauto @ 0x60;
+
+    reg {
+        name = "Program buffer";
+        desc = "
+        progbuf0 holds program buffer word 0: a 32-bit instruction. An
+        ebreak follows the two words. A write of dmactive = 0 clears it.
+        ";
+
+        field {
+            desc = "Program buffer instruction.";
+            sw = rw; hw = rw;
+            swacc;
+        } progbuf0[31:0];
+    } progbuf0 @ 0x80;
+
+    reg {
+        name = "Program buffer";
+        desc = "
+        progbuf1 holds program buffer word 1: a 32-bit instruction. An
+        ebreak follows the two words. A write of dmactive = 0 clears it.
+        ";
+
+        field {
+            desc = "Program buffer instruction.";
+            sw = rw; hw = rw;
+            swacc;
+        } progbuf1[31:0];
+    } progbuf1 @ 0x84;
+
+    reg {
+        name = "System bus control";
+        desc = "
+        sbcs is the system bus access control and status register. A write
+        has an effect only while dmactive = 1. A write of dmactive = 0 sets
+        the register to its reset value. A write to the RW fields takes
+        effect also while sbbusy = 1. sberror values: 0 none, 2 bad address
+        (outside 0x4000_0000-0x4000_FFFF and 0x8000_0000-0x8FFF_FFFF, or no
+        crossbar target), 3 alignment, 4 size (sbaccess 3 or more), 7 other
+        (target error response, or the system bus is in reset). Values 1, 5
+        and 6 are not used. The checks run when an access starts, in this
+        order: size, alignment, address, reset.
+        ";
+
+        field {
+            desc = "1 (Debug Specification 1.0).";
+            sw = r; hw = r;
+        } sbversion[31:29] = 1;
+
+        field {
+            desc = "
+            1 = the debugger wrote sbaddress0 or sbdata0, or read sbdata0,
+            while sbbusy = 1. That DMI access had no effect. Write 1 to clear.
+            No access starts while sbbusyerror = 1.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } sbbusyerror[22:22] = 0;
+
+        field {
+            desc = "1 = an access is in progress.";
+            sw = r; hw = w;
+        } sbbusy[21:21] = 0;
+
+        field {
+            desc = "1 = a write to sbaddress0 starts a read.";
+            sw = rw; hw = r;
+        } sbreadonaddr[20:20] = 0;
+
+        field {
+            desc = "
+            Access size: 0 = 8 bits, 1 = 16 bits, 2 = 32 bits. Other values:
+            sberror 4 when an access starts.
+            ";
+            sw = rw; hw = r;
+        } sbaccess[19:17] = 2;
+
+        field {
+            desc = "
+            1 = after each access that succeeds, sbaddress0 increments by the
+            access size in bytes.
+            ";
+            sw = rw; hw = r;
+        } sbautoincrement[16:16] = 0;
+
+        field {
+            desc = "1 = a read of sbdata0 starts the next read.";
+            sw = rw; hw = r;
+        } sbreadondata[15:15] = 0;
+
+        field {
+            desc = "
+            0 = no error. See the sberror values in the register description.
+            Write 1s to clear. No access starts while sberror is not 0.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } sberror[14:12] = 0;
+
+        field {
+            desc = "32: the system bus address has 32 bits.";
+            sw = r; hw = r;
+        } sbasize[11:5] = 32;
+
+        field {
+            desc = "0: 128-bit accesses are not supported.";
+            sw = r; hw = r;
+        } sbaccess128[4:4] = 0;
+
+        field {
+            desc = "0: 64-bit accesses are not supported.";
+            sw = r; hw = r;
+        } sbaccess64[3:3] = 0;
+
+        field {
+            desc = "1: 32-bit accesses are supported.";
+            sw = r; hw = r;
+        } sbaccess32[2:2] = 1;
+
+        field {
+            desc = "1: 16-bit accesses are supported.";
+            sw = r; hw = r;
+        } sbaccess16[1:1] = 1;
+
+        field {
+            desc = "1: 8-bit accesses are supported.";
+            sw = r; hw = r;
+        } sbaccess8[0:0] = 1;
+    } sbcs @ 0xE0;
+
+    reg {
+        name = "System bus address";
+        desc = "sbaddress0 holds the byte address of the system bus access.";
+
+        field {
+            desc = "
+            System bus byte address. A write sets it. If sbcs.sbreadonaddr =
+            1, the write also starts a read. A write while sbbusy = 1 has no
+            effect and sets sbbusyerror. A read gives the address at any time,
+            also while sbbusy = 1. A write of dmactive = 0 clears it.
+            ";
+            sw = rw; hw = rw;
+            swmod;
+        } sbaddress0[31:0] = 0;
+    } sbaddress0 @ 0xE4;
+
+    reg {
+        name = "System bus data";
+        desc = "sbdata0 holds the data of the system bus access.";
+
+        field {
+            desc = "
+            System bus data. A write sets it and starts a write to sbaddress0.
+            A read gives the result of the last read: the byte or half-word is
+            in the low bits, the other bits are not specified. If
+            sbcs.sbreadondata = 1, the read also starts the next read. A write
+            or a read while sbbusy = 1 has no effect and sets sbbusyerror. A
+            write of dmactive = 0 clears it.
+            ";
+            sw = rw; hw = rw;
+            swmod;
+            swacc;
+        } sbdata0[31:0] = 0;
+    } sbdata0 @ 0xF0;
+
+    reg {
+        name = "Halted harts";
+        desc = "haltsum0 shows which harts are halted.";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "Bit k = 1: hart k is halted.";
+        } haltsum0[2:0] = 0x0;
+    } haltsum0 @ 0x100;
+};

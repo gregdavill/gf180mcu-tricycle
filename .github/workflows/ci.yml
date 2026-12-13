@@ -48,6 +48,17 @@ jobs:
         run: make format-check
       - name: Style lint
         run: make lint-style
+  systemrdl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the SystemRDL compiler
+        run: pip install systemrdl-compiler==1.33.0
+      - name: Register maps
+        run: make rdl-check
   prepare:
     runs-on: ubuntu-latest
     steps:

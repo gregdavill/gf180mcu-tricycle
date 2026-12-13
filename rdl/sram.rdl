@@ -1,0 +1,42 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap sram {
+    name = "Core SRAM";
+    desc = "
+    The 512-byte local SRAM of each core, at 0x0000_0000 in that core's
+    view. Addresses with bits [31:30] = 0b00 select it: the 512 bytes
+    repeat through 0x0000_0200-0x3FFF_FFFF, for fetch and data. Fetch and
+    data take about 6 clocks for each word. The debug module's system bus
+    access does not reach it; the SRAM of a held core is in COREMEM.
+
+    Bytes 0x170-0x1FF hold the register file and four CSRs. Slot s
+    (x0-x31 are slots 0-31, then mscratch, mtvec, mepc and mtval) is at
+    bytes 0x1FC - 4s to 0x1FF - 4s, most significant byte first: the SRAM
+    address of register byte b is 0x1FF - 4s - b, so a word load from
+    0x1FC - 4s gives the register with its bytes swapped. A store to
+    0x170-0x1FF changes a register or a CSR. Keep code, data and the
+    stack below 0x170.
+    ";
+
+    external mem {
+        name = "Code and data";
+        desc = "Code, data and the stack.";
+        mementries = 92;
+        memwidth = 32;
+        sw = rw;
+    } code @ 0x000;
+
+    external mem {
+        name = "Register file";
+        desc = "
+        mtval (0x170), mepc (0x174), mtvec (0x178), mscratch (0x17C),
+        then x31 (0x180) up to x0 (0x1FC), each stored most significant
+        byte first. The core reads x0 as zero; the debug module uses its
+        bytes to move the PC.
+        ";
+        mementries = 36;
+        memwidth = 32;
+        sw = rw;
+    } rf @ 0x170;
+};

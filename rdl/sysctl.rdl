@@ -1,0 +1,213 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap sysctl {
+    name = "System control";
+    desc = "
+    System control block (src/sysctl/sysctl.sv) at 0x4000_F000: core run
+    control, boot flag, watchdog and reset cause.
+
+    Other offsets read 0. Writes to them have no effect. RUN, RUN_SET,
+    RUN_CLR and BOOT change only if byte lane 0 is selected. A RUN, RUN_SET
+    or RUN_CLR write takes effect at the end of the access, for all bits at
+    the same time. All watchdog writes use the full word: the watchdog
+    ignores the byte lanes.
+    ";
+
+    reg {
+        name = "Core run mask";
+        desc = "
+        RUN holds one bit for each core. A bit of 1 releases the core, a bit
+        of 0 holds the core in reset.
+        ";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "
+            Core 0. 1: released. 0: held in reset. A write that would hold
+            every core (RUN = 0) releases core 0 instead, so this bit is
+            forced to 1.
+            ";
+        } c0[0:0] = 1;
+
+        field {
+            desc = "Core 1. 1: released. 0: held in reset.";
+        } c1[1:1] = 0;
+
+        field {
+            desc = "Core 2. 1: released. 0: held in reset.";
+        } c2[2:2] = 0;
+    } run @ 0x00;
+
+    reg {
+        name = "Number of cores";
+        desc = "INFO gives the number of cores.";
+
+        field {
+            desc = "Number of cores (3).";
+            sw = r; hw = w;
+        } ncores[7:0] = 3;
+    } info @ 0x04;
+
+    reg {
+        name = "Release cores";
+        desc = "
+        RUN_SET releases cores without a read-modify-write. It has the
+        layout of RUN.
+        ";
+
+        field {
+            desc = "
+            Write 1 in bit k: release core k (set RUN bit k). A bit written
+            as 0 does not change. Reads RUN.
+            ";
+            sw = rw; hw = r;
+            onwrite = woset;
+            swmod;
+        } core[2:0];
+    } run_set @ 0x08;
+
+    reg {
+        name = "Hold cores";
+        desc = "
+        RUN_CLR holds cores without a read-modify-write. It has the layout
+        of RUN.
+        ";
+
+        field {
+            desc = "
+            Write 1 in bit k: hold core k in reset (clear RUN bit k). A bit
+            written as 0 does not change. A write that would hold every core
+            releases core 0 instead. Reads RUN.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            swmod;
+        } core[2:0];
+    } run_clr @ 0x0C;
+
+    reg {
+        name = "Cores in reset";
+        desc = "
+        HELD shows which cores are in reset now. It has the layout of RUN.
+        ";
+
+        field {
+            desc = "Bit k = 1: core k is in reset now.";
+            sw = r; hw = w;
+        } core[2:0];
+    } held @ 0x10;
+
+    reg {
+        name = "Boot done flag";
+        desc = "BOOT records that the first boot has ended.";
+
+        field {
+            desc = "
+            Write 1 to set. Only the chip reset (pad, watchdog, ndmreset)
+            clears it. The boot ROM sets it at the end of the first boot.
+            ";
+            sw = rw; hw = r;
+            onwrite = woset;
+        } booted[0:0] = 0;
+    } boot @ 0x14;
+
+    reg {
+        name = "Watchdog control";
+        desc = "
+        WDT_CTRL starts, locks and sets up the early warning of the
+        watchdog.
+        ";
+
+        field {
+            desc = "1: the watchdog runs.";
+            sw = rw; hw = r;
+        } en[0:0] = 0;
+
+        field {
+            desc = "
+            1: WDT_CTRL and WDT_LOAD are locked until the next reset. LOCK
+            can only be set: while LOCK = 1, WDT_CTRL writes have no effect,
+            so LOCK stays 1 until the next reset.
+            ";
+            sw = rw; hw = r;
+            onwrite = woset;
+        } lock[1:1] = 0;
+
+        field {
+            desc = "1: early warning interrupt.";
+            sw = rw; hw = r;
+        } irq_en[2:2] = 0;
+
+        field {
+            desc = "
+            A write takes effect only with KEY = 0x5A. Reads return bits
+            [2:0] only (KEY and the reserved bits read 0).
+            ";
+            sw = w; hw = r;
+        } key[31:24] = 0;
+    } wdt_ctrl @ 0x20;
+
+    reg {
+        name = "Reload value";
+        desc = "WDT_LOAD is the reload value of the counter.";
+
+        field {
+            desc = "
+            Reload value, in ticks. A write has no effect while LOCK = 1.
+            ";
+            sw = rw; hw = r;
+        } load[15:0] = 0xFFFF;
+    } wdt_load @ 0x24;
+
+    reg {
+        name = "Kick";
+        desc = "A write to WDT_KICK reloads the counter or forces a reset.";
+
+        field {
+            desc = "
+            Write 0xA5C3: load the counter from WDT_LOAD. Any other value
+            while EN = 1: reset at once. Reads 0.
+            ";
+            sw = w; hw = r;
+            swmod;
+        } kick[15:0];
+    } wdt_kick @ 0x28;
+
+    reg {
+        name = "Counter value";
+        desc = "WDT_STAT shows the counter.";
+
+        field {
+            desc = "Counter value.";
+            sw = r; hw = w;
+        } count[15:0] = 0;
+    } wdt_stat @ 0x2C;
+
+    reg {
+        name = "Reset cause";
+        desc = "
+        RSTCAUSE records the source of the last reset. The pad reset clears
+        the WDT and DBG bits. A watchdog or debugger reset does not clear
+        them.
+        ";
+
+        default sw = rw;
+        default hw = r;
+        default onwrite = woclr;
+        default hwset = true;
+
+        field {
+            desc = "1: the last reset was from the watchdog. Write 1 to clear.";
+        } wdt[0:0] = 0;
+
+        field {
+            desc = "
+            1: the last reset was from the debugger (ndmreset). Write 1 to
+            clear.
+            ";
+        } dbg[1:1] = 0;
+    } rstcause @ 0x30;
+};

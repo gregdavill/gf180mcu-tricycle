@@ -67,6 +67,7 @@ these records hold the reasons and the constraints behind the implementation.
 
 - [0127](0127-long-rtl-files-are-split-by-section-banners.md) Long RTL files are split by section banners
 - [0128](0128-systemverilog-is-formatted-and-style-linted-with-verible.md) SystemVerilog is formatted and style-linted with Verible
+- [0130](0130-register-maps-are-described-in-systemrdl-one-file-per-block.md) Register maps are described in SystemRDL, one file per block
 - [0045](0045-the-chip-sdc-constrains-the-design-wide-limits-and-pads-in-a.md) The chip SDC constrains the design-wide limits and pads in a fixed scheme (no global max capacitance)
 - [0046](0046-qspi-pads-are-constrained-as-a-forwarded-inverted-clock-with.md) QSPI pads are constrained as a forwarded inverted clock with a per-PSM generated clock
 - [0047](0047-the-sck-pads-own-delay-is-fixed-at-6-4-ns-when-clocks-are-id.md) The SCK pads' own delay is fixed at 6.4 ns when clocks are ideal

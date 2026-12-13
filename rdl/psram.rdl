@@ -1,0 +1,21 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap psram {
+    name = "PSRAM";
+    desc = "
+    The quad SPI PSRAM, memory window 17, reached through the PSM0 memory
+    bridge. Read, write and execute, after software loads the PSRAM
+    program (fw/psm/psram.s) into PSM0 and enables the bridge. A fetch
+    takes about 91 clocks a word in sequence (CS_MAX = 0) and 114 at
+    random (CS_MAX = 1).
+    ";
+
+    external mem {
+        name = "PSRAM";
+        desc = "16 MB of PSRAM address space.";
+        mementries = 0x400000;
+        memwidth = 32;
+        sw = rw;
+    } data @ 0x0;
+};

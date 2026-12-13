@@ -68,6 +68,7 @@
             extra-python-packages =
               ps: with ps; [
                 pillow
+                systemrdl-compiler
               ] ++ lib.optionals (ps ? cocotb) [
                 cocotb
                 pytest

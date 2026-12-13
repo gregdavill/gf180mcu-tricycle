@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+`include "sram.rdl"
+`include "rom.rdl"
+`include "gram.rdl"
+`include "coremem.rdl"
+`include "gpio.rdl"
+`include "psm.rdl"
+`include "psm_bridge.rdl"
+`include "timer.rdl"
+`include "uart.rdl"
+`include "spi.rdl"
+`include "i2c.rdl"
+`include "dma.rdl"
+`include "mailbox.rdl"
+`include "sysctl.rdl"
+`include "flash.rdl"
+`include "psram.rdl"
+`include "clic.rdl"
+
+addrmap tricycle {
+    name = "Tricycle";
+    desc = "
+    The address map as seen by each of the three cores.
+
+    Only addresses with bits [31:30] = 0b00 (the SRAM and its aliases)
+    stay in the core. All other addresses go to the serial bus master of
+    the core, which accepts 0x4000_0000-0x4000_FFFF (16 register windows
+    of 4 KB), 0x8000_0000-0x8FFF_FFFF (32 memory windows of 16 MB, of
+    which 16 and 17 have a target) and, for data only, the core-local
+    CLIC at 0xC000_0000-0xC000_0FFF. An access to any other address, or
+    to a window without a target, causes an access fault: mcause 5
+    (load), 7 (store) or 1 (instruction fetch), with the address in
+    mtval. The debug module's system bus access reaches the register and
+    memory windows, but not the SRAM of a core or the CLIC (sberror 2).
+
+    The debug module registers (dm.rdl) are reached by DMI scans over
+    JTAG and are not in this map.
+    ";
+
+    sram sram @ 0x0000_0000;
+
+    rom rom @ 0x4000_0000;
+    gram gram @ 0x4000_1000;
+    coremem coremem @ 0x4000_2000;
+    gpio #(
+        .GPIO_NUM(32),
+        .PU_RESET(0x4000_00C4),
+        .ALT_RESET(0x0000_00FC)
+    ) gpioa @ 0x4000_3000;
+    gpio #(
+        .GPIO_NUM(20),
+        .PU_RESET(0),
+        .ALT_RESET(0)
+    ) gpiob @ 0x4000_4000;
+    psm #(
+        .DBG(true),
+        .PINS(16)
+    ) psm0 @ 0x4000_5000;
+    psm_bridge psm0_bridge @ 0x4000_6000;
+    psm #(
+        .DBG(false),
+        .PINS(8)
+    ) psm1 @ 0x4000_7000;
+    psm_bridge psm1_bridge @ 0x4000_8000;
+    timer timer0 @ 0x4000_9000;
+    uart uart @ 0x4000_A000;
+    spi spi @ 0x4000_B000;
+    i2c i2c @ 0x4000_C000;
+    dma dma @ 0x4000_D000;
+    mailbox mailbox @ 0x4000_E000;
+    sysctl sysctl @ 0x4000_F000;
+
+    flash flash @ 0x8000_0000;
+    psram psram @ 0x8100_0000;
+
+    clic clic @ 0xC000_0000;
+};

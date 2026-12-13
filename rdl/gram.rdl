@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap gram {
+    name = "GRAM";
+    desc = "
+    2 KB of RAM shared by the cores, register window 1. GRAM has no
+    control registers. Byte, half-word and word accesses are permitted.
+    Address bit 11 is not decoded, so the RAM repeats at offset 0x800.
+    Four R1W8T_Block_512x8 macros hold one byte lane each: offset bits
+    [10:2] select the word and bits [1:0] the byte lane.
+    ";
+
+    external mem {
+        name = "RAM";
+        desc = "2 KB data RAM (512 words).";
+        mementries = 512;
+        memwidth = 32;
+        sw = rw;
+    } ram @ 0x000;
+
+    external mem {
+        name = "RAM mirror";
+        desc = "Repeats offsets 0x000-0x7FF.";
+        mementries = 512;
+        memwidth = 32;
+        sw = rw;
+    } mirror @ 0x800;
+};

@@ -1,0 +1,115 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap clic {
+    name = "CLIC";
+    desc = "
+    Core-local interrupt controller (src/clic/clic.sv). Each core has its own
+    CLIC at 0xC000_0000, in its core-local region.
+
+    The CLIC decodes address bits [7:0]. The 256-byte block repeats in
+    0xC000_0000-0xC000_0FFF. Offsets 0x90-0xFF read 0 and ignore writes. An
+    access to them ends at once. An access to SRC[i], IE, IP or NEXT can take
+    up to two rotations of the sources (64 clocks).
+    ";
+
+    reg {
+        name = "Source i";
+        desc = "The state of source i, in the CLIC byte layout.";
+
+        field {
+            desc = "
+            clicintip. 1 = source i is pending. For source 0 this is the SWI
+            bit: write it with byte lane 0 (the same bit as SWI). For the
+            other sources, writes have no effect.
+            ";
+            sw = r; hw = w;
+        } ip[0:0] = 0;
+
+        field {
+            desc = "
+            clicintie. 1 = source i is enabled. The same bit as IE bit i.
+            Write it with byte lane 1.
+            ";
+            sw = rw; hw = rw;
+        } ie[8:8] = 0;
+
+        field {
+            desc = "clicintattr. Machine mode, positive level.";
+            sw = r; hw = na;
+        } attr[23:16] = 0xC0;
+
+        field {
+            desc = "clicintctl. The one fixed level.";
+            sw = r; hw = na;
+        } ctl[31:24] = 0xFF;
+    } src[32] @ 0x00 += 0x4;
+
+    reg {
+        name = "Enable bitmap";
+        desc = "The enable bits of all sources in one word.";
+
+        field {
+            desc = "
+            Bit i = 1 enables source i. The same bits as SRC[i] bit 8. A
+            byte or half-word write changes only the selected bytes.
+            ";
+            sw = rw; hw = rw;
+        } ie[31:0] = 0;
+    } ie @ 0x80;
+
+    reg {
+        name = "Pending bitmap";
+        desc = "
+        The pending bits of all sources in one word, before the enables. The
+        layout is the same as IE.
+        ";
+
+        field {
+            desc = "
+            Bit i = 1: source i is pending. Bit 0 is SWI. Writes have no
+            effect.
+            ";
+            sw = r; hw = w;
+        } ip[31:0];
+    } ip @ 0x84;
+
+    reg {
+        name = "Next source";
+        desc = "
+        The highest-numbered source that is pending and enabled. Read it to
+        claim an interrupt. The read waits for one full rotation that starts
+        after the request. Thus the value is current.
+        ";
+
+        default sw = r;
+        default hw = w;
+
+        field {
+            desc = "
+            Number of the highest-numbered source that is pending and
+            enabled. 0x1F when NONE is all 1.
+            ";
+        } source[4:0] = 0x1F;
+
+        field {
+            desc = "
+            0 when SOURCE is valid. All 1 when no source is pending and
+            enabled: NEXT then reads 0xFFFF_FFFF (negative).
+            ";
+        } none[31:5] = 0x7FFFFFF;
+    } next @ 0x88;
+
+    reg {
+        name = "Software interrupt";
+        desc = "The software interrupt of the core (source 0).";
+
+        field {
+            desc = "
+            1 = source 0 is pending. Write it with byte lane 0. Software
+            clears it. The same bit as SRC[0] bit 0.
+            ";
+            sw = rw; hw = rw;
+        } swi[0:0] = 0;
+    } swi @ 0x8C;
+};

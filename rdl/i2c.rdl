@@ -1,0 +1,175 @@
+// SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
+// SPDX-License-Identifier: BSD-3-Clause
+
+addrmap i2c {
+    name = "I2C master";
+    desc = "
+    I2C master (src/i2c/i2c.sv). The register window is at 0x4000_C000.
+
+    The data path is 16 bits: bits [31:16] read 0 and are ignored in
+    writes. Byte and half-word writes change only the selected bytes.
+    Offsets 0x10-0xFFF read 0. Writes to them have no effect.
+    ";
+
+    reg {
+        name = "Command and data byte";
+        desc = "
+        A write starts a command: START, a byte write or a byte read, and
+        STOP, in this order. Each part is optional. A read returns the data
+        byte.
+        ";
+
+        field {
+            desc = "
+            Write: the byte to write. Read: the byte that the last READ
+            received (after a WRITE: the byte seen on SDA).
+            ";
+            sw = rw; hw = rw;
+        } data[7:0];
+
+        default sw = w;
+        default hw = r;
+        default swmod;
+
+        field {
+            desc = "
+            1: send START first, or a repeated START if the master holds the
+            bus (STAT.HELD = 1).
+            ";
+        } start[8:8] = 0;
+
+        field {
+            desc = "
+            1: write DATA, MSB first, then read the ACK bit of the slave
+            into STAT.NACK.
+            ";
+        } write[9:9] = 0;
+
+        field {
+            desc = "
+            1: read a byte, then send ACK (or NACK with bit 12). WRITE has
+            priority over READ.
+            ";
+        } read[10:10] = 0;
+
+        field {
+            desc = "1: send STOP last.";
+        } stop[11:11] = 0;
+
+        field {
+            desc = "With READ: send NACK after the byte (for the last byte).";
+        } nack[12:12] = 0;
+    } cmd @ 0x00;
+
+    reg {
+        name = "Status flags";
+        desc = "
+        The command status. The master takes a CMD write only while
+        BUSY = 0. A write while BUSY = 1 is lost.
+        ";
+
+        field {
+            desc = "
+            1: a command is in progress, or its START waits for a free bus.
+            The inverse is DMA trigger 4.
+            ";
+            sw = r; hw = w;
+        } busy[0:0] = 0;
+
+        field {
+            desc = "
+            1: the slave did not acknowledge the last WRITE. A command with
+            WRITE or READ clears it.
+            ";
+            sw = r; hw = w;
+        } nack[1:1] = 0;
+
+        field {
+            desc = "
+            1: arbitration lost. SDA was low while the master released it
+            during a WRITE. The command ends, and both lines are released.
+            Write 1 to clear.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } al[2:2] = 0;
+
+        field {
+            desc = "
+            1: a command has ended. Write 1 to clear. A new command also
+            clears it. With CTRL.IE, it is the interrupt (CLIC source 27).
+            ";
+            sw = rw; hw = rw;
+            onwrite = woclr;
+            hwset;
+        } done[3:3] = 0;
+
+        field {
+            desc = "
+            1: the master holds the bus (SCL low between commands), from
+            START until STOP.
+            ";
+            sw = r; hw = w;
+        } held[4:4] = 0;
+
+        field {
+            desc = "
+            1: a timeout ended the command (CTRL.TOUT): SCL held low by
+            another device, or no free bus for a START. DONE is set and both
+            lines are released. Write 1 to clear.
+            ";
+            sw = rw; hw = r;
+            onwrite = woclr;
+            hwset;
+        } to[5:5] = 0;
+
+        field {
+            desc = "
+            1: bus busy. The master saw a START on the bus (from any master,
+            its own included) and no STOP since. Write 1 to clear, for a bus
+            that another master left without a STOP. A START while HELD = 0
+            waits until BBUSY = 0.
+            ";
+            sw = rw; hw = rw;
+            onwrite = woclr;
+            hwset;
+        } bbusy[6:6] = 0;
+    } stat @ 0x04;
+
+    reg {
+        name = "Interrupt enable and timeout";
+        desc = "The interrupt enable and the timeout.";
+
+        default sw = rw;
+        default hw = r;
+
+        field {
+            desc = "1: interrupt (CLIC source 27) while STAT.DONE = 1.";
+        } ie[0:0] = 0;
+
+        field {
+            desc = "
+            Timeout in units of 64 quarter periods (16 SCL periods): the
+            time that the master waits while another device holds SCL low,
+            or while a START waits for a free bus (STAT.TO). 0: no timeout.
+            The reset value gives 25.6 ms at 100 kHz and 6.3 ms at 400 kHz.
+            ";
+        } tout[15:8] = 0xA0;
+    } ctrl @ 0x08;
+
+    reg {
+        name = "SCL divider";
+        desc = "The SCL frequency.";
+
+        field {
+            desc = "
+            Quarter of the SCL period in clocks, minus 1: SCL = fclk / (4 x
+            (DIV + 1)), less the rise time and the loop delay. The reset
+            value gives 100 kHz at 50 MHz; 0x1E gives 400 kHz. Use 4 or
+            more.
+            ";
+            sw = rw; hw = r;
+        } div[7:0] = 0x7C;
+    } div @ 0x0C;
+};
