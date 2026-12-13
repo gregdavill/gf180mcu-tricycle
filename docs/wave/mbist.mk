@@ -1,4 +1,4 @@
-MBIST_RTL := $(addprefix $(ROOT)/src/mbist/,mbist_pkg.sv mbist_cells.sv mbist_cdc.sv \
+MBIST_RTL := $(addprefix $(ROOT)/src/mbist/,mbist_pkg.sv mbist_icg.sv mbist_clkor.sv mbist_sync.sv mbist_rst_sync.sv mbist_req_sync.sv \
                mbist_clkmux.sv mbist_engine.sv mbist_1500.sv mbist_r1w.sv sram_r1w.sv \
                mbist_r1w_wrap.sv mbist_rom_engine.sv mbist_rom.sv rom_block.sv mbist_rom_wrap.sv) \
              $(ROOT)/src/jtag/jtag_tap.sv \

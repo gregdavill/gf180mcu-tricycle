@@ -4,7 +4,7 @@ Status: Accepted (recorded 2026-12-13 from code comments)
 
 ## Context
 
-Io_cell.sv instantiates standard cells, so the linter needs the PDK models. The PDK config for gf180mcu_as_sc_mcu7t3v3 has no latch techmap, which the MBIST clock gates need (the behavioural ICG in src/mbist/mbist_cells.sv). KLayout writes slightly smaller GDS files than Magic. Output-only pads leave the Y output of gf180mcu_fd_io__bi_24t unused.
+Io_cell.sv instantiates standard cells, so the linter needs the PDK models. The PDK config for gf180mcu_as_sc_mcu7t3v3 has no latch techmap, which the MBIST clock gates need (the behavioural ICG in src/mbist/mbist_icg.sv). KLayout writes slightly smaller GDS files than Magic. Output-only pads leave the Y output of gf180mcu_fd_io__bi_24t unused.
 
 ## Decision
 

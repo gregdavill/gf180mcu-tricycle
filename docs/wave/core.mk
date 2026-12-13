@@ -6,7 +6,7 @@ CORE_RTL := $(ROOT)/src/core/proc_wrapper.sv $(ROOT)/src/clic/clic.sv \
         serv_bufreg2.v serv_ctrl.v serv_csr.v) \
     $(addprefix $(SERV_RTL)/,serv_rf_ram_if.v serv_aligner.v serv_compdec.v \
         serv_immdec.v serv_bufreg.v serv_alu.v serv_rf_if.v serv_mem_if.v) \
-    $(addprefix $(ROOT)/src/mbist/,mbist_pkg.sv mbist_cells.sv mbist_cdc.sv mbist_clkmux.sv \
+    $(addprefix $(ROOT)/src/mbist/,mbist_pkg.sv mbist_icg.sv mbist_clkor.sv mbist_sync.sv mbist_rst_sync.sv mbist_req_sync.sv mbist_clkmux.sv \
         mbist_1500.sv mbist_engine.sv mbist_r1w.sv sram_r1w.sv mbist_r1w_wrap.sv) \
     $(ROOT)/ip/R1W8T_Block_512x8/verilog/R1W8T_Block_512x8.v
 CORE_WAVES := core-load.json core-store.json clic-irq.json clic-claim.json clic-complete.json

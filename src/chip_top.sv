@@ -7,40 +7,34 @@
 `include "slot_defines.svh"
 
 // -- Cell library selection ---------------------------------------------------
-`ifdef SRAM_gf180mcu_ocd_ip_sram
-`define gf180mcu_xxx_ip_sram__sram512x8m8wm1 gf180mcu_ocd_ip_sram__sram512x8m8wm1
-`else
-`define gf180mcu_xxx_ip_sram__sram512x8m8wm1 gf180mcu_fd_ip_sram__sram512x8m8wm1
-`endif
-
 `ifdef PAD_gf180mcu_ocd_io
-`define gf180mcu_xxx_io__vdd gf180mcu_ocd_io__vdd
-`define gf180mcu_xxx_io__vss gf180mcu_ocd_io__vss
-`define gf180mcu_xxx_io__dvdd gf180mcu_ocd_io__dvdd
-`define gf180mcu_xxx_io__dvss gf180mcu_ocd_io__dvss
-`define gf180mcu_xxx_io__in_s gf180mcu_ocd_io__in_s
-`define gf180mcu_xxx_io__in_c gf180mcu_ocd_io__in_c
-`define gf180mcu_xxx_io__bi_24t gf180mcu_ocd_io__bi_24t
-`define gf180mcu_xxx_io__asig_5p0 gf180mcu_ocd_io__asig_5p0
+`define IO_VDD gf180mcu_ocd_io__vdd
+`define IO_VSS gf180mcu_ocd_io__vss
+`define IO_DVDD gf180mcu_ocd_io__dvdd
+`define IO_DVSS gf180mcu_ocd_io__dvss
+`define IO_IN_S gf180mcu_ocd_io__in_s
+`define IO_IN_C gf180mcu_ocd_io__in_c
+`define IO_BI_24T gf180mcu_ocd_io__bi_24t
+`define IO_ASIG_5P0 gf180mcu_ocd_io__asig_5p0
 `else
-`define gf180mcu_xxx_io__vdd gf180mcu_fd_io__dvdd
-`define gf180mcu_xxx_io__vss gf180mcu_fd_io__dvss
-`define gf180mcu_xxx_io__dvdd gf180mcu_fd_io__dvdd
-`define gf180mcu_xxx_io__dvss gf180mcu_fd_io__dvss
-`define gf180mcu_xxx_io__in_s gf180mcu_fd_io__in_s
-`define gf180mcu_xxx_io__in_c gf180mcu_fd_io__in_c
-`define gf180mcu_xxx_io__bi_24t gf180mcu_fd_io__bi_24t
-`define gf180mcu_xxx_io__asig_5p0 gf180mcu_fd_io__asig_5p0
+`define IO_VDD gf180mcu_fd_io__dvdd
+`define IO_VSS gf180mcu_fd_io__dvss
+`define IO_DVDD gf180mcu_fd_io__dvdd
+`define IO_DVSS gf180mcu_fd_io__dvss
+`define IO_IN_S gf180mcu_fd_io__in_s
+`define IO_IN_C gf180mcu_fd_io__in_c
+`define IO_BI_24T gf180mcu_fd_io__bi_24t
+`define IO_ASIG_5P0 gf180mcu_fd_io__asig_5p0
 `endif
 
 module chip_top #(
-  parameter NUM_DVDD_PADS = `NUM_DVDD_PADS,
-  parameter NUM_DVSS_PADS = `NUM_DVSS_PADS,
+  parameter int NUM_DVDD_PADS = `NUM_DVDD_PADS,
+  parameter int NUM_DVSS_PADS = `NUM_DVSS_PADS,
 
-  parameter NUM_VDD_PADS = `NUM_VDD_PADS,
-  parameter NUM_VSS_PADS = `NUM_VSS_PADS,
+  parameter int NUM_VDD_PADS = `NUM_VDD_PADS,
+  parameter int NUM_VSS_PADS = `NUM_VSS_PADS,
 
-  parameter NUM_BIDIR_PADS = `NUM_BIDIR_PADS
+  parameter int NUM_BIDIR_PADS = `NUM_BIDIR_PADS
 ) (
 `ifdef USE_POWER_PINS
   inout wire VDD,
@@ -56,17 +50,17 @@ module chip_top #(
 );
 
   // -- Pad nets ---------------------------------------------------------------
-  wire                      clk_PAD2CORE;
-  wire                      rst_n_PAD2CORE;
+  wire                      clk_pad2core;
+  wire                      rst_n_pad2core;
 
-  wire [NUM_BIDIR_PADS-1:0] bidir_PAD2CORE;
-  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD;
-  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_OE;
-  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_CS;
-  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_SL;
-  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_IE;
-  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_PU;
-  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_PD;
+  wire [NUM_BIDIR_PADS-1:0] bidir_pad2core;
+  wire [NUM_BIDIR_PADS-1:0] bidir_core2pad;
+  wire [NUM_BIDIR_PADS-1:0] bidir_core2pad_oe;
+  wire [NUM_BIDIR_PADS-1:0] bidir_core2pad_cs;
+  wire [NUM_BIDIR_PADS-1:0] bidir_core2pad_sl;
+  wire [NUM_BIDIR_PADS-1:0] bidir_core2pad_ie;
+  wire [NUM_BIDIR_PADS-1:0] bidir_core2pad_pu;
+  wire [NUM_BIDIR_PADS-1:0] bidir_core2pad_pd;
 
   // -- Power pads -------------------------------------------------------------
 `ifdef USE_POWER_PINS
@@ -79,7 +73,7 @@ module chip_top #(
   generate
     for (genvar i = 0; i < NUM_DVDD_PADS; i++) begin : dvdd_pads
       (* keep *)
-      `gf180mcu_xxx_io__dvdd pad (
+      `IO_DVDD pad (
 `ifdef USE_POWER_PINS
         .DVDD(DVDD),
         .DVSS(DVSS),
@@ -90,7 +84,7 @@ module chip_top #(
     end
     for (genvar i = 0; i < NUM_DVSS_PADS; i++) begin : dvss_pads
       (* keep *)
-      `gf180mcu_xxx_io__dvss pad (
+      `IO_DVSS pad (
 `ifdef USE_POWER_PINS
         .DVDD(DVDD),
         .DVSS(DVSS),
@@ -101,7 +95,7 @@ module chip_top #(
     end
     for (genvar i = 0; i < NUM_VDD_PADS; i++) begin : vdd_pads
       (* keep *)
-      `gf180mcu_xxx_io__vdd pad (
+      `IO_VDD pad (
 `ifdef USE_POWER_PINS
         .DVDD(DVDD),
         .DVSS(DVSS),
@@ -112,7 +106,7 @@ module chip_top #(
     end
     for (genvar i = 0; i < NUM_VSS_PADS; i++) begin : vss_pads
       (* keep *)
-      `gf180mcu_xxx_io__vss pad (
+      `IO_VSS pad (
 `ifdef USE_POWER_PINS
         .DVDD(DVDD),
         .DVSS(DVSS),
@@ -125,7 +119,7 @@ module chip_top #(
 
   // -- Clock and reset pads ---------------------------------------------------
   (* keep *)
-  `gf180mcu_xxx_io__in_s clk_pad (
+  `IO_IN_S clk_pad (
 `ifdef USE_POWER_PINS
     .DVDD(DVDD),
     .DVSS(DVSS),
@@ -133,7 +127,7 @@ module chip_top #(
     .VSS (VSS),
 `endif
 
-    .Y  (clk_PAD2CORE),
+    .Y  (clk_pad2core),
     .PAD(clk_PAD),
 
     .PU(1'b0),
@@ -141,7 +135,7 @@ module chip_top #(
   );
 
   (* keep *)
-  `gf180mcu_xxx_io__in_c rst_n_pad (
+  `IO_IN_C rst_n_pad (
 `ifdef USE_POWER_PINS
     .DVDD(DVDD),
     .DVSS(DVSS),
@@ -149,7 +143,7 @@ module chip_top #(
     .VSS (VSS),
 `endif
 
-    .Y  (rst_n_PAD2CORE),
+    .Y  (rst_n_pad2core),
     .PAD(rst_n_PAD),
 
     .PU(1'b0),
@@ -160,7 +154,7 @@ module chip_top #(
   generate
     for (genvar i = 0; i < NUM_BIDIR_PADS; i++) begin : bidir
       (* keep *)
-      `gf180mcu_xxx_io__bi_24t pad (
+      `IO_BI_24T pad (
 `ifdef USE_POWER_PINS
         .DVDD(DVDD),
         .DVSS(DVSS),
@@ -168,17 +162,17 @@ module chip_top #(
         .VSS (VSS),
 `endif
 
-        .A  (bidir_CORE2PAD[i]),
-        .OE (bidir_CORE2PAD_OE[i]),
-        .Y  (bidir_PAD2CORE[i]),
+        .A  (bidir_core2pad[i]),
+        .OE (bidir_core2pad_oe[i]),
+        .Y  (bidir_pad2core[i]),
         .PAD(bidir_PAD[i]),
 
-        .CS(bidir_CORE2PAD_CS[i]),
-        .SL(bidir_CORE2PAD_SL[i]),
-        .IE(bidir_CORE2PAD_IE[i]),
+        .CS(bidir_core2pad_cs[i]),
+        .SL(bidir_core2pad_sl[i]),
+        .IE(bidir_core2pad_ie[i]),
 
-        .PU(bidir_CORE2PAD_PU[i]),
-        .PD(bidir_CORE2PAD_PD[i])
+        .PU(bidir_core2pad_pu[i]),
+        .PD(bidir_core2pad_pd[i])
       );
     end
   endgenerate
@@ -192,17 +186,17 @@ module chip_top #(
     .VSS(VSS),
 `endif
 
-    .clk  (clk_PAD2CORE),
-    .rst_n(rst_n_PAD2CORE),
+    .clk  (clk_pad2core),
+    .rst_n(rst_n_pad2core),
 
-    .bidir_in (bidir_PAD2CORE),
-    .bidir_out(bidir_CORE2PAD),
-    .bidir_oe (bidir_CORE2PAD_OE),
-    .bidir_cs (bidir_CORE2PAD_CS),
-    .bidir_sl (bidir_CORE2PAD_SL),
-    .bidir_ie (bidir_CORE2PAD_IE),
-    .bidir_pu (bidir_CORE2PAD_PU),
-    .bidir_pd (bidir_CORE2PAD_PD)
+    .bidir_in (bidir_pad2core),
+    .bidir_out(bidir_core2pad),
+    .bidir_oe (bidir_core2pad_oe),
+    .bidir_cs (bidir_core2pad_cs),
+    .bidir_sl (bidir_core2pad_sl),
+    .bidir_ie (bidir_core2pad_ie),
+    .bidir_pu (bidir_core2pad_pu),
+    .bidir_pd (bidir_core2pad_pd)
   );
 
   // -- Identification and logo macros -----------------------------------------

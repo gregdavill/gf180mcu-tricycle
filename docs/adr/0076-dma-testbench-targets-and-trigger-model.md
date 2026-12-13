@@ -16,4 +16,4 @@ Changing the trigger clear-on-access behaviour or the window map invalidates the
 
 ## Source
 
-tb/dma_tb.sv (memory model, trigger targets, trigger re-arm process, round-robin word order)
+tb/tb_mem.sv (memory model), tb/dma_tb.sv ( trigger targets, trigger re-arm process, round-robin word order)

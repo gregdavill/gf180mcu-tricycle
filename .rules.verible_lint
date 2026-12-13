@@ -7,7 +7,7 @@
 -generate-label-prefix
 +generate-label
 +always-comb
-+always-ff-non-blocking
++always-ff-non-blocking=waive_for_locals:true
 +case-missing-default
 +explicit-parameter-storage-type
 +undersized-binary-literal
@@ -17,7 +17,7 @@
 +struct-union-name-style
 +typedef-enums
 +typedef-structs-unions
-+signal-name-style=style_regex:[a-z_0-9]+|D?V(DD|SS)
++signal-name-style=style_regex:[a-z_0-9]+|[a-z_0-9]+_PAD|D?V(DD|SS)
 +forbid-defparam
 +suspicious-semicolon
 +forbid-line-continuations

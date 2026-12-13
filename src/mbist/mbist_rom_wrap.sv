@@ -1,17 +1,17 @@
 // SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 module mbist_rom_wrap #(
-  parameter  int unsigned             DEPTH     = 64,
-  parameter  int unsigned             WIDTH     = 32,
-  parameter  int unsigned             INST_ID   = 0,
-  parameter                           INIT_FILE = "",
-  parameter  int unsigned             SIG_W     = 32,
-  parameter  logic        [SIG_W-1:0] SIG_POLY  = 32'h04C1_1DB7,
-  parameter  logic        [SIG_W-1:0] SIG_SEED  = '1,
-  parameter  logic        [SIG_W-1:0] EXP_SIG   = '0,
-  parameter  bit                      EXP_LOAD  = 1'b0,
-  parameter  bit                      CLK_GATE  = 1'b0,
-  localparam int unsigned             AW        = $clog2(DEPTH)
+  parameter  int unsigned              DEPTH     = 64,
+  parameter  int unsigned              WIDTH     = 32,
+  parameter  int unsigned              INST_ID   = 0,
+  parameter  logic        [8*1024-1:0] INIT_FILE = "",
+  parameter  int unsigned              SIG_W     = 32,
+  parameter  logic        [ SIG_W-1:0] SIG_POLY  = 32'h04C1_1DB7,
+  parameter  logic        [ SIG_W-1:0] SIG_SEED  = '1,
+  parameter  logic        [ SIG_W-1:0] EXP_SIG   = '0,
+  parameter  bit                       EXP_LOAD  = 1'b0,
+  parameter  bit                       CLK_GATE  = 1'b0,
+  localparam int unsigned              AW        = $clog2(DEPTH)
 ) (
   input  logic wrck,
   input  logic wrstn,

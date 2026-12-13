@@ -16,4 +16,4 @@ If the cells are not dont_touch, synthesis or P&R can restructure the gate and c
 
 ## Source
 
-Src/cjtag/cjtag_cells.sv (cjtag_icg)
+Src/cjtag/cjtag_icg.sv

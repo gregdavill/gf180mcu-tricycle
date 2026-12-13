@@ -47,22 +47,23 @@ module jtag_tap #(
 
   always_comb begin
     case (st)
-      TLR:    nx = tms ? TLR : RTI;
-      RTI:    nx = tms ? SEL_DR : RTI;
-      SEL_DR: nx = tms ? SEL_IR : CAP_DR;
-      CAP_DR: nx = tms ? EX1_DR : SH_DR;
-      SH_DR:  nx = tms ? EX1_DR : SH_DR;
-      EX1_DR: nx = tms ? UP_DR : PA_DR;
-      PA_DR:  nx = tms ? EX2_DR : PA_DR;
-      EX2_DR: nx = tms ? UP_DR : SH_DR;
-      UP_DR:  nx = tms ? SEL_DR : RTI;
-      SEL_IR: nx = tms ? TLR : CAP_IR;
-      CAP_IR: nx = tms ? EX1_IR : SH_IR;
-      SH_IR:  nx = tms ? EX1_IR : SH_IR;
-      EX1_IR: nx = tms ? UP_IR : PA_IR;
-      PA_IR:  nx = tms ? EX2_IR : PA_IR;
-      EX2_IR: nx = tms ? UP_IR : SH_IR;
-      UP_IR:  nx = tms ? SEL_DR : RTI;
+      TLR:     nx = tms ? TLR : RTI;
+      RTI:     nx = tms ? SEL_DR : RTI;
+      SEL_DR:  nx = tms ? SEL_IR : CAP_DR;
+      CAP_DR:  nx = tms ? EX1_DR : SH_DR;
+      SH_DR:   nx = tms ? EX1_DR : SH_DR;
+      EX1_DR:  nx = tms ? UP_DR : PA_DR;
+      PA_DR:   nx = tms ? EX2_DR : PA_DR;
+      EX2_DR:  nx = tms ? UP_DR : SH_DR;
+      UP_DR:   nx = tms ? SEL_DR : RTI;
+      SEL_IR:  nx = tms ? TLR : CAP_IR;
+      CAP_IR:  nx = tms ? EX1_IR : SH_IR;
+      SH_IR:   nx = tms ? EX1_IR : SH_IR;
+      EX1_IR:  nx = tms ? UP_IR : PA_IR;
+      PA_IR:   nx = tms ? EX2_IR : PA_IR;
+      EX2_IR:  nx = tms ? UP_IR : SH_IR;
+      UP_IR:   nx = tms ? SEL_DR : RTI;
+      default: nx = TLR;
     endcase
   end
 

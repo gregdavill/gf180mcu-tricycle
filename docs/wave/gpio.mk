@@ -1,4 +1,4 @@
-GPIO_RTL := $(ROOT)/src/gpio/gpio.sv $(ROOT)/src/sbus/sbus_port.sv
+GPIO_RTL := $(ROOT)/src/gpio/gpio.sv $(ROOT)/src/gpio/gpio_cell.sv $(ROOT)/src/sbus/sbus_port.sv
 GPIO_WAVES := gpio-write.json gpio-read.json
 WAVES += $(GPIO_WAVES)
 

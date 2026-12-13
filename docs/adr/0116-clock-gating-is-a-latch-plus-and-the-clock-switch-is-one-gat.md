@@ -16,4 +16,4 @@ P&R and STA constraints must cover the latch/AND gates and the first synchronise
 
 ## Source
 
-Src/mbist/mbist_cells.sv (mbist_icg, mbist_clkor), src/mbist/mbist_clkmux.sv, src/mbist/mbist_cdc.sv
+Src/mbist/mbist_icg.sv, src/mbist/mbist_clkor.sv, src/mbist/mbist_clkmux.sv, src/mbist/mbist_sync.sv, src/mbist/mbist_rst_sync.sv, src/mbist/mbist_req_sync.sv

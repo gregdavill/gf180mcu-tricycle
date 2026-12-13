@@ -16,4 +16,4 @@ A change of arbitration scheme or master count must update the bound and the NM 
 
 ## Source
 
-tb/sbus_tb.sv (master data register, buffered peripheral, fairness counters)
+tb/sbus_tb.sv (master data register, fairness counters), tb/mem_periph.sv (buffered peripheral)

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 module rom_block #(
-  parameter  int unsigned DEPTH     = 64,
-  parameter  int unsigned WIDTH     = 32,
-  parameter               INIT_FILE = "",
-  localparam int unsigned AW        = $clog2(DEPTH)
+  parameter  int unsigned              DEPTH     = 64,
+  parameter  int unsigned              WIDTH     = 32,
+  parameter  logic        [8*1024-1:0] INIT_FILE = "",
+  localparam int unsigned              AW        = $clog2(DEPTH)
 ) (
   input  logic             clk,
   input  logic             ce,

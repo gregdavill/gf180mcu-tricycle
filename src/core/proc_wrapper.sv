@@ -7,7 +7,7 @@ module proc_wrapper #(
   parameter int unsigned        INST_ID  = 0,
   parameter int unsigned        HARTID   = 0,
   parameter logic        [31:0] RESET_PC = 32'h4000_0000,
-  parameter int unsigned        memsize  = 512
+  parameter int unsigned        MEMSIZE  = 512
 ) (
 `ifdef USE_POWER_PINS
   inout wire VDD,
@@ -33,7 +33,7 @@ module proc_wrapper #(
 
   input  logic                       i_cm_sel,
   input  logic                       i_cm_we,
-  input  logic [$clog2(memsize)-1:0] i_cm_adr,
+  input  logic [$clog2(MEMSIZE)-1:0] i_cm_adr,
   input  logic [                7:0] i_cm_wdat,
   output logic [                7:0] o_cm_rdat,
 
@@ -66,19 +66,19 @@ module proc_wrapper #(
   output logic wso
 );
 
-  localparam aw = $clog2(memsize);
+  localparam int AW = $clog2(MEMSIZE);
 
   // -- Memory and halt state --------------------------------------------------
-  logic [aw-1:0] proc_sram_waddr;
+  logic [AW-1:0] proc_sram_waddr;
   logic [   7:0] proc_sram_wdata;
   logic          proc_sram_wen;
-  logic [aw-1:0] proc_sram_raddr;
+  logic [AW-1:0] proc_sram_raddr;
   logic          proc_sram_ren;
 
-  logic [aw-1:0] sram_waddr;
+  logic [AW-1:0] sram_waddr;
   logic          sram_wen;
   logic [   7:0] sram_wdata;
-  logic [aw-1:0] sram_raddr;
+  logic [AW-1:0] sram_raddr;
   logic [   7:0] sram_rdata;
 
   logic          mbist_mode;
@@ -189,7 +189,7 @@ module proc_wrapper #(
 
   // -- Processor core ---------------------------------------------------------
   servile_core #(
-    .memsize (memsize),
+    .memsize (MEMSIZE),
     .WITH_C  (1),
     .WITH_CSR(1),
     .HARTID  (4'(HARTID)),
@@ -241,7 +241,7 @@ module proc_wrapper #(
   // -- SRAM and MBIST wrapper -------------------------------------------------
   (* keep *)
   mbist_r1w_wrap #(
-    .DEPTH     (memsize),
+    .DEPTH     (MEMSIZE),
     .WIDTH     (8),
     .INST_ID   (INST_ID),
     .P2_CLK_MUX(1'b0)

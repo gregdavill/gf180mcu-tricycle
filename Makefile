@@ -133,7 +133,7 @@ sim-view: ## View simulation waveforms in GTKWave
 
 test-sbus: ## Randomised scoreboard test of the serial peripheral bus (iverilog)
 	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/sbus_tb tb/sbus_tb.sv \
+	iverilog -g2012 -o tb/build/sbus_tb tb/sbus_tb_pkg.sv tb/mem_periph.sv tb/sbus_tb.sv \
 		src/sbus/sbus_master.sv src/sbus/sbus_xbar.sv src/sbus/sbus_port.sv
 	vvp -n tb/build/sbus_tb | tee tb/build/sbus_tb.log
 	grep -q '^PASS' tb/build/sbus_tb.log
@@ -197,7 +197,7 @@ test-i2c: ## I2C master (START/STOP, write/read, ACK/NACK, stretching, arbitrati
 
 test-dma: ## DMA behind the crossbar with memory targets, triggers and errors (iverilog)
 	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/dma_tb tb/dma_tb.sv tb/sbus_drv.sv src/dma/dma.sv \
+	iverilog -g2012 -o tb/build/dma_tb tb/tb_mem.sv tb/dma_tb.sv tb/sbus_drv.sv src/dma/dma.sv \
 		src/sbus/sbus_xbar.sv src/sbus/sbus_port.sv
 	vvp -n tb/build/dma_tb | tee tb/build/dma_tb.log
 	grep -q '^PASS' tb/build/dma_tb.log
@@ -205,7 +205,7 @@ test-dma: ## DMA behind the crossbar with memory targets, triggers and errors (i
 
 test-sba: ## Debug module system bus access on the crossbar, next to a core's master (iverilog)
 	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/dbg_sba_tb tb/dbg_sba_tb.sv src/debug/dbg_sba.sv src/debug/dbg_dm.sv \
+	iverilog -g2012 -o tb/build/dbg_sba_tb tb/tb_smem.sv tb/dbg_sba_tb.sv src/debug/dbg_sba.sv src/debug/dbg_dm.sv \
 		src/sbus/sbus_master.sv src/sbus/sbus_xbar.sv src/sbus/sbus_port.sv
 	vvp -n tb/build/dbg_sba_tb | tee tb/build/dbg_sba_tb.log
 	grep -q '^PASS' tb/build/dbg_sba_tb.log
@@ -215,7 +215,7 @@ test-gpio: ## Bit-serial GPIO port behind a serial bus target, 32 and 20 pins (i
 	mkdir -p tb/build
 	for w in 32 20; do \
 		iverilog -g2012 -P gpio_tb.W=$$w -o tb/build/gpio_tb tb/gpio_tb.sv tb/sbus_drv.sv \
-			src/gpio/gpio.sv src/sbus/sbus_port.sv && \
+			src/gpio/gpio.sv src/gpio/gpio_cell.sv src/sbus/sbus_port.sv && \
 		vvp -n tb/build/gpio_tb | tee tb/build/gpio_tb.log && \
 		grep -q '^PASS' tb/build/gpio_tb.log || exit 1; \
 	done
@@ -249,7 +249,7 @@ lint-comments: ## Comment ratchet: no file may gain code comments (.comment-lint
 VERIBLE ?=
 VERIBLE_FORMAT = $(if $(VERIBLE),$(VERIBLE)/)verible-verilog-format
 VERIBLE_LINT = $(if $(VERIBLE),$(VERIBLE)/)verible-verilog-lint
-VERIBLE_EXCLUDE = src/servile/% src/core/boot_rom.sv src/io/io_cell.sv src/psm/psm_ram.sv
+VERIBLE_EXCLUDE = src/servile/% src/core/boot_rom.sv
 SV_FILES = $(filter-out $(VERIBLE_EXCLUDE),$(shell git ls-files 'src/*.sv' 'src/*.svh' 'tb/*.sv'))
 
 format: ## Format the SystemVerilog sources with Verible (.verible-format)
@@ -266,7 +266,7 @@ format-check: ## Fail if any SystemVerilog source is not formatted (CI)
 .PHONY: format-check
 
 lint-style: ## Verible style lint of the SystemVerilog sources (.rules.verible_lint)
-	$(VERIBLE_LINT) --rules_config=.rules.verible_lint --waiver_files=.verible-waivers $(SV_FILES)
+	$(VERIBLE_LINT) --rules_config=.rules.verible_lint $(SV_FILES)
 .PHONY: lint-style
 
 AREA_LIB = ${PDK_ROOT}/${PDK}/libs.ref/${SCL}/lib/${SCL}__tt_025C_3v30.lib

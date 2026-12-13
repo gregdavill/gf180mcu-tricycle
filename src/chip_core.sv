@@ -4,7 +4,7 @@
 `default_nettype none
 
 module chip_core #(
-  parameter NUM_BIDIR_PADS
+  parameter int NUM_BIDIR_PADS
 ) (
 `ifdef USE_POWER_PINS
   inout wire VDD,
@@ -25,8 +25,8 @@ module chip_core #(
 );
 
   // -- Pad and GPIO nets ------------------------------------------------------
-  parameter memsize = 512;
-  localparam aw = $clog2(memsize);
+  parameter int MEMSIZE = 512;
+  localparam int AW = $clog2(MEMSIZE);
 
   logic [31:0] gpio_a_alt_in, gpio_a_alt_out, gpio_a_alt_dir, gpio_a_alt;
   logic [31:0] gpio_a_in, gpio_a_out, gpio_a_dir;
@@ -93,7 +93,6 @@ module chip_core #(
       32'(1) << PSM0_BR_IDX | 32'(1) << PSM0_MEM_IDX | 32'(1) << PSM1_IDX | 32'(1) << PSM1_BR_IDX |
       32'(1) << PSM1_MEM_IDX | 32'(1) << GRAM_IDX | 32'(1) << ROM_IDX | 32'(1) << MBOX_IDX |
       32'(1) << UART_IDX | 32'(1) << SPI_IDX | 32'(1) << I2C_IDX | 32'(1) << DMA_IDX;
-  genvar i;
 
   // -- SBUS master and slave nets ---------------------------------------------
   localparam integer NUM_MASTERS = NUM_PROC_CORES + 2;
@@ -129,7 +128,7 @@ module chip_core #(
   logic [NUM_PROC_CORES-1:0] core_run;
   logic [NUM_PROC_CORES-1:0] cm_sel;
   logic                      cm_we;
-  logic [            aw-1:0] cm_adr;
+  logic [            AW-1:0] cm_adr;
   logic [               7:0] cm_wdat;
   logic [               7:0] cm_rdat  [NUM_PROC_CORES];
 
@@ -226,7 +225,7 @@ module chip_core #(
   logic       dbg_cm_req;
   logic [NUM_PROC_CORES-1:0] dbg_cm_sel, coremem_sel;
   logic dbg_cm_we, coremem_we;
-  logic [aw-1:0] dbg_cm_adr, coremem_adr;
+  logic [AW-1:0] dbg_cm_adr, coremem_adr;
   logic [7:0] dbg_cm_wdat, coremem_wdat;
 
   assign cm_sel  = dbg_cm_req ? dbg_cm_sel : coremem_sel;
@@ -236,7 +235,7 @@ module chip_core #(
 
   dbg_dm #(
     .NUM_HARTS(NUM_PROC_CORES),
-    .MEMSIZE  (memsize)
+    .MEMSIZE  (MEMSIZE)
   ) u_dbg_dm (
     .clk  (clk),
     .rst_n(rst_n_por),
@@ -289,11 +288,11 @@ module chip_core #(
 
   // -- Processor cores --------------------------------------------------------
   generate
-    for (i = 0; i < NUM_PROC_CORES; i = i + 1) begin : gen_proc_wrapper
+    for (genvar i = 0; i < NUM_PROC_CORES; i = i + 1) begin : gen_proc_wrapper
       proc_wrapper #(
         .INST_ID(i),
         .HARTID (i),
-        .memsize(memsize)
+        .MEMSIZE(MEMSIZE)
       ) u_proc_wrapper (
 `ifdef USE_POWER_PINS
         .VDD(VDD),
@@ -379,7 +378,7 @@ module chip_core #(
   );
 
   generate
-    for (i = 0; i < 32; i = i + 1) begin : gen_sbus_off
+    for (genvar i = 0; i < 32; i = i + 1) begin : gen_sbus_off
       if (!SBUS_PRESENT[i]) begin : g_off
         assign sb_s_tx_vld[i] = 1'b0;
         assign sb_s_tx[i]     = 1'b0;
@@ -473,7 +472,7 @@ module chip_core #(
 
   coremem #(
     .NUM_CORES(NUM_PROC_CORES),
-    .MEMSIZE  (memsize)
+    .MEMSIZE  (MEMSIZE)
   ) u_coremem (
     .clk_i(clk),
     .rst_n(rst_n_sync),
@@ -827,7 +826,7 @@ module chip_core #(
   assign psm1_i_fall = iob_in_fall[PSM1_PAD+:PSM1_PINS];
 
   generate
-    for (i = 0; i < JTAG_PAD; i = i + 1) begin : gen_iob
+    for (genvar i = 0; i < JTAG_PAD; i = i + 1) begin : gen_iob
       io_cell u_iob (
 `ifdef USE_POWER_PINS
         .VDD   (VDD),

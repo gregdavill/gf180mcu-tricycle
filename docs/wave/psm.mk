@@ -3,7 +3,7 @@
 PSM_RTL := $(ROOT)/src/psm/psm_pkg.sv \
 	$(filter-out %/psm_pkg.sv %/psm_mem.sv %/psm_mem_bridge.sv,$(wildcard $(ROOT)/src/psm/*.sv)) \
 	$(ROOT)/src/sbus/sbus_port.sv $(ROOT)/src/psm/psm_mem_bridge.sv $(ROOT)/src/psm/psm_mem.sv \
-	$(addprefix $(ROOT)/src/mbist/,mbist_pkg.sv mbist_cells.sv mbist_cdc.sv mbist_clkmux.sv \
+	$(addprefix $(ROOT)/src/mbist/,mbist_pkg.sv mbist_icg.sv mbist_clkor.sv mbist_sync.sv mbist_rst_sync.sv mbist_req_sync.sv mbist_clkmux.sv \
 	  mbist_engine.sv mbist_1500.sv mbist_r1w.sv mbist_r1w_wrap.sv sram_r1w.sv) \
 	$(ROOT)/ip/R1W8T_Block_128x32_m1/verilog/R1W8T_Block_128x32_m1.v \
 	$(ROOT)/ip/R1W8T_Block_128x32_m2/verilog/R1W8T_Block_128x32_m2.v \

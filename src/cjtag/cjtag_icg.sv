@@ -1,7 +1,5 @@
 // SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
-/* verilator lint_off DECLFILENAME */
-
 module cjtag_icg (
   input  logic clk,
   input  logic en,

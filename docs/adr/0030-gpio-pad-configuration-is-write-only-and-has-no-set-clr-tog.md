@@ -16,4 +16,4 @@ Software that needs a read-back of the pad configuration must keep a shadow copy
 
 ## Source
 
-src/gpio/gpio.sv (gpio_cell capture mux and update logic; module parameter GPIO_NUM)
+src/gpio/gpio_cell.sv (capture mux and update logic), src/gpio/gpio.sv (module parameter GPIO_NUM)

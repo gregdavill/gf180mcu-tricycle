@@ -19,8 +19,11 @@ meta:
 DESIGN_NAME: chip_top
 VERILOG_FILES:
 - dir::../src/mbist/mbist_pkg.sv
-- dir::../src/mbist/mbist_cells.sv
-- dir::../src/mbist/mbist_cdc.sv
+- dir::../src/mbist/mbist_icg.sv
+- dir::../src/mbist/mbist_clkor.sv
+- dir::../src/mbist/mbist_sync.sv
+- dir::../src/mbist/mbist_rst_sync.sv
+- dir::../src/mbist/mbist_req_sync.sv
 - dir::../src/mbist/mbist_clkmux.sv
 - dir::../src/mbist/mbist_1500.sv
 - dir::../src/mbist/mbist_engine.sv
@@ -32,7 +35,7 @@ VERILOG_FILES:
 - dir::../src/mbist/rom_block.sv
 - dir::../src/mbist/mbist_rom_wrap.sv
 - dir::../src/cjtag/cjtag_pkg.sv
-- dir::../src/cjtag/cjtag_cells.sv
+- dir::../src/cjtag/cjtag_icg.sv
 - dir::../src/cjtag/cjtag_esc.sv
 - dir::../src/cjtag/cjtag_bridge.sv
 - dir::../src/psm/psm_pkg.sv
@@ -71,6 +74,7 @@ VERILOG_FILES:
 - dir::../src/i2c/i2c.sv
 - dir::../src/dma/dma.sv
 - dir::../src/gpio/gpio.sv
+- dir::../src/gpio/gpio_cell.sv
 - dir::../src/servile/servile_core.v
 - dir::../src/core/boot_rom.sv
 - dir::../src/core/rom_sbus.sv

@@ -8,11 +8,11 @@ The RTL and testbenches were written by several people and agents: half the file
 
 ## Decision
 
-Verible v0.0-4318-g18044dc8 formats and style-lints every SystemVerilog file under src/ and tb/, except src/servile (vendored), the generated src/core/boot_rom.sv, and src/io/io_cell.sv and src/psm/psm_ram.sv, which Verible cannot parse.
+Verible v0.0-4318-g18044dc8 formats and style-lints every SystemVerilog file under src/ and tb/, except src/servile (vendored) and the generated src/core/boot_rom.sv. Verible parses without the preprocessor, so a macro may stand only where a whole item, statement or expression can; macros that expand to part of a port list or to an instance without a trailing semicolon are written out instead (`ifdef blocks in port lists, one instance per generate branch).
 
 - Format (.verible-format) follows the lowRISC SystemVerilog style guide: 2-space indentation, 4-space wrap, 100 columns, aligned port, parameter, net and assignment groups, case items aligned. --max_search_states is raised so the long OR-reductions in chip_core and dbg_dm format.
-- Lint (.rules.verible_lint): the default rules plus ALL_CAPS parameters, lowercase signal names (VDD, VSS, DVDD, DVSS allowed), required generate labels without a fixed prefix (g_ and gen_ labels appear in macro instance paths), always_comb and always_ff discipline, case defaults, typed parameters, one module per file, and no defparam or line continuations. explicit-begin is off: single-statement if bodies without begin/end are the house style.
-- Findings in code written before the rules are waived per file and rule in .verible-waivers and listed in TODO.md; new files get no waivers.
+- Lint (.rules.verible_lint): the default rules plus ALL_CAPS parameters, lowercase signal names (VDD, VSS, DVDD, DVSS allowed), required generate labels without a fixed prefix (g_ and gen_ labels appear in macro instance paths), always_comb and always_ff discipline, case defaults, typed parameters, one module per file, and no defparam or line continuations. always_ff blocking assignments are allowed only to variables declared in the block (waive_for_locals). Pad-pin ports of chip_top keep the template's `_PAD` suffix, which the signal rule allows. explicit-begin is off: single-statement if bodies without begin/end are the house style.
+- There are no waivers: one module per file, typed parameters (INIT_FILE is `logic [8*1024-1:0]`, because Icarus Verilog 13 cannot pass a `string` parameter on to an instance), inline genvars, a default in every case, and seeded testbench randomness without $random (sbus_tb_pkg::xorshift).
 - make format rewrites the files and re-pads section banners (ADR 0127) to column 80; make format-check and make lint-style fail on drift; the verible CI job runs both with the same Verible release.
 
 ## Consequences
@@ -21,4 +21,4 @@ Formatting is token-preserving (checked with verible-verilog-diff when introduce
 
 ## Source
 
-.verible-format, .rules.verible_lint, .verible-waivers, Makefile (format, format-check, lint-style), .github/workflows/ci.yml (verible)
+.verible-format, .rules.verible_lint, Makefile (format, format-check, lint-style), .github/workflows/ci.yml (verible)

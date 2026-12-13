@@ -101,9 +101,8 @@ module timer #(
   logic [CH-1:0] ring_bit;
 
   // -- Channel slices ---------------------------------------------------------
-  genvar c;
   generate
-    for (c = 0; c < CH; c = c + 1) begin : gen_ch
+    for (genvar c = 0; c < CH; c = c + 1) begin : gen_ch
       wire       oneshot = cfg[c][0];
       wire       inv = cfg[c][1];
       wire       cap_en = cfg[c][2];

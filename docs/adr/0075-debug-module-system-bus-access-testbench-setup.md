@@ -16,4 +16,4 @@ Changes to the window map, the s_dbg flag or the sberror encoding must be mirror
 
 ## Source
 
-tb/dbg_sba_tb.sv (crossbar setup, dmi access task, reset case)
+tb/dbg_sba_tb.sv, tb/tb_smem.sv (crossbar setup, dmi access task, reset case)

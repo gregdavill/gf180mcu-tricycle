@@ -5,15 +5,15 @@ WAVES += $(DEBUG_WAVES)
 DEBUG_JTAG_RTL := $(ROOT)/src/jtag/jtag_tap.sv $(ROOT)/src/debug/dbg_dtm.sv $(ROOT)/src/debug/dbg_dm.sv $(ROOT)/src/debug/dbg_sba.sv
 
 DEBUG_CHIP_RTL := \
-  $(addprefix $(ROOT)/src/mbist/, mbist_pkg.sv mbist_cells.sv mbist_cdc.sv mbist_clkmux.sv \
+  $(addprefix $(ROOT)/src/mbist/, mbist_pkg.sv mbist_icg.sv mbist_clkor.sv mbist_sync.sv mbist_rst_sync.sv mbist_req_sync.sv mbist_clkmux.sv \
     mbist_1500.sv mbist_engine.sv mbist_r1w.sv sram_r1w.sv mbist_r1w_wrap.sv \
     mbist_rom_engine.sv mbist_rom.sv rom_block.sv mbist_rom_wrap.sv) \
-  $(addprefix $(ROOT)/src/cjtag/, cjtag_pkg.sv cjtag_cells.sv cjtag_esc.sv cjtag_bridge.sv) \
+  $(addprefix $(ROOT)/src/cjtag/, cjtag_pkg.sv cjtag_icg.sv cjtag_esc.sv cjtag_bridge.sv) \
   $(addprefix $(ROOT)/src/psm/, psm_pkg.sv psm_ram.sv psm_fifo.sv psm_pin_in.sv psm_pin_out.sv \
     psm_in_line.sv psm_fetch.sv psm_sel.sv psm_core.sv psm_regs.sv psm.sv psm_sbus.sv) \
   $(addprefix $(ROOT)/src/, chip_core.sv jtag/jtag_tap.sv debug/dbg_dtm.sv debug/dbg_dm.sv debug/dbg_sba.sv \
     core/proc_wrapper.sv sbus/sbus_master.sv sbus/sbus_xbar.sv sbus/sbus_port.sv \
-    psm/psm_mem_bridge.sv psm/psm_mem.sv gpio/gpio.sv core/boot_rom.sv core/rom_sbus.sv \
+    psm/psm_mem_bridge.sv psm/psm_mem.sv gpio/gpio.sv gpio/gpio_cell.sv core/boot_rom.sv core/rom_sbus.sv \
     servile/servile_core.v servile/servile.v servile/servile_dbg.sv servile/servile_mux.v \
     servile/servile_arbiter.v servile/servile_rf_mem_if.v servile/serv_top.v \
     servile/serv_state.v servile/serv_decode.v servile/serv_bufreg2.v servile/serv_ctrl.v \

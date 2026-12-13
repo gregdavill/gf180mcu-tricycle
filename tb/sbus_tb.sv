@@ -1,51 +1,8 @@
-module mem_periph #(
-  parameter int SEED = 1,
-  parameter int DW   = 32,
-  parameter int AW   = 10
-) (
-  input  logic          clk,
-  rst_n,
-  stb,
-  we,
-  input  logic [   3:0] sel,
-  input  logic [AW+1:0] adr,
-  input  logic [DW-1:0] wdat,
-  output logic [DW-1:0] rdat,
-  output logic          ack,
-  output int            adr_errs
-);
-  logic   [DW-1:0] mem    [1024];
-  logic   [   3:0] wait_n;
-  integer          k;
-  initial for (k = 0; k < 1024; k++) mem[k] = DW'(k * 32'h9e3779b1 ^ SEED);
-  always_ff @(posedge clk or negedge rst_n)
-    if (!rst_n) begin
-      ack      <= 0;
-      wait_n   <= 0;
-      adr_errs <= 0;
-    end else begin
-      ack <= 0;
-      if (stb && !ack && AW > 10 && 24'(adr) >> 12 != upper(adr[11:2])) adr_errs <= adr_errs + 1;
-      if (stb && !ack) begin
-        if (wait_n == 0) begin
-          ack  <= 1;
-          rdat <= mem[adr[11:2]];
-          if (we)
-            for (int b = 0; b < DW / 8; b++) if (sel[b]) mem[adr[11:2]][b*8+:8] <= wdat[b*8+:8];
-          wait_n <= 4'($urandom % 6);
-        end else wait_n <= wait_n - 1;
-      end
-    end
-endmodule
-
-function automatic logic [11:0] upper(input logic [9:0] k);
-  return {k, 2'b00} ^ 12'h5a5;
-endfunction
-
 module sbus_tb;
+  import sbus_tb_pkg::*;
   localparam int NM = 5;
-  localparam logic [15:0] PRESENT = 16'b1011;
-  localparam logic [15:0] MEM = 16'b0010;
+  localparam logic [15:0] PRESENT = 16'b0000_0000_0000_1011;
+  localparam logic [15:0] MEM = 16'b0000_0000_0000_0010;
   localparam logic [31:0] WIN = {16'(PRESENT & MEM), 16'(PRESENT & ~MEM)};
 
   logic clk = 0, rst_n = 0;
@@ -191,7 +148,8 @@ module sbus_tb;
       .rx    (m_rx[m])
     );
 
-    integer seed, k, s2;
+    logic [31:0] seed;
+    integer k, s2;
     logic [31:0] r, expd, mask;
     logic [31:0] shadow[4][16];
     initial
@@ -200,7 +158,7 @@ module sbus_tb;
           shadow[s2][k] = ((m * 16 + k) * 32'h9e3779b1 ^ (s2 + 1)) &
               (s2 == 3 ? 32'hffff : 32'hffffffff);
 
-    always_ff @(posedge clk or negedge rst_n)
+    always @(posedge clk or negedge rst_n)
       if (!rst_n) begin
         stb <= 0;
         seed = m * 7919 + 13;
@@ -219,7 +177,8 @@ module sbus_tb;
             if (e[m] < 3) $display("m%0d adr %h got %h exp %h", m, adr, buf2, expd);
           end
         end else if (!stb) begin
-          r = $random(seed);
+          seed = xorshift(seed);
+          r    = seed;
           if (hammer) begin
             r[3:0]   = 4'h1;
             r[13:10] = 4'h0;
@@ -232,7 +191,8 @@ module sbus_tb;
             stb <= 1;
             we  <= r[7];
             sel <= r[20] ? 4'hf : r[19:16];
-            wdt = $random(seed);
+            seed = xorshift(seed);
+            wdt  = seed;
             buf2 <= wdt;
             begin
               logic [11:0] lo;
