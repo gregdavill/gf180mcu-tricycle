@@ -25,7 +25,6 @@
       lib = nixpkgs.lib;
     in
     {
-      # Outputs
       legacyPackages = nix-eda.forAllSystems (
         system:
         import nixpkgs {
@@ -51,28 +50,23 @@
         {
           default = pkgs.librelane-shell.override ({
             extra-packages = with pkgs; [
-              # Utilities
               gnumake
               gnugrep
               gawk
 
-              # Simulation
               iverilog
               verilator
 
-              # Waveform viewing
+              pkgsCross.riscv64-embedded.buildPackages.gcc
+
               gtkwave
               surfer
             ];
 
             extra-python-packages =
               ps: with ps; [
-                # For logo generation
                 pillow
               ] ++ lib.optionals (ps ? cocotb) [
-                # Verification
-                # (cocotb is only supported on some platforms due to ghdl-bin:
-                # https://github.com/fossi-foundation/nix-eda/blob/main/nix/ghdl-bin.toml)
                 cocotb
                 pytest
               ];
