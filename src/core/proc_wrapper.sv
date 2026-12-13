@@ -68,6 +68,7 @@ module proc_wrapper #(
 
     localparam aw = $clog2(memsize);
 
+    // -- Memory and halt state ------------------------------------------------
     logic [aw-1:0] proc_sram_waddr;
     logic [   7:0] proc_sram_wdata;
     logic          proc_sram_wen;
@@ -83,6 +84,7 @@ module proc_wrapper #(
     logic          mbist_mode;
     logic          held;
 
+    // -- Core reset control ---------------------------------------------------
     logic dbg_hold;
     assign held = !i_run & !(i_dbg_haltreq | dbg_hold);
 
@@ -98,6 +100,7 @@ module proc_wrapper #(
     end
     assign o_dbg_reset = core_rst;
 
+    // -- SRAM port mux --------------------------------------------------------
     always_comb begin
         if (i_cm_sel) begin
             sram_waddr = i_cm_adr;
@@ -113,6 +116,7 @@ module proc_wrapper #(
     end
     assign o_cm_rdat = sram_rdata;
 
+    // -- SBUS master ----------------------------------------------------------
     logic sram_ren;
     assign sram_ren = i_cm_sel | proc_sram_ren;
 
@@ -145,6 +149,7 @@ module proc_wrapper #(
         .rx    (m_rx)
     );
 
+    // -- Local SBUS responder -------------------------------------------------
     logic l_gnt, l_own, l_rsp, l_tx_vld, l_tx;
 
     always_ff @(posedge i_clk or negedge i_rst) begin
@@ -167,6 +172,7 @@ module proc_wrapper #(
     assign m_rx_vld  = sb_rx_vld | l_tx_vld;
     assign m_rx      = sb_rx | (l_tx && l_tx_vld);
 
+    // -- Interrupt controller -------------------------------------------------
     logic c_irq;
 
     clic u_clic (
@@ -181,6 +187,7 @@ module proc_wrapper #(
         .irq_o  (c_irq)
     );
 
+    // -- Processor core -------------------------------------------------------
     servile_core #(
         .memsize (memsize),
         .WITH_C  (1),
@@ -231,6 +238,7 @@ module proc_wrapper #(
         .o_dbg_csr_rbit    (o_dbg_csr_rbit)
     );
 
+    // -- SRAM and MBIST wrapper -----------------------------------------------
     (* keep *)
     mbist_r1w_wrap #(
         .DEPTH     (memsize),

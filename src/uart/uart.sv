@@ -21,6 +21,7 @@ module uart (
     output logic txe
 );
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, d, q, rsp_end;
     logic [ 3:0] sel_i;
     logic [11:0] adr_i;
@@ -50,6 +51,7 @@ module uart (
         .q      (q)
     );
 
+    // -- Register fields ------------------------------------------------------
     logic [15:0] div;
     logic        txie, rxie;
     logic [ 7:0] tx_hold, rx_data;
@@ -57,6 +59,7 @@ module uart (
     logic        dat_ok;
     logic        tx_run, rx_run;
 
+    // -- Register decoding ----------------------------------------------------
     wire [1:0] reg_adr = adr_i[3:2];
     wire       reg_ok = (adr_i[11:4] == '0);
     wire       bsel = sel_i[bidx[4:3]];
@@ -68,6 +71,7 @@ module uart (
 
     logic rx_done;
 
+    // -- Register writes ------------------------------------------------------
     always_ff @(posedge clk_i or negedge rst_n) begin
         if (!rst_n) begin
             ack_o  <= 1'b0;
@@ -106,6 +110,7 @@ module uart (
             tx_hold[bidx[2:0]] <= d;
     end
 
+    // -- Register read --------------------------------------------------------
     logic [15:0] rd;
     always_comb begin
         case (reg_adr)
@@ -120,6 +125,7 @@ module uart (
     assign irq_tx = txie && txe;
     assign irq_rx = rxie && (rxv || ovr);
 
+    // -- Baud generator -------------------------------------------------------
     logic [11:0] tx_cnt, rx_cnt;
     logic [ 3:0] tx_acc, rx_acc;
     logic        tx_xtra, rx_xtra;
@@ -171,6 +177,7 @@ module uart (
         end
     end
 
+    // -- Transmitter ----------------------------------------------------------
     logic [7:0] tx_sr;
     logic [3:0] tx_bits;
 
@@ -198,6 +205,7 @@ module uart (
         else if (tx_tick) tx_sr <= {1'b1, tx_sr[7:1]};
     end
 
+    // -- Receiver -------------------------------------------------------------
     logic [1:0] rx_sync;
     logic [7:0] rx_sr;
     logic [3:0] rx_bits;

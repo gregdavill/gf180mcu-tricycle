@@ -3,6 +3,7 @@
 package psm_pkg;
   /* verilator lint_off UNUSEDPARAM */
 
+  // -- Instruction encoding ---------------------------------------------------
   localparam logic [3:0] OP_JMP   = 4'h0;
   localparam logic [3:0] OP_WAIT  = 4'h1;
   localparam logic [3:0] OP_SHIFT = 4'h2;
@@ -31,6 +32,7 @@ package psm_pkg;
   localparam logic [2:0] MOV_STATUS  = 3'd6;
   localparam logic [2:0] MOV_IRQF    = 3'd7;
 
+  // -- Flag bits --------------------------------------------------------------
   localparam int unsigned F_TX_UNDERRUN = 0;
   localparam int unsigned F_RX_OVERRUN  = 1;
   localparam int unsigned F_PUSH_DROP   = 2;
@@ -38,6 +40,7 @@ package psm_pkg;
   localparam int unsigned F_ILLEGAL     = 4;
   localparam int unsigned F_CFG_LOCKED  = 5;
 
+  // -- Register addresses -----------------------------------------------------
   localparam logic [11:0] R_CTRL      = 12'h000;
   localparam logic [11:0] R_CLKCTRL   = 12'h004;
   localparam logic [11:0] R_STATUS    = 12'h008;
@@ -66,6 +69,7 @@ package psm_pkg;
 
   localparam logic [1:0] M_HALT = 2'd0, M_RUN = 2'd1, M_STALL = 2'd2;
 
+  // -- Run modes and configuration --------------------------------------------
   typedef struct packed {
     logic [15:0] div;
     logic [6:0]  wrap_bot;
@@ -100,6 +104,7 @@ package psm_pkg;
 
   /* verilator lint_on UNUSEDPARAM */
 
+  // -- Helper functions -------------------------------------------------------
   function automatic logic [5:0] width(input logic [1:0] code, input logic [1:0] wide);
     case (code)
       2'd0:    width = 6'd1;
@@ -150,6 +155,7 @@ package psm_pkg;
     seq = (p == wtop) ? wbot : p + 7'd1;
   endfunction
 
+  // -- Phase timing -----------------------------------------------------------
   function automatic logic [2:0] halves(input logic [3:0] k, input logic [15:0] j,
                                         input logic [3:0] dly, input logic is_wait,
                                         input logic [15:0] tm1, input logic [15:0] ta,
@@ -173,6 +179,7 @@ package psm_pkg;
     halves = {f, s, last};
   endfunction
 
+  // -- Sample control ---------------------------------------------------------
   function automatic logic [13:0] smp_ctrl(input logic [5:0] icnt,
                                            input logic v0, input logic [5:0] w0,
                                            input logic v1, input logic [5:0] w1,

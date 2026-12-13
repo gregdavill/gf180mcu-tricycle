@@ -50,6 +50,7 @@ module psm_mem #(
     logic [31:0] txs_data, rxs_data;
     logic        clk_o, rst_o, memwin_tx_vld, memwin_tx;
 
+    // -- PSM instance ---------------------------------------------------------
     psm_sbus #(
         .NUM_PINS   (NUM_PINS),
         .IMEM_DEPTH (128),
@@ -106,6 +107,7 @@ module psm_mem #(
         .mbist_mode(mbist)
     );
 
+    // -- Memory bridge --------------------------------------------------------
     psm_mem_bridge u_bridge (
         .clk  (clk),
         .rst_n(rst_n),

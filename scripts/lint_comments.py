@@ -39,6 +39,9 @@ ALLOWED = re.compile(
     r"SPDX-|Copyright")
 
 
+SECTION = re.compile(r"^// -- [A-Z][^-]*[^ -] -{4,}$")
+
+
 LICENCE = re.compile(r"Licensed under|WITHOUT WARRANTIES|Permission is hereby "
                      r"granted")
 
@@ -177,9 +180,12 @@ def licence_block(comments, code):
 def counted(path, text, lang):
     comments, code = scan(text, lang)
     skip = licence_block(comments, code)
+    lines = code.split("\n")
     keep = []
     for n, c in comments:
         if n in skip or ALLOWED.search(c):
+            continue
+        if SECTION.match(c) and not lines[n - 1].strip():
             continue
         if lang == "make" and c.startswith("##"):
             continue

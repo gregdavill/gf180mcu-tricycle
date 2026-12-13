@@ -28,6 +28,7 @@ module sbus_xbar #(
     output logic         s_dbg   [32]
 );
 
+    // -- Arbitration state ----------------------------------------------------
     logic [N-1:0] own [32];
     logic         busy[32];
     logic         rsp [32];
@@ -35,6 +36,7 @@ module sbus_xbar #(
     logic [  4:0] win [N];
     always_comb for (int m = 0; m < N; m++) win[m] = {m_mem[m], m_idx[m]};
 
+    // -- Grant selection ------------------------------------------------------
     always_comb begin
         for (int s = 0; s < 32; s++) begin
             logic [N-1:0] r, hi, pick;
@@ -48,6 +50,7 @@ module sbus_xbar #(
         end
     end
 
+    // -- Ownership tracking ---------------------------------------------------
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             for (int s = 0; s < 32; s++) begin
@@ -78,6 +81,7 @@ module sbus_xbar #(
         end
     end
 
+    // -- Response routing -----------------------------------------------------
     always_comb begin
         for (int s = 0; s < 32; s++) begin
             s_rx_vld[s] = 1'b0;

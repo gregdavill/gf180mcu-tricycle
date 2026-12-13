@@ -29,6 +29,7 @@ module dbg_sba (
     input  wire        m_rx
 );
 
+    // -- Register map ---------------------------------------------------------
     localparam logic [6:0] A_SBCS = 7'h38, A_SBADDRESS0 = 7'h39, A_SBDATA0 = 7'h3c;
 
     localparam logic [2:0] E_NONE = 3'd0, E_ADDR = 3'd2, E_ALIGN = 3'd3, E_SIZE = 3'd4,
@@ -43,6 +44,7 @@ module dbg_sba (
     } state_t;
     state_t state;
 
+    // -- Control registers ----------------------------------------------------
     logic        busyerror, readonaddr, autoinc, readondata;
     logic [ 2:0] access, sberror;
     logic        we;
@@ -50,6 +52,7 @@ module dbg_sba (
     logic [31:0] addr;
     logic [31:0] data;
 
+    // -- Register decode ------------------------------------------------------
     wire busy = (state != S_IDLE);
 
     assign hit = (req_addr == A_SBCS) || (req_addr == A_SBADDRESS0) || (req_addr == A_SBDATA0);
@@ -86,6 +89,7 @@ module dbg_sba (
     logic _unused;
     assign _unused = &{1'b0, a_new[15:2]};
 
+    // -- Register readback ----------------------------------------------------
     always_ff @(posedge clk) begin
         if (dmi_req) begin
             case (req_addr)
@@ -96,6 +100,7 @@ module dbg_sba (
         end
     end
 
+    // -- SBUS request ---------------------------------------------------------
     assign m_mem = addr[31] && !addr[30];
     assign m_idx = m_mem ? addr[27:24] : addr[15:12];
     assign m_req = (state == S_REQ);
@@ -116,6 +121,7 @@ module dbg_sba (
     wire        dat_ph = (cnt >= hlen);
     assign m_tx = m_tx_vld && (dat_ph ? data[0] : hdr[cnt[4:0]]);
 
+    // -- Data alignment -------------------------------------------------------
     wire [1:0] lane = (access[1:0] == 2'd0) ? addr[1:0] :
                       (access[1:0] == 2'd1) ? {addr[1], 1'b0} : 2'd0;
     wire [5:0] rot_last = {1'b0, lane, 3'b000} - 6'd1;
@@ -131,6 +137,7 @@ module dbg_sba (
 
     wire [31:0] addr_inc = addr + (32'd1 << access[1:0]);
 
+    // -- Completion logic -----------------------------------------------------
     logic done;
     logic fail;
     logic [2:0] fail_err;
@@ -162,6 +169,7 @@ module dbg_sba (
         end
     end
 
+    // -- State machine --------------------------------------------------------
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             busyerror  <= 1'b0;
@@ -231,6 +239,7 @@ module dbg_sba (
         end
     end
 
+    // -- Address and data update ----------------------------------------------
     always_ff @(posedge clk) begin
         if (deact) begin
             addr <= '0;

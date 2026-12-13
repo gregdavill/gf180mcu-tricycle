@@ -42,6 +42,7 @@ module psm_in_line #(
   output logic          pending
 );
 
+  // -- State registers --------------------------------------------------------
   logic               sreq_v_q, sreq_ddr_q, sreq_ins1_q;
   logic [1:0]         sreq_aux_q, sreq_w_q;
   logic [3:0]         lf_v_q, lr_v_q;
@@ -59,6 +60,7 @@ module psm_in_line #(
   logic [2:0]         sdel;
   logic [1:0]         si;
 
+  // -- Sample scheduling ------------------------------------------------------
   always_comb begin
     n_sreq_v    = sreq_v_q;
     n_sreq_ddr  = sreq_ddr_q;
@@ -128,6 +130,7 @@ module psm_in_line #(
     end
   end
 
+  // -- Counter control --------------------------------------------------------
   logic       ins_r0;
   logic [5:0] ic_dec, w_f1, w_r1, w_f0, w_r0;
   logic [1:0] nr_w1;
@@ -147,6 +150,7 @@ module psm_in_line #(
   assign ctl_clr_dec  = psm_pkg::smp_ctrl(ic_dec, 1'b0, 6'd0, 1'b0, 6'd0, cfg.autopush, cfg.push_thr);
   assign ctl_clr_hold = psm_pkg::smp_ctrl(icnt, 1'b0, 6'd0, 1'b0, 6'd0, cfg.autopush, cfg.push_thr);
 
+  // -- Register update --------------------------------------------------------
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       sreq_v_q    <= 1'b0;

@@ -27,6 +27,7 @@ module coremem #(
 
     localparam int unsigned AW = $clog2(MEMSIZE);
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, d, q;
     logic [ 3:0] sel_i;
     logic [11:0] adr_i;
@@ -56,12 +57,14 @@ module coremem #(
         .q      (q)
     );
 
+    // -- Data register --------------------------------------------------------
     logic [31:0] dat_i, dat_o;
     always_ff @(posedge clk_i) begin
         if (wbeat) dat_i <= {d, dat_i[31:1]};
     end
     assign q = dat_o[beat];
 
+    // -- Byte sequencing ------------------------------------------------------
     logic       busy;
     logic [2:0] bidx;
     logic       pend;
@@ -85,6 +88,7 @@ module coremem #(
 
     wire last = we_i ? (bsel == 2'd3) : bidx[2];
 
+    // -- Beat control ---------------------------------------------------------
     always_ff @(posedge clk_i or negedge rst_n) begin
         if (!rst_n) begin
             busy  <= 1'b0;

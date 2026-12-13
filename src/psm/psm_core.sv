@@ -66,6 +66,7 @@ module psm_core #(
   output logic [XW-1:0]  dbg_steps
 );
 
+  // -- State registers --------------------------------------------------------
   localparam int unsigned DEPTH = FIFO_DEPTH;
   localparam int unsigned PB    = $clog2(NP);
 
@@ -97,6 +98,7 @@ module psm_core #(
   logic           rxw_v_q, rxw_pp_q;
   logic [31:0]    rxw_q;
 
+  // -- Input sampling ---------------------------------------------------------
   logic [NP-1:0]  rstream, rrot, frot;
   logic [31:0]    ir_next;
   logic           ir_v, jpin;
@@ -111,6 +113,7 @@ module psm_core #(
     .pin_i_rise, .pin_i_fall, .rstream, .rrot, .frot
   );
 
+  // -- Clock phase timing -----------------------------------------------------
   logic [15:0] t_m1, t_a, t_b, t_c;
   always_ff @(posedge clk) begin
     t_m1 <= cfg.div - 16'd1;
@@ -119,6 +122,7 @@ module psm_core #(
     t_c  <= (cfg.div - 16'd1) >> 1;
   end
 
+  // -- Receive path -----------------------------------------------------------
   logic           decide;
   logic [CW:0]    rxc0;
   logic [2:0]     rx_lt;
@@ -198,6 +202,7 @@ module psm_core #(
     end
   end
 
+  // -- Receive hold or decide -------------------------------------------------
   logic [31:0] h_isr;
   logic [5:0]  h_icnt;
   logic        h_rxw_v, h_room;
@@ -219,6 +224,7 @@ module psm_core #(
   assign d_overrun = decide && r_overrun;
   assign d_flush   = decide && r_flush;
 
+  // -- Instruction execute ----------------------------------------------------
   logic [PCW-1:0] e_pc;
   logic           e_cur_v, e_cur_forced, e_step_busy, e_wait, e_wait_armed, e_irq_set, e_pre;
   logic [3:0]     e_k, e_dly;
@@ -557,6 +563,7 @@ module psm_core #(
     end
   end
 
+  // -- Next state selection ---------------------------------------------------
   logic           prst, begin_ok, pr_push;
   logic [3:0]     c_k;
   logic [15:0]    c_j;
@@ -697,6 +704,7 @@ module psm_core #(
   assign rx_push  = (rxw_v_q && !rxw_pp_q) || d_flush;
   assign rx_wdata = rxw_q;
 
+  // -- Soft reset and FIFO levels ---------------------------------------------
   logic soft_rst;
   assign soft_rst = restart || (decide && n_in_rst);
 
@@ -707,6 +715,7 @@ module psm_core #(
     for (int k = 0; k < 3; k++) rx_depth_lt[k] = DEPTH > k;
   end
 
+  // -- Selection stage --------------------------------------------------------
   logic [PCW-1:0] f_pc;
   logic [XW-1:0]  f_x, f_y;
   logic [5:0]     f_ocnt;
@@ -736,6 +745,7 @@ module psm_core #(
   logic forced_d;
   assign forced_d = xmode_next || (nx_cur_v ? nx_cur_forced : exec_v_next);
 
+  // -- Input line -------------------------------------------------------------
   psm_in_line #(.XY_WIDTH(XY_WIDTH)) u_in_line (
     .clk, .rst_n, .cfg,
     .decide, .clear(soft_rst || xmode), .xmode_next,
@@ -747,6 +757,7 @@ module psm_core #(
     .ap0, .ap1, .cnt0, .cnt1, .pending
   );
 
+  // -- Pin outputs ------------------------------------------------------------
   logic [NP-1:0] n_pin_r, n_pin_f, n_pindir;
   psm_pin_out #(.NUM_PINS(NP)) u_pin_out (
     .cfg, .pin_r(s_pin_r), .pin_f(pin_f_q), .pindir(pindir_q),
@@ -755,6 +766,7 @@ module psm_core #(
     .n_pin_r, .n_pin_f, .n_pindir, .pin_o_rise, .pin_o_fall, .pin_oe
   );
 
+  // -- Instruction fetch ------------------------------------------------------
   psm_fetch #(.IMEM_DEPTH(IMEM_DEPTH), .XY_WIDTH(XY_WIDTH)) u_fetch (
     .clk, .rst_n, .cfg,
     .en, .restart, .soft_rst(f_soft_rst), .pc(pc_q), .pc_next(f_pc), .mov_pc(f_mov_pc),
@@ -764,6 +776,7 @@ module psm_core #(
     .ir_next, .ir_v, .jpin
   );
 
+  // -- Register update --------------------------------------------------------
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       pc_q         <= '0;
@@ -860,6 +873,7 @@ module psm_core #(
     end
   end
 
+  // -- Receive and instruction registers --------------------------------------
   always_ff @(posedge clk) rxw_q <= n_rxw;
 
   always_ff @(posedge clk) instr_q <= forced_d ? exec_word_next : ir_next;

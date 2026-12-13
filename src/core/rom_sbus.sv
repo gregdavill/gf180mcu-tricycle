@@ -25,6 +25,7 @@ module rom_sbus #(
     output logic mbist_mode
 );
 
+    // -- SBUS port ------------------------------------------------------------
     logic        stb_i, we_i, ack_o, q;
     logic [11:0] adr_i;
     logic [ 4:0] beat;
@@ -53,6 +54,7 @@ module rom_sbus #(
         .q      (q)
     );
 
+    // -- Read sequencing ------------------------------------------------------
     logic [31:0] dat;
     logic [ 7:0] rdt;
     logic [ 1:0] bsel;
@@ -92,6 +94,7 @@ module rom_sbus #(
         if (rd) dat <= {rdt, dat[31:8]};
     end
 
+    // -- Boot ROM -------------------------------------------------------------
     boot_rom #(
         .INST_ID(INST_ID)
     ) u_rom (

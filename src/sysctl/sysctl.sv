@@ -25,6 +25,7 @@ module sysctl #(
     output logic wdt_rst
 );
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, d, q;
     logic [ 3:0] sel_i;
     logic [11:0] adr_i;
@@ -54,6 +55,7 @@ module sysctl #(
         .q      (q)
     );
 
+    // -- Register map ---------------------------------------------------------
     localparam logic [9:0] RUN = 10'h0;
     localparam logic [9:0] INFO = 10'h1;
     localparam logic [9:0] RUN_SET = 10'h2;
@@ -66,6 +68,7 @@ module sysctl #(
     localparam logic [9:0] WDT_STAT = 10'hB;
     localparam logic [9:0] RSTCAUSE = 10'hC;
 
+    // -- Register decoding ----------------------------------------------------
     wire [9:0] reg_adr = adr_i[11:2];
     wire wb_active = stb_i && !ack_o;
 
@@ -96,6 +99,7 @@ module sysctl #(
         end
     end
 
+    // -- Watchdog -------------------------------------------------------------
     localparam logic [7:0] KEY = 8'h5A;
     localparam logic [15:0] KICK = 16'hA5C3;
 
@@ -153,6 +157,7 @@ module sysctl #(
 
     assign irq_wdt = wd_en && wd_irqen && (wd_cnt < {1'b0, wd_load[15:1]});
 
+    // -- Reset cause ----------------------------------------------------------
     wire cause_clr = go_wr && reg_adr == RSTCAUSE;
     always_ff @(posedge clk_i or negedge rst_n_por) begin
         if (!rst_n_por) begin
@@ -168,6 +173,7 @@ module sysctl #(
     end
     assign wdt_rst = pulse != 5'd0;
 
+    // -- Register read --------------------------------------------------------
     logic [31:0] rd;
     always_comb begin
         case (reg_adr)

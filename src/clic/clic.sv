@@ -17,6 +17,7 @@ module clic (
     output logic irq_o
 );
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, bd;
     logic [ 3:0] sel_i;
     logic [11:0] adr12;
@@ -56,6 +57,7 @@ module clic (
         if (rbeat) dat_i <= {1'b0, dat_i[31:1]};
     end
 
+    // -- Source index ---------------------------------------------------------
     logic [4:0] idx_q;
     wire  [4:0] cur = irq_sof ? 5'd0 : idx_q;
     wire        first = (cur == 5'd0);
@@ -68,6 +70,7 @@ module clic (
 
     wire ipb = first ? swi : irq_ser;
 
+    // -- Register decoding ----------------------------------------------------
     wire [5:0] word = adr_i[7:2];
     wire       src_acc = stb_i && (word < 6'd32);
     wire       map_acc = stb_i && (word == 6'h20 || word == 6'h21);
@@ -88,6 +91,7 @@ module clic (
     assign sh_o  = pass && map_acc;
     assign sd_o  = (word == 6'h20) ? ie[0] : ipb;
 
+    // -- Pending capture ------------------------------------------------------
     logic ip_cap, ie_cap;
 
     always_ff @(posedge clk_i or negedge rst_n) begin
@@ -133,6 +137,7 @@ module clic (
         end
     end
 
+    // -- Interrupt output -----------------------------------------------------
     always_comb begin
         if (word < 6'd32) dat_o = {8'hff, 8'hc0, 7'd0, ie_cap, 7'd0, ip_cap};
         else if (word == 6'h22) dat_o = nxt_v ? {27'd0, nxt} : 32'hffff_ffff;

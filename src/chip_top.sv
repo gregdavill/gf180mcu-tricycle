@@ -6,6 +6,7 @@
 `include "generated_defines.svh"
 `include "slot_defines.svh"
 
+// -- Cell library selection ---------------------------------------------------
 `ifdef SRAM_gf180mcu_ocd_ip_sram
 `define gf180mcu_xxx_ip_sram__sram512x8m8wm1 gf180mcu_ocd_ip_sram__sram512x8m8wm1
 `else
@@ -54,6 +55,7 @@ module chip_top #(
     inout  wire [NUM_BIDIR_PADS-1:0] bidir_PAD
 );
 
+    // -- Pad nets -------------------------------------------------------------
     wire clk_PAD2CORE;
     wire rst_n_PAD2CORE;
 
@@ -66,6 +68,7 @@ module chip_top #(
     wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_PU;
     wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_PD;
 
+    // -- Power pads -----------------------------------------------------------
     `ifdef USE_POWER_PINS
     `ifdef PAD_gf180mcu_fd_io
     assign VDD = DVDD;
@@ -120,6 +123,7 @@ module chip_top #(
     end
     endgenerate
 
+    // -- Clock and reset pads -------------------------------------------------
     (* keep *)
     `gf180mcu_xxx_io__in_s clk_pad (
         `ifdef USE_POWER_PINS
@@ -152,6 +156,7 @@ module chip_top #(
         .PD     (1'b0)
     );
 
+    // -- Bidirectional pads ---------------------------------------------------
     generate
     for (genvar i=0; i<NUM_BIDIR_PADS; i++) begin : bidir
         (* keep *)
@@ -178,6 +183,7 @@ module chip_top #(
     end
     endgenerate
 
+    // -- Core -----------------------------------------------------------------
     chip_core #(
         .NUM_BIDIR_PADS  (NUM_BIDIR_PADS)
     ) u_chip_core (
@@ -199,6 +205,7 @@ module chip_top #(
         .bidir_pd   (bidir_CORE2PAD_PD)
     );
     
+    // -- Identification and logo macros ---------------------------------------
     (* keep *) gf180mcu_ws_ip__qrcode_id qrcode_id ();
     (* keep *) gf180mcu_ws_ip__shuttle_id shuttle_id ();
     (* keep *) gf180mcu_ws_ip__project_id project_id ();

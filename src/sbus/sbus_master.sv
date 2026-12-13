@@ -32,6 +32,7 @@ module sbus_master (
     input  wire        rx
 );
 
+    // -- State and counters ---------------------------------------------------
     typedef enum logic [2:0] {
         IDLE,
         REQ,
@@ -45,6 +46,7 @@ module sbus_master (
     logic [5:0] cnt;
     logic       fetch;
 
+    // -- Address decode -------------------------------------------------------
     wire reg_win = (wb_adr[31:16] == 16'h4000);
     wire mem_win = (wb_adr[31:28] == 4'h8);
     wire loc_win = (wb_adr[31:12] == 20'hC0000);
@@ -59,6 +61,7 @@ module sbus_master (
     assign wb_err = (state == ERR);
     assign idle = (state == IDLE);
 
+    // -- Serial transmit and receive ------------------------------------------
     wire [26:0] hdr = {wb_adr[23:2], wb_sel, wb_we};
     wire [ 5:0] hlen = mem ? 6'd27 : 6'd15;
     wire        dat_ph = (cnt >= hlen);
@@ -72,6 +75,7 @@ module sbus_master (
     end
     assign sd = rx;
 
+    // -- Transaction state machine --------------------------------------------
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             state <= IDLE;

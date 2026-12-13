@@ -24,6 +24,7 @@ module timer #(
 
     localparam int BW = $clog2(W);
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, bd, q_o;
     logic [ 3:0] sel_i;
     logic [ 4:0] bidx;
@@ -63,6 +64,7 @@ module timer #(
         if (rbeat) dat_i <= {1'b0, dat_i[15:1]};
     end
 
+    // -- Bit serial timing ----------------------------------------------------
     logic [BW-1:0] bitc;
     wire           first = (bitc == '0);
     wire           last = (bitc == BW'(W - 1));
@@ -80,6 +82,7 @@ module timer #(
         end
     end
 
+    // -- Register decoding ----------------------------------------------------
     wire [1:0] reg_sel = adr_i[3:2];
     wire [3:0] page = adr_i[7:4];
     wire       ch_page = (page != 4'd0) && (32'(page) <= CH);
@@ -97,6 +100,7 @@ module timer #(
     logic [  10:0] cfg     [CH];
     logic [CH-1:0] ring_bit;
 
+    // -- Channel slices -------------------------------------------------------
     genvar c;
     generate
         for (c = 0; c < CH; c = c + 1) begin : gen_ch
@@ -180,6 +184,7 @@ module timer #(
         end
     endgenerate
 
+    // -- Register access ------------------------------------------------------
     always_comb begin
         sd_o = 1'b0;
         for (int i = 0; i < CH; i++) if (page == 4'(i + 1)) sd_o = ring_bit[i];
@@ -219,6 +224,7 @@ module timer #(
 
     assign irq_o = wrap_f | cap_f;
 
+    // -- Time compare ---------------------------------------------------------
     logic [31:0] time_q, time_snap, tcmp;
     logic        tcmp_f;
     wire         tcmp_wr = wbeat && time_page && reg_sel == 2'd1 && sel_i[bidx[4:3]];

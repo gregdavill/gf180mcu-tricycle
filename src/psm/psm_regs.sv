@@ -91,6 +91,7 @@ module psm_regs #(
   logic _unused;
   assign _unused = ^{reg_addr[1:0], mem_addr[1:0], dbg_x, dbg_y, dbg_steps};
 
+  // -- Register fields --------------------------------------------------------
   logic        en_q, tx_src_q, rx_snk_q, step_q, exec_v_q, halt_ill_q, xmode_q;
   logic [31:0] exec_q;
   logic [1:0]  clk_src_q;
@@ -105,6 +106,7 @@ module psm_regs #(
   logic        mw_hdr_q;
   logic [1:0]  irq_q;
 
+  // -- Config decoding --------------------------------------------------------
   always_comb begin
     cfg.div         = (div_q == '0) ? 16'd1 : div_q;
     cfg.wrap_bot    = execctrl_q[6:0];
@@ -137,6 +139,7 @@ module psm_regs #(
     cfg.sync_bypass = 32'(byp_q);
   end
 
+  // -- Access decoding --------------------------------------------------------
   logic        busy, locked, is_imem, wr, rd, commit;
   logic [11:0] ra;
   logic        reg_tx_push, reg_rx_pop, lock_flag;
@@ -148,6 +151,7 @@ module psm_regs #(
   assign wr      = reg_req && reg_we;
   assign rd      = reg_req && !reg_we;
 
+  // -- Access acknowledge -----------------------------------------------------
   always_comb begin
     reg_ack     = 1'b1;
     reg_tx_push = 1'b0;
@@ -171,6 +175,7 @@ module psm_regs #(
   assign imem_a1 = reg_addr[PCW+1:2];
   assign imem_d1 = reg_wdata;
 
+  // -- Config lock ------------------------------------------------------------
   always_comb begin
     lock_flag = 1'b0;
     if (commit && wr && !is_imem) begin
@@ -185,6 +190,7 @@ module psm_regs #(
     if (commit && rd && !is_imem && ra == psm_pkg::R_RXF) lock_flag = rx_snk_q;
   end
 
+  // -- Control writes ---------------------------------------------------------
   logic ctrl_wr, wr_ok;
   assign ctrl_wr = commit && wr && !is_imem && ra == psm_pkg::R_CTRL;
   assign wr_ok   = commit && wr && !is_imem && !lock_flag;
@@ -208,6 +214,7 @@ module psm_regs #(
   assign irqf_set = (wr_ok && ra == psm_pkg::R_IRQF_SET) ? reg_wdata[7:0] : '0;
   assign irqf_clr = (wr_ok && ra == psm_pkg::R_IRQF) ? reg_wdata[7:0] : '0;
 
+  // -- Register reads ---------------------------------------------------------
   always_comb begin
     reg_rdata = '0;
     if (is_imem) reg_rdata = imem_q2;
@@ -246,6 +253,7 @@ module psm_regs #(
     end
   end
 
+  // -- Memory window ----------------------------------------------------------
   logic mw_tx_push, mw_rx_pop, mw_lock;
   logic [31:0] mw_tx_data;
 
@@ -296,6 +304,7 @@ module psm_regs #(
     assign mw_tx_data = '0;
   end
 
+  // -- FIFO handshakes --------------------------------------------------------
   assign txs_ready = tx_src_q && tx_used < CW'(DEPTH);
   assign rxs_valid = rx_snk_q && rx_avail != '0;
   assign rxs_data  = rx_head;
@@ -307,6 +316,7 @@ module psm_regs #(
   assign tx_dreq = tx_used <= CW'(tx_thr_q);
   assign rx_dreq = rx_avail >= CW'(rx_thr_q);
 
+  // -- Register writes --------------------------------------------------------
   logic [4:0] cause;
   assign cause = {|flags_q, rx_avail >= CW'(rx_thr_q), tx_used <= CW'(tx_thr_q), irqf[1:0]};
   assign irq_o = irq_q;

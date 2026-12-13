@@ -37,6 +37,7 @@ module io_cell #(
         .CLK(clk), .D(oe), .RN(rst_n), .SN(1'b1), .Q(pad_oe)
     );
 
+    // -- Pad cells ------------------------------------------------------------
     generate
         if (DDR_OUT) begin : g_oddr
             wire q_rise, q_fall, fall_r, d_rise, d_fall;

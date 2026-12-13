@@ -37,6 +37,7 @@ module mbist_1500 #(
 
   localparam logic [INFO_W-1:0] INFO = {INST_ID[7:0], AW[3:0], WIDTH[7:0]};
 
+  // -- Wrapper registers ------------------------------------------------------
   logic [mbist_pkg::WIR_W-1:0] wir_sr, wir;
   logic                        wby;
   logic [SR_W-1:0]             sr, sr_nx;
@@ -57,6 +58,7 @@ module mbist_1500 #(
     if (sel_exp)  sr_nx[EXPW1-1]  = wsi;
   end
 
+  // -- Shift and capture ------------------------------------------------------
   always_ff @(posedge wrck or negedge wrstn) begin
     if (!wrstn) begin
       wir_sr <= '0;
@@ -89,6 +91,7 @@ module mbist_1500 #(
     end
   end
 
+  // -- Update registers -------------------------------------------------------
   always_ff @(negedge wrck or negedge wrstn) begin
     if (!wrstn) begin
       wir       <= mbist_pkg::WS_BYPASS;
@@ -104,6 +107,7 @@ module mbist_1500 #(
     end
   end
 
+  // -- Expected signature -----------------------------------------------------
   if (EXP_W > 0 && EXP_LOAD) begin : g_exp
     always_ff @(negedge wrck or negedge wrstn)
       if (!wrstn)                   exp <= EXP_RST;
@@ -112,6 +116,7 @@ module mbist_1500 #(
     assign exp = EXP_RST;
   end
 
+  // -- Wrapper serial output --------------------------------------------------
   always_comb begin
     if (select_wir)   wso = wir_sr[0];
     else if (sel_byp) wso = wby;

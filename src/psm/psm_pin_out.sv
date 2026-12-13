@@ -31,6 +31,7 @@ module psm_pin_out #(
   output logic [NP-1:0] pin_oe
 );
 
+  // -- Rotation ---------------------------------------------------------------
   function automatic logic [NP-1:0] rotl(input logic [NP-1:0] x, input logic [PB-1:0] n);
     /* verilator lint_off UNUSEDSIGNAL */
     logic [2*NP-1:0] dd;
@@ -39,6 +40,7 @@ module psm_pin_out #(
     rotl = dd[2*NP-1:NP];
   endfunction
 
+  // -- Pin writes -------------------------------------------------------------
   logic [NP-1:0] mask, fr, ff, wm, wr, wf, w_pin_r;
   always_comb begin
     for (int j = 0; j < NP; j++) begin
@@ -60,6 +62,7 @@ module psm_pin_out #(
     n_pin_r  = hold_f ? n_pin_f : w_pin_r;
   end
 
+  // -- Output lanes -----------------------------------------------------------
   logic [NP-1:0] o_r, o_f, o_e;
   logic          lr, lf;
   logic [4:0]    lpin;

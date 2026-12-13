@@ -31,6 +31,7 @@ module cjtag_bridge #(
   logic [ACT_CW-1:0]        act_cnt;
   logic                     act_ok;
 
+  // -- Escape detection -------------------------------------------------------
   localparam logic [ESC_W:0] E_DESEL = (ESC_W+1)'(cjtag_pkg::ESC_DESEL),
                              E_SEL   = (ESC_W+1)'(cjtag_pkg::ESC_SEL),
                              E_RST   = (ESC_W+1)'(cjtag_pkg::ESC_RST);
@@ -51,6 +52,7 @@ module cjtag_bridge #(
   assign esc_sel  = esc && !esc_rst && (edges >= E_SEL);
   assign esc_live = edges_live >= E_DESEL;
 
+  // -- Protocol state machine -------------------------------------------------
   always_ff @(posedge tckc or negedge rst_n) begin
     if (!rst_n) begin
       st      <= ST_OFFLINE;
@@ -98,6 +100,7 @@ module cjtag_bridge #(
     end
   end
 
+  // -- TCK and TMSC output ----------------------------------------------------
   assign online = (st == ST_ONLINE);
 
   logic tck_en;

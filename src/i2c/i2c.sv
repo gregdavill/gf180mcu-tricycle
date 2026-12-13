@@ -20,6 +20,7 @@ module i2c (
     output logic busy
 );
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, d, q, rsp_end;
     logic [ 3:0] sel_i;
     logic [11:0] adr_i;
@@ -49,6 +50,7 @@ module i2c (
         .q      (q)
     );
 
+    // -- Register fields ------------------------------------------------------
     logic       ie, done, nack, al, held, to, bbusy;
     logic [7:0] div;
     logic [7:0] tout;
@@ -56,6 +58,7 @@ module i2c (
     logic       c_start, c_write, c_read, c_stop, c_nack;
     logic       dat_ok;
 
+    // -- Register decoding ----------------------------------------------------
     wire [1:0] reg_adr = adr_i[3:2];
     wire       reg_ok = (adr_i[11:4] == '0);
     wire       bsel = sel_i[bidx[4:3]];
@@ -79,6 +82,7 @@ module i2c (
     logic [13:0] tc;
     logic        stall_q;
 
+    // -- Bus conditions -------------------------------------------------------
     wire bus_start = scl && scl_s[0] && sda && !sda_s[0];
     wire bus_stop  = scl && scl_s[0] && !sda && sda_s[0];
     wire scl_edge  = scl ^ scl_s[0];
@@ -96,6 +100,7 @@ module i2c (
     wire t_out = stall && tout != 8'd0 && tc[13:6] == tout;
     wire sample = q_end && step == S_BIT && ph == 2'd1;
 
+    // -- Transfer engine ------------------------------------------------------
     always_ff @(posedge clk_i or negedge rst_n) begin
         if (!rst_n) begin
             ack_o   <= 1'b0;
@@ -257,6 +262,7 @@ module i2c (
         else if (sample && !ack_b) sr <= {sr[6:0], sda};
     end
 
+    // -- Register read --------------------------------------------------------
     logic [15:0] rd;
     always_comb begin
         case (reg_adr)
@@ -268,6 +274,7 @@ module i2c (
     end
     assign q = reg_ok && !bidx[4] && rd[bidx[3:0]];
 
+    // -- Interrupts -----------------------------------------------------------
     assign irq = ie && done;
 
     logic _unused;

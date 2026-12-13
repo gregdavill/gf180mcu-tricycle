@@ -24,6 +24,7 @@ module gram #(
     output logic wso
 );
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, d, q;
     logic [ 3:0] sel_i;
     logic [11:0] adr_i;
@@ -53,6 +54,7 @@ module gram #(
         .q      (q)
     );
 
+    // -- Read data ------------------------------------------------------------
     logic [31:0] dat;
     assign q = dat[beat];
 
@@ -80,6 +82,7 @@ module gram #(
         end
     end
 
+    // -- Access control -------------------------------------------------------
     wire go = stb_i && !ack_o && !busy;
 
     logic [4:0] ws;

@@ -34,6 +34,7 @@ module gpio #(
 
     localparam int W = GPIO_NUM;
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, s_d_i, s_q_o;
     logic [ 3:0] sel_i;
     logic [11:0] adr_i;
@@ -64,6 +65,7 @@ module gpio #(
     );
     wire s_sh_i = wbeat || rbeat;
 
+    // -- Register decoding ----------------------------------------------------
     wire [9:0] word = adr_i[11:2];
     logic [3:0] rsel;
     logic       known;
@@ -100,6 +102,7 @@ module gpio #(
         else ack_o <= go;
     end
 
+    // -- Capture chain --------------------------------------------------------
     logic [W:0] chain;
     assign chain[W] = s_d_i;
     assign s_q_o    = known && chain[0];
@@ -141,6 +144,7 @@ module gpio #(
         end
     endgenerate
 
+    // -- Read data ------------------------------------------------------------
     always_comb begin
         irq_o = '0;
         for (int i = 0; i < W; i++)
@@ -182,6 +186,7 @@ module gpio_cell #(
     output logic [1:0] line
 );
 
+    // -- Output and direction -------------------------------------------------
     logic r_out, r_dir;
 
     function automatic logic apply(input logic r, input logic d, input logic [1:0] o);
@@ -233,6 +238,7 @@ module gpio_cell #(
         end
     end
 
+    // -- Interrupt detect -----------------------------------------------------
     logic [1:0] mode;
     logic       inv, prev;
     wire        cfg_wr = upd && so && (rsel == 4'd9);
@@ -258,6 +264,7 @@ module gpio_cell #(
         end
     end
 
+    // -- Pad control ----------------------------------------------------------
     assign out    = alt ? alt_out : r_out;
     assign dir    = alt ? alt_dir : r_dir;
     assign alt_in = alt && pin_in;

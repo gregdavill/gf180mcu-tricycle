@@ -68,6 +68,7 @@ module psm #(
   output logic          mbist_mode
 );
 
+  // -- Parameter checks -------------------------------------------------------
   if (NP != 8 && NP != 16 && NP != 32) begin : g_bad_pins
     $error("psm: NUM_PINS must be 8, 16 or 32");
   end
@@ -81,6 +82,7 @@ module psm #(
   logic _unused;
   assign _unused = ^{pin_raw, clk_ext};
 
+  // -- Internal nets ----------------------------------------------------------
   psm_pkg::cfg_t            cfg;
   logic            en, xmode, exec_v_next, xmode_next, decide_next, step, restart, exec_take, exec_busy, illegal_halt, stalled;
   logic [31:0]     exec_word_next;
@@ -99,6 +101,7 @@ module psm #(
   logic [31:0]     dbg_osr, dbg_isr;
   logic [5:0]      dbg_ocnt, dbg_icnt;
 
+  // -- Registers --------------------------------------------------------------
   psm_regs #(
     .NUM_PINS(NUM_PINS), .IMEM_DEPTH(IMEM_DEPTH), .FIFO_DEPTH(FIFO_DEPTH),
     .XY_WIDTH(XY_WIDTH), .WITH_DBG(WITH_DBG), .WITH_MEMWIN(WITH_MEMWIN),
@@ -118,6 +121,7 @@ module psm #(
     .rx_pop, .rx_avail, .rx_head, .rx_flush
   );
 
+  // -- Core -------------------------------------------------------------------
   psm_core #(
     .NUM_PINS(NUM_PINS), .IMEM_DEPTH(IMEM_DEPTH), .FIFO_DEPTH(FIFO_DEPTH),
     .XY_WIDTH(XY_WIDTH)
@@ -133,6 +137,7 @@ module psm #(
     .dbg_x, .dbg_y, .dbg_osr, .dbg_isr, .dbg_ocnt, .dbg_icnt, .dbg_steps
   );
 
+  // -- Memories and FIFOs -----------------------------------------------------
   logic       ws_imem_tx, ws_tx_rx;
   logic [2:0] mbist_on;
   assign mbist_mode = |mbist_on;

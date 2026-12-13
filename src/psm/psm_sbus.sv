@@ -60,6 +60,7 @@ module psm_sbus #(
   output logic          mbist_mode
 );
 
+  // -- Register port ----------------------------------------------------------
   logic        r_stb, r_we, r_wbeat, r_d, r_rbeat, r_rsp_end, r_ack;
   logic [3:0]  r_sel;
   logic [11:0] r_adr;
@@ -82,6 +83,7 @@ module psm_sbus #(
     if (r_stb && r_ack && !r_we) r_buf <= r_rdata;
   end
 
+  // -- Memory port ------------------------------------------------------------
   logic        m_stb, m_we, m_wbeat, m_d, m_rbeat, m_rsp_end, m_ack;
   logic [3:0]  m_sel;
   logic [23:0] m_adr;
@@ -109,6 +111,7 @@ module psm_sbus #(
     assign _unused_mem = ^{mem_rx_vld, mem_rx, m_ack, m_rdata, m_wbeat, m_d, m_bidx};
   end
 
+  // -- Timeout watchdog -------------------------------------------------------
   logic [11:0] wait_cnt;
   logic        to_f;
   wire         r_wait = r_stb && !r_ack;
@@ -140,6 +143,7 @@ module psm_sbus #(
     else        psm_rst_n <= !mbist_mode;
   end
 
+  // -- PSM instance -----------------------------------------------------------
   logic [31:0] r_rdata_psm;
   assign r_rdata = r_rdata_psm | ((r_adr == psm_pkg::R_STATUS && to_f) ? 32'h1000 : 32'h0);
 

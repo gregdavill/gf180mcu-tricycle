@@ -28,6 +28,7 @@ module psm_mem_bridge (
     localparam logic [2:0] T_CMD = 3'd5;
     localparam logic [3:0] T_REL = 4'd7;
 
+    // -- Register port --------------------------------------------------------
     logic        r_stb, r_we, r_wbeat, r_d, r_ack, r_err;
     logic [11:0] r_adr;
     logic [ 4:0] r_bidx;
@@ -45,6 +46,7 @@ module psm_mem_bridge (
         if (r_stb && r_ack && !r_we) r_buf <= r_rdata;
     end
 
+    // -- Memory port ----------------------------------------------------------
     logic        m_stb, m_we, m_wbeat, m_d, m_ack, m_err;
     logic [ 3:0] m_sel;
     logic [23:0] m_adr;
@@ -63,6 +65,7 @@ module psm_mem_bridge (
         if (m_stb && m_ack && !m_we) m_buf <= m_rdata;
     end
 
+    // -- Bridge registers -----------------------------------------------------
     logic        en, seq_en, timeout_f, busy;
     logic [ 1:0] page;
     logic [15:0] timeout_q, cs_max;
@@ -87,6 +90,7 @@ module psm_mem_bridge (
         end
     end
 
+    // -- State machine --------------------------------------------------------
     typedef enum logic [2:0] {IDLE, HDR, DATA, RSP, REL} state_t;
     state_t      st;
     logic        is_cmd, is_wr, hold;
@@ -96,6 +100,7 @@ module psm_mem_bridge (
 
     assign busy = st != IDLE;
 
+    // -- Byte lane selection --------------------------------------------------
     logic [ 1:0] k;
     logic [ 2:0] n;
     logic [23:0] start;
@@ -110,6 +115,7 @@ module psm_mem_bridge (
         start = {m_adr[23:2], k};
     end
 
+    // -- Sequential detect ----------------------------------------------------
     logic        run_v, run_we;
     logic [23:0] run_nxt;
     logic [15:0] run_age;
@@ -126,6 +132,7 @@ module psm_mem_bridge (
               (cs_max == 16'd0 || run_age < cs_max);
     end
 
+    // -- Data helpers ---------------------------------------------------------
     logic [31:0] wsh;
     assign wsh = m_buf >> {k, 3'b000};
 
@@ -133,6 +140,7 @@ module psm_mem_bridge (
         return {v[7:0], v[15:8], v[23:16], v[31:24]};
     endfunction
 
+    // -- Handshakes -----------------------------------------------------------
     wire mem_go = m_stb && st == IDLE;
     wire cmd_go = r_cmd && st == IDLE && !m_stb;
 
@@ -152,6 +160,7 @@ module psm_mem_bridge (
     assign m_err = (st == IDLE && !en && !(m_we && m_sel == 4'd0)) || abort;
     assign r_err = r_cmd && ((st == IDLE && !en) || abort);
 
+    // -- State update ---------------------------------------------------------
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             en        <= 1'b0;

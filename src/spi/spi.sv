@@ -20,6 +20,7 @@ module spi (
     output logic busy
 );
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, d, q, rsp_end;
     logic [ 3:0] sel_i;
     logic [11:0] adr_i;
@@ -49,6 +50,7 @@ module spi (
         .q      (q)
     );
 
+    // -- Register fields ------------------------------------------------------
     logic       cpol, cpha, csr, autocs, ie, done;
     logic [7:0] div;
     logic [7:0] sr, rxd;
@@ -60,6 +62,7 @@ module spi (
     wire       is_data = reg_ok && reg_adr == 2'd0;
     wire       start = stb_i && !ack_o && we_i && is_data && dat_ok && sel_i[0];
 
+    // -- Transfer engine ------------------------------------------------------
     logic [7:0] hc;
     logic [4:0] n;
     logic       sck_q;
@@ -143,6 +146,7 @@ module spi (
     assign mosi = sr[7];
     assign cs_n = !(csr || (autocs && busy));
 
+    // -- Register read --------------------------------------------------------
     logic [7:0] rd;
     always_comb begin
         case (reg_adr)
@@ -154,6 +158,7 @@ module spi (
     end
     assign q = reg_ok && rd[bidx[2:0]];
 
+    // -- Interrupts -----------------------------------------------------------
     assign irq = ie && done;
 
     logic _unused;

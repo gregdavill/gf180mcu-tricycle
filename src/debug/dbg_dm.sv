@@ -59,6 +59,7 @@ module dbg_dm #(
     input  wire        sb_rx
 );
 
+    // -- Constants ------------------------------------------------------------
     localparam logic [6:0] A_DATA0 = 7'h04, A_DMCONTROL = 7'h10, A_DMSTATUS = 7'h11,
                            A_ABSTRACTCS = 7'h16, A_COMMAND = 7'h17, A_ABSTRACTAUTO = 7'h18,
                            A_PROGBUF0 = 7'h20, A_PROGBUF1 = 7'h21, A_HALTSUM0 = 7'h40;
@@ -76,6 +77,7 @@ module dbg_dm #(
                            K_MHARTID = 3'd4,
                            K_BAD = 3'd5;
 
+    // -- DMI request capture --------------------------------------------------
     (* keep *) logic req_s1;
     logic req_s2;
     logic dmi_req;
@@ -91,6 +93,7 @@ module dbg_dm #(
         end
     end
 
+    // -- Register address decode ----------------------------------------------
     logic        d_req, d_wr, sba_hit;
     logic [31:0] sba_rdata;
     logic a_data0, a_dmcontrol, a_dmstatus, a_abstractcs, a_command, a_abstractauto,
@@ -120,6 +123,7 @@ module dbg_dm #(
     end
     wire dmi_wr = d_req && d_wr;
 
+    // -- Hart selection -------------------------------------------------------
     logic        dmactive;
     logic        ndm_pend;
     logic [ 9:0] hartsel;
@@ -162,6 +166,7 @@ module dbg_dm #(
     wire sel_unavail = sel_in_reset;
     wire sel_running = sel_exists && !sel_halted && !sel_in_reset;
 
+    // -- Hart control outputs -------------------------------------------------
     logic [31:0] sel_pc;
     always_ff @(posedge clk) sel_pc <= sel_pc_in;
     wire sel_pc_zero = (sel_pc == 32'd0);
@@ -179,6 +184,7 @@ module dbg_dm #(
     end
     wire settled = sel_halted && (settle == 3'd7);
 
+    // -- Register number decode -----------------------------------------------
     function automatic logic [8:0] decode(input logic [15:0] regno);
         if (regno[15:5] == 11'h080) return {K_RF, 1'b0, regno[4:0]};
         case (regno)
@@ -199,6 +205,7 @@ module dbg_dm #(
         endcase
     endfunction
 
+    // -- Abstract command state -----------------------------------------------
     logic        c_ok;
     logic [ 2:0] c_kind;
     logic [ 5:0] c_idx;
@@ -210,6 +217,7 @@ module dbg_dm #(
     logic [ 1:0] autoexec_pb;
     logic        start;
 
+    // -- Execution state ------------------------------------------------------
     typedef enum logic [3:0] {
         X_IDLE,
         X_WAIT,
@@ -231,6 +239,7 @@ module dbg_dm #(
     xstate_t x_goto_ret;
     xstate_t x_slot_ret;
 
+    // -- Datapath registers ---------------------------------------------------
     logic [31:0] data0;
     logic [31:0] progbuf[2];
     logic [31:0] inj_word;
@@ -255,6 +264,7 @@ module dbg_dm #(
     assign inj_rdt = !relay ? inj_word : !relay_split ? JALR_0 :
                      beat2_q ? 32'h0 : {JALR_0[15:0], 16'h0};
 
+    // -- Core memory and CSR interface ----------------------------------------
     assign hart_csr_we   = c_write;
     assign hart_csr_pos  = cnt;
     assign hart_csr_wbit = data0[0];
@@ -268,6 +278,7 @@ module dbg_dm #(
 
     assign hart_x0real = sel_oh & {NUM_HARTS{x0real}};
 
+    // -- DMSTATUS and read data -----------------------------------------------
     logic [31:0] dmstatus;
     always_comb begin
         dmstatus = 32'd0;
@@ -311,6 +322,7 @@ module dbg_dm #(
     wire dmi_wr_ok = dmactive && dmi_wr && !busy;
 
 
+    // -- System bus access ----------------------------------------------------
     dbg_sba u_sba (
         .clk      (clk),
         .rst_n    (rst_n),
@@ -340,6 +352,7 @@ module dbg_dm #(
                        (a_progbuf0 && autoexec_pb[0]) ||
                        (a_progbuf1 && autoexec_pb[1]));
 
+    // -- Control state machine ------------------------------------------------
     always_ff @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             ack_tgl        <= 1'b0;
@@ -524,6 +537,7 @@ module dbg_dm #(
         end
     end
 
+    // -- Datapath sequencing --------------------------------------------------
     always_ff @(posedge clk) begin
         beat2_q <= sel_inj_beat2;
         if (d_req) rsp_data <= dmi_rdata;

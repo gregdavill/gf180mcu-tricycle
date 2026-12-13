@@ -24,6 +24,7 @@ module chip_core #(
     output logic [NUM_BIDIR_PADS-1:0] bidir_pd
 );
 
+    // -- Pad and GPIO nets ----------------------------------------------------
     parameter memsize = 512;
     localparam aw = $clog2(memsize);
 
@@ -38,6 +39,7 @@ module chip_core #(
     logic [GPIOB_NUM-1:0] gpio_b_in, gpio_b_out, gpio_b_dir;
     logic [GPIOB_NUM-1:0] gpio_b_schmit, gpio_b_slew, gpio_b_pu, gpio_b_pd;
 
+    // -- Reset synchroniser ---------------------------------------------------
     logic [1:0] rst_n_sync_r;
     logic       rst_n_por;
     logic       rst_n_sync;
@@ -61,6 +63,7 @@ module chip_core #(
         end
     end
 
+    // -- SBUS slave map -------------------------------------------------------
 `ifndef NUM_PROC_CORES
 `define NUM_PROC_CORES 3
 `endif
@@ -94,6 +97,7 @@ module chip_core #(
         32'(1) << I2C_IDX | 32'(1) << DMA_IDX;
     genvar i;
 
+    // -- SBUS master and slave nets -------------------------------------------
     localparam integer NUM_MASTERS = NUM_PROC_CORES + 2;
     localparam integer DMA_M = NUM_PROC_CORES;
     localparam integer DBG_M = NUM_PROC_CORES + 1;
@@ -112,6 +116,7 @@ module chip_core #(
     logic       sb_s_tx    [32];
     logic       sb_s_dbg   [32];
 
+    // -- Interrupt nets -------------------------------------------------------
     logic                      irq_ser, irq_sof;
     logic [               3:0] timer0_irq;
     logic [               1:0] psm0_irq, psm1_irq;
@@ -122,6 +127,7 @@ module chip_core #(
         initial $warning("mailbox: only cores 0-2 have a doorbell interrupt (CLIC sources 13-15)");
     end
 
+    // -- Core control and core memory nets ------------------------------------
     logic [NUM_PROC_CORES-1:0] core_run;
     logic [NUM_PROC_CORES-1:0] cm_sel;
     logic                      cm_we;
@@ -129,6 +135,7 @@ module chip_core #(
     logic [7:0]                cm_wdat;
     logic [7:0]                cm_rdat[NUM_PROC_CORES];
 
+    // -- JTAG, cJTAG and MBIST test access ------------------------------------
     logic jtag_tckc, jtag_tmsc_i, jtag_tmsc_o, jtag_tmsc_oe, jtag_online;
     logic jtag_trst_n;
 
@@ -183,6 +190,7 @@ module chip_core #(
         .user_tdo       (jtag_user_tdo)
     );
 
+    // -- Debug transport and debug module -------------------------------------
     logic        dmi_req_tgl, dmi_ack_tgl;
     logic [ 6:0] dmi_req_addr;
     logic [31:0] dmi_req_data, dmi_rsp_data;
@@ -281,6 +289,7 @@ module chip_core #(
         .sb_rx    (sb_rx[DBG_M])
     );
 
+    // -- Processor cores ------------------------------------------------------
     generate
         for (i = 0; i < NUM_PROC_CORES; i = i + 1) begin : gen_proc_wrapper
             proc_wrapper #(
@@ -347,6 +356,7 @@ module chip_core #(
         end
     endgenerate
 
+    // -- SBUS crossbar --------------------------------------------------------
     sbus_xbar #(
         .N      (NUM_MASTERS),
         .PRESENT(SBUS_PRESENT),
@@ -379,6 +389,7 @@ module chip_core #(
         end
     endgenerate
 
+    // -- GPIO ports -----------------------------------------------------------
     gpio #(
         .GPIO_NUM(32),
         .INIT_ALT(32'h0000_00FC),
@@ -435,6 +446,7 @@ module chip_core #(
         .irq_o   (gpio_b_irq)
     );
 
+    // -- System control and core memories -------------------------------------
 `ifndef WDT_PRE_BITS
 `define WDT_PRE_BITS 16
 `endif
@@ -482,6 +494,7 @@ module chip_core #(
         .cm_rdat (cm_rdat)
     );
 
+    // -- Programmable state machines ------------------------------------------
     localparam integer PSM0_PINS = 16;
     localparam integer PSM1_PINS = 8;
     localparam integer PSM_SRAM_COLMUX = 2;
@@ -570,6 +583,7 @@ module chip_core #(
         .wso       (mbist_ws[NUM_PROC_CORES+3])
     );
 
+    // -- Shared memory and boot ROM -------------------------------------------
     gram #(
         .INST_ID(NUM_PROC_CORES + 7)
     ) u_gram (
@@ -613,6 +627,7 @@ module chip_core #(
         .mbist_mode(rom_mbist)
     );
 
+    // -- Mailbox --------------------------------------------------------------
     mailbox #(
         .NUM_CORES(NUM_PROC_CORES)
     ) u_mailbox (
@@ -631,6 +646,7 @@ module chip_core #(
     logic [2:0] mbox_src;
     assign mbox_src = 3'(mbox_irq[MBOX_IRQS-1:0]);
 
+    // -- UART, timer, SPI, I2C and DMA ----------------------------------------
     logic uart_txd, uart_rxd, uart_irq_rx, uart_irq_tx, uart_rxv, uart_txe;
     uart u_uart (
         .clk_i(clk),
@@ -744,6 +760,7 @@ module chip_core #(
         .irq (dma_irq)
     );
 
+    // -- Interrupt serialiser -------------------------------------------------
     logic [ 4:0] irq_cnt;
     logic [31:0] irq_sreg;
     always_ff @(posedge clk or negedge rst_n_sync) begin
@@ -765,6 +782,7 @@ module chip_core #(
     end
     assign irq_ser = irq_sreg[0];
 
+    // -- Pin multiplexing and IO blocks ---------------------------------------
     localparam integer PSM0_PAD = 30;
     localparam integer PSM1_PAD = 2;
     logic [JTAG_PAD-1:0] iob_out, iob_out_fall, iob_dir, iob_in, iob_in_fall, iob_alt;
@@ -820,6 +838,7 @@ module chip_core #(
     assign _unused_iob = &{1'b0, iob_in_fall[JTAG_PAD-1:PSM0_PAD+PSM0_PINS],
                            iob_in_fall[PSM0_PAD-1:PSM1_PAD+PSM1_PINS], iob_in_fall[PSM1_PAD-1:0]};
 
+    // -- GPIO and JTAG pad assignment -----------------------------------------
     assign gpio_a_in = iob_in[31:0];
     assign gpio_b_in = iob_in[JTAG_PAD-1:32];
 
@@ -843,6 +862,7 @@ module chip_core #(
     logic _unused_jtag;
     assign _unused_jtag = &{1'b0, jtag_tdo_oe, jtag_online, mbist_tck_sel};
 
+    // -- Alternate functions --------------------------------------------------
     always_comb begin
         gpio_a_alt_out = {2'd0, spi_cs_n, 1'b0, spi_mosi, spi_sck, 8'd0, timer0_out, 8'd0,
                           1'b0, uart_txd};

@@ -56,6 +56,7 @@ module psm_sel #(
   output logic [3:0]     p_lane_r, p_lane_f
 );
 
+  // -- Decide pipeline --------------------------------------------------------
   logic sa_q, sb_q;
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -67,6 +68,7 @@ module psm_sel #(
     end
   end
 
+  // -- Stage decode -----------------------------------------------------------
   logic inst, cdn, nxt, rst_now, term, push;
   logic [2:0] ix;
   assign inst    = sb_q && (!sa_q || (!prst && !busy && begin_ok));
@@ -82,6 +84,7 @@ module psm_sel #(
   assign f_mov_pc   = inst && e_mov_pc;
   assign f_txe      = (inst && e_tx_pop) ? tx_empty1 : tx_empty0;
 
+  // -- RX level lookahead -----------------------------------------------------
   assign term = inst    ? (e_rxw_v && !e_rxw_pp)
               : rst_now ? (pr_push || (r_rxw_v && !r_rxw_pp))
               : sa_q    ? (r_rxw_v && !r_rxw_pp)
@@ -92,6 +95,7 @@ module psm_sel #(
     for (int k = 0; k < 3; k++)
       f_rx_lt[k] = rx_flush ? rx_depth_lt[k] : u_lt[ix + 3'(k)];
 
+  // -- Pin and lane selection -------------------------------------------------
   assign p_pin_r  = nxt ? pin_f_q : pin_r_q;
   assign p_pw_v   = inst && e_pw_v;
   assign p_pw_d   = inst && e_pw_d;

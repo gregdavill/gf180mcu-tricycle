@@ -38,6 +38,7 @@ module jtag_tap #(
   localparam logic [IR_W-1:0] I_BYPASS    = 5'b11111;
   /* verilator lint_on UNUSEDPARAM */
 
+  // -- TAP state machine ------------------------------------------------------
   localparam logic [3:0] TLR    = 4'h0, RTI    = 4'h1,
                          SEL_DR = 4'h2, CAP_DR = 4'h3, SH_DR  = 4'h4,
                          EX1_DR = 4'h5, PA_DR  = 4'h6, EX2_DR = 4'h7,
@@ -73,6 +74,7 @@ module jtag_tap #(
     if (!trst_n) st <= TLR;
     else         st <= nx;
 
+  // -- Instruction register ---------------------------------------------------
   logic [IR_W-1:0] ir_sr, ir;
 
   always_ff @(posedge tck or negedge trst_n)
@@ -85,6 +87,7 @@ module jtag_tap #(
     else if (st == TLR)   ir <= I_IDCODE;
     else if (st == UP_IR) ir <= ir_sr;
 
+  // -- Data register capture and shift ----------------------------------------
   logic [31:0] id_sr;
   logic        byp;
   logic        clk_sr;
@@ -109,6 +112,7 @@ module jtag_tap #(
     else if (st == TLR)                           tck_sel <= 1'b0;
     else if (st == UP_DR && ir == I_MBIST_CLK)    tck_sel <= clk_sr;
 
+  // -- Wrapper interface ------------------------------------------------------
   assign user_ir         = ir;
   assign user_capture_dr = (st == CAP_DR);
   assign user_shift_dr   = (st == SH_DR);
@@ -125,6 +129,7 @@ module jtag_tap #(
     if (!trst_n) wrstn <= 1'b0;
     else         wrstn <= (st != TLR);
 
+  // -- TDO output -------------------------------------------------------------
   always_ff @(negedge tck or negedge trst_n) begin
     if (!trst_n) begin
       tdo    <= 1'b0;

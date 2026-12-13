@@ -37,6 +37,7 @@ module psm_fetch #(
   output logic           jpin
 );
 
+  // -- State registers --------------------------------------------------------
   logic [31:0]    ir_q, start_ir_q;
   logic           ir_v_q, start_v_q, a2_ok_q, we_q, jpin_q;
   logic [PCW-1:0] start_pc_q, a2_q, wa_q;
@@ -49,6 +50,7 @@ module psm_fetch #(
   assign rd_ok    = a2_ok_q && !(we_q && wa_q == a2_q);
   assign start_rd = !en && rd_ok && a2_q == start;
 
+  // -- Instruction fetch ------------------------------------------------------
   always_comb begin
     t_pc   = soft_rst ? start : pc_next;
     n_ir   = ir_q;
@@ -85,6 +87,7 @@ module psm_fetch #(
     else                    imem_a2 = start;
   end
 
+  // -- Register update --------------------------------------------------------
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       ir_v_q    <= 1'b0;

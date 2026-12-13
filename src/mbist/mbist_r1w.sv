@@ -44,6 +44,7 @@ module mbist_r1w #(
   input  logic [WIDTH-1:0] s_q2
 );
 
+  // -- Control and status -----------------------------------------------------
   localparam int unsigned STAT_W = mbist_pkg::STAT_FIXED + AW + WIDTH;
 
   logic [mbist_pkg::CTRL_W-1:0] ctrl;
@@ -59,6 +60,7 @@ module mbist_r1w #(
   logic             b_ce, p2_on;
   logic [WIDTH-1:0] q2_r;
 
+  // -- IEEE 1500 wrapper ------------------------------------------------------
   mbist_1500 #(
     .DEPTH   (DEPTH),
     .WIDTH   (WIDTH),
@@ -82,6 +84,7 @@ module mbist_r1w #(
     /* verilator lint_on PINCONNECTEMPTY */
   );
 
+  // -- Status and synchronisers -----------------------------------------------
   assign status = {fail_bits, addr, opi, elem, clk_ready, halted, fail,
                    busy | pending, done};
 
@@ -104,6 +107,7 @@ module mbist_r1w #(
   mbist_sync u_ack (.clk(wrck), .rst_n(wrstn), .d(ack_tgl), .q(ack_t));
   assign pending = start_tgl ^ ack_t;
 
+  // -- March engine -----------------------------------------------------------
   mbist_engine #(
     .DEPTH   (DEPTH),
     .WIDTH   (WIDTH),
@@ -136,6 +140,7 @@ module mbist_r1w #(
     .sram_q2   (q2_r)
   );
 
+  // -- Port muxing ------------------------------------------------------------
   assign s_ce1 = en_s ? b_ce : f_ce1;
   assign s_a1  = en_s ? b_a  : f_a1;
   assign s_d1  = en_s ? b_d  : f_d1;

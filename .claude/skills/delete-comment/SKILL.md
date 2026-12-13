@@ -14,7 +14,8 @@ down.
 
 Not counted, and never deleted: SPDX/licence lines, tool pragmas (verilator,
 synopsys, yosys, lint_off), noqa/type: ignore, shebangs, Ruby magic
-comments, Makefile `##` help text, AsciiDoc `tag::`/`end::` markers. Python
+comments, Makefile `##` help text, AsciiDoc `tag::`/`end::` markers,
+and whole-line section banners `// -- Name ----` (ADR 0127). Python
 docstrings are not comments here. Files the docs include verbatim
 (`include::` targets, e.g. fw/link/crt0.S, docs/wave/psm_demo.s) are
 skipped: their comments are the TRM's listing annotations. `exclude` in

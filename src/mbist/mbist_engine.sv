@@ -37,6 +37,7 @@ module mbist_engine #(
   input  logic [WIDTH-1:0] sram_q2
 );
 
+  // -- Parameters and state ---------------------------------------------------
   localparam int unsigned   RL       = (ROW_LSB < AW) ? ROW_LSB : 0;
   localparam logic [AW-1:0] ADDR_MAX = AW'(DEPTH - 1);
   localparam int unsigned   MAX_OPS  = 6;
@@ -47,6 +48,7 @@ module mbist_engine #(
 
   state_e st;
 
+  // -- March algorithm table --------------------------------------------------
   function automatic logic [15:0] rom(input logic [1:0] a, input logic [2:0] i);
     logic [15:0] w;
     w = 16'h0000;
@@ -67,6 +69,7 @@ module mbist_engine #(
     rom = w;
   endfunction
 
+  // -- Operation decode -------------------------------------------------------
   logic [15:0]      cur;
   logic             cur_dir, last_op, last_addr, prog_end, inv, mism;
   logic [2:0]       cur_n;
@@ -93,6 +96,7 @@ module mbist_engine #(
     mism = |xa;
   end
 
+  // -- Sequencer advance ------------------------------------------------------
   logic [2:0]    adv_opi, adv_elem;
   logic [AW-1:0] adv_addr;
   state_e        adv_st;
@@ -105,6 +109,7 @@ module mbist_engine #(
     else                      adv_st = S_ACC;
   end
 
+  // -- March sequencer --------------------------------------------------------
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       st        <= S_IDLE;
@@ -178,6 +183,7 @@ module mbist_engine #(
     end
   end
 
+  // -- Outputs ----------------------------------------------------------------
   assign busy    = (st == S_INIT) || (st == S_ACC) || (st == S_WAIT) || (st == S_CMP);
   assign done    = (st == S_DONE);
   assign halted  = (st == S_HALT);

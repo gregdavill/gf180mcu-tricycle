@@ -28,6 +28,7 @@ module dma #(
     output logic [1:0] irq
 );
 
+    // -- SBUS interface -------------------------------------------------------
     logic        stb_i, we_i, ack_o, wbeat, rbeat, d, q, rsp_end;
     logic [ 3:0] sel_i;
     logic [11:0] adr_i;
@@ -57,6 +58,7 @@ module dma #(
         .q      (q)
     );
 
+    // -- Register fields ------------------------------------------------------
     logic [31:0] src [2];
     logic [31:0] dst [2];
     logic [15:0] cnt [2];
@@ -94,6 +96,7 @@ module dma #(
         for (int c = 0; c < 2; c++) busy[c] = en[c] || (act && cur == 1'(c));
     end
 
+    // -- Register decoding ----------------------------------------------------
     wire        ch      = adr_i[5];
     wire [2:0]  reg_adr = adr_i[4:2];
     wire        reg_ok  = (adr_i[11:6] == '0);
@@ -107,6 +110,7 @@ module dma #(
     wire bus_rot_w = wbeat && is_ring && acc_bit && (bidx == 5'd0 ? !busy[ch] : ok_w);
     wire bus_rot_r = rbeat && is_ring && acc_bit;
 
+    // -- Address checks -------------------------------------------------------
     wire [31:0] s_a = src[cur];
     wire [31:0] d_a = dst[cur];
     wire        s_mem = s_a[31] && !s_a[30];
@@ -126,6 +130,7 @@ module dma #(
     wire        s_bad = !s_ok || s_mis;
     wire        d_bad = !d_ok || d_mis;
 
+    // -- Arbitration ----------------------------------------------------------
     logic [1:0] trig_ok, zero, rdy;
     always_comb begin
         for (int c = 0; c < 2; c++) begin
@@ -144,6 +149,7 @@ module dma #(
     wire arb_go = (state == ARB) && !rot && !sw_hold && !ring_rd_busy && rdy != 2'b00;
     wire pick   = rdy[!last] ? !last : last;
 
+    // -- Bus requests ---------------------------------------------------------
     wire       rd_ph = (state == RTX || state == RRSP);
     logic      f_mem;
     wire [5:0] hlen  = f_mem ? 6'd27 : 6'd15;
@@ -162,6 +168,7 @@ module dma #(
         else m_tx = buf_q[{shift, 3'b000}];
     end
 
+    // -- Rotation datapath ----------------------------------------------------
     wire rot_go  = m_tx_vld && beat == 6'd3;
     wire rot_on  = rot_go || rot;
     wire rot_k   = rot_go ? rd_ph : rot_rd;
@@ -175,6 +182,7 @@ module dma #(
     wire a_bit   = rot_k ? s_a[0] : d_a[0];
     wire c_bit   = cnt[cur][0];
 
+    // -- Transfer engine ------------------------------------------------------
     always_ff @(posedge clk_i) begin
         for (int c = 0; c < 2; c++) begin
             if (rot_s && cur == 1'(c)) src[c] <= {src[c][0] ^ cy_in, src[c][31:1]};
@@ -191,6 +199,7 @@ module dma #(
         else if (state == WTX && beat >= hlen) buf_q <= {buf_q[0], buf_q[31:1]};
     end
 
+    // -- Register read --------------------------------------------------------
     logic [8:0] rd;
     always_comb begin
         case (reg_adr)
@@ -211,6 +220,7 @@ module dma #(
         end else q = bidx < 5'd9 && rd[bidx[3:0]];
     end
 
+    // -- Register writes ------------------------------------------------------
     wire wr = wbeat && bsel && reg_ok;
 
     always_ff @(posedge clk_i or negedge rst_n) begin
@@ -365,6 +375,7 @@ module dma #(
         end
     end
 
+    // -- Interrupts -----------------------------------------------------------
     assign irq = ie & (done | err);
 
     logic _unused;

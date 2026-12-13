@@ -34,6 +34,7 @@ module mbist_rom #(
   input  logic [WIDTH-1:0] m_q
 );
 
+  // -- Parameters and checks --------------------------------------------------
   localparam int unsigned CTRL_W = mbist_pkg::RCTRL_LO + 2 * AW;
   localparam int unsigned STAT_W = mbist_pkg::RSTAT_FIXED + SIG_W;
   localparam int unsigned HI_LSB = mbist_pkg::RCTRL_LO + AW;
@@ -48,6 +49,7 @@ module mbist_rom #(
     mbist_rom_error_size_exceeds_mb_info u_err ();
   end
 
+  // -- Control and status -----------------------------------------------------
   logic [CTRL_W-1:0] ctrl;
   logic              start_tgl, ack_t, pending;
   logic [STAT_W-1:0] status;
@@ -59,6 +61,7 @@ module mbist_rom #(
   logic             b_ce;
   logic [AW-1:0]    b_a;
 
+  // -- IEEE 1500 wrapper ------------------------------------------------------
   mbist_1500 #(
     .DEPTH    (DEPTH),
     .WIDTH    (WIDTH),
@@ -86,6 +89,7 @@ module mbist_rom #(
     .exp        (exp_sig)
   );
 
+  // -- Status and synchronisers -----------------------------------------------
   assign fail = done & (sig != exp_sig);
 
   assign status = {sig, fail, busy | pending, done};
@@ -109,6 +113,7 @@ module mbist_rom #(
   mbist_sync u_ack (.clk(wrck), .rst_n(wrstn), .d(ack_tgl), .q(ack_t));
   assign pending = start_tgl ^ ack_t;
 
+  // -- ROM engine -------------------------------------------------------------
   mbist_rom_engine #(
     .DEPTH    (DEPTH),
     .WIDTH    (WIDTH),
@@ -131,6 +136,7 @@ module mbist_rom #(
     .rom_q  (m_q)
   );
 
+  // -- ROM port muxing --------------------------------------------------------
   assign m_ce = en_s ? b_ce : f_ce;
   assign m_a  = en_s ? b_a  : f_a;
   assign f_q  = m_q;
