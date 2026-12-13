@@ -277,5 +277,5 @@ include::../../common/regs/debug.adoc[]
 * cocotb `test_debug_blank`: load and start the cores over JTAG with a blank flash.
 * cocotb `test_cjtag`: the cJTAG bridge on the pads.
 * cocotb `test_sba`: system bus access while the cores run. GRAM and peripheral registers, 8-, 16- and 32-bit, block transfers, the flash window, sberror 2, 3, 4 and 7, sbbusyerror, MAILBOX SEM reads without side effects, a halted core, a core held by SYSCTL RUN and `ndmreset`.
-* `make test-sba`: system bus access on the crossbar next to a core master with random traffic (`tb/dbg_sba_tb.sv`).
+* `make test-blocks BLOCKS="dm dtm cjtag"`: the debug module with three modelled harts and system bus access to SBUS targets, the DTM and TAP over JTAG, and the cJTAG bridge (`cocotb/blocks/dm/`, `dtm/`, `cjtag/`).
 * cocotb `test_openocd`: OpenOCD over remote_bitbang, then GDB. The test is skipped if `openocd` is not installed.

@@ -184,7 +184,7 @@ The registers are word registers: use word accesses.
 |===
 |Copy |Clocks for each word |Notes
 
-|GRAM to GRAM, DMA |117 |Register window to register window. Measured in `test_dma` (64 words, from the CTRL write to the end of the STATUS poll). A byte or half-word transfer takes the same time (`make test-dma`).
+|GRAM to GRAM, DMA |117 |Register window to register window. Measured in `test_dma` (64 words, from the CTRL write to the end of the STATUS poll). A byte or half-word transfer takes the same time.
 |GRAM to GRAM, SERV loop |421 |`lw`, `sw`, two `addi`, `bne`. Measured in `test_dma`.
 |GRAM to PSRAM, DMA |139 |Memory window: 12 more header beats. PSRAM through PSM0 and `fw/psm/psram.s`. Measured in `test_dma_psram`.
 |PSRAM to GRAM, DMA |163 |Measured in `test_dma_psram`.

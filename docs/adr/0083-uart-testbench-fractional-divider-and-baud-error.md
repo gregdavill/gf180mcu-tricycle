@@ -1,6 +1,6 @@
 # 0083. UART testbench fractional divider and baud error
 
-Status: Accepted (recorded 2026-12-13 from code comments)
+Status: Superseded by 0131 (the testbench was removed; cocotb/blocks tests the block)
 
 ## Context
 

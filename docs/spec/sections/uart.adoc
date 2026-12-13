@@ -106,5 +106,5 @@ The chip reset sets the registers to their reset values (<<tab-uart-map>>).
 
 === Test
 
-* `make test-uart`: the UART behind an SBUS port (`tb/uart_tb.sv`).
+* `make test-blocks BLOCKS=uart`: the UART behind an SBUS port (`cocotb/blocks/uart/`) against a UART model (cocotbext-uart): bit timing at integer and fractional divisors, the holding byte, overrun, framing errors, false starts, full duplex, the interrupts.
 * cocotb `test_uart`: TX with a fractional divisor, RX with the RX interrupt, and echo.

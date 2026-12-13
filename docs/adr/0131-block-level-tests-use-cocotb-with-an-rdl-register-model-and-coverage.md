@@ -16,7 +16,7 @@ The blocks had SystemVerilog unit testbenches in tb/ (one sbus_drv task, hand-co
 
 ## Consequences
 
-A register change in the RTL fails check_reset or bit_bash until rdl/ follows it. Coverage holes are listed by name after every run; a hole is either a missing test or a bin that cannot be reached, and the report does not distinguish the two. The tb/*.sv unit testbenches overlap the new tests and can be retired block by block. Icarus runs the block harnesses in about a second each, so make test-blocks is short enough to run before every commit.
+A register change in the RTL fails check_reset or bit_bash until rdl/ follows it. Coverage holes are listed by name after every run; a hole is either a missing test or a bin that cannot be reached, and the report does not distinguish the two. The tests replace the tb/*.sv unit testbenches, which were removed (ADRs 0074-0083 are superseded). Icarus runs the block harnesses in about a second each, so make test-blocks is short enough to run before every commit.
 
 ## Source
 

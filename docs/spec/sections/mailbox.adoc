@@ -89,6 +89,6 @@ The chip reset clears MSG, PEND and SEM.
 
 === Test
 
-* `make test-mailbox`: MAILBOX behind an SBUS port (`tb/mailbox_tb.sv`): MSG, SET, CLR and the semaphores.
+* `make test-blocks BLOCKS=mailbox`: MAILBOX behind an SBUS port (`cocotb/blocks/mailbox/`): MSG, SET, CLR, PEND and `irq_o`, the semaphores with concurrent takers and debug reads, byte lanes.
 * cocotb `test_mailbox`: MSG words and a doorbell from core 0 to core 1 through the CLIC.
 * cocotb `test_boot_park` and `test_debug_blank`: start of held cores through MSG and SYSCTL RUN_SET.

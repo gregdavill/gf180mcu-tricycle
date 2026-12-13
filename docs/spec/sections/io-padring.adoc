@@ -214,4 +214,4 @@ The io_cells use the core clock and `rst_n_sync`.
 
 === Test
 
-`make test-iob`: unit test of the io_cell against the cell models (`tb/io_cell_tb.sv`).
+`make test-blocks BLOCKS=io_cell`: the io_cell against the cell models (`cocotb/blocks/io_cell/`), in its DDR and SDR configurations: the registered output enable, the output phases without glitches, input capture at both edges.

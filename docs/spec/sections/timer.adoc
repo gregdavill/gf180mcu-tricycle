@@ -141,8 +141,7 @@ The rings (CNT, TOP, CMP) have no reset (see Behaviour).
 
 === Test
 
-* `make test-timer`: the timer behind an SBUS port (`tb/timer_tb.sv`).
+* `make test-blocks BLOCKS=timer`: the timer behind an SBUS port (`cocotb/blocks/timer/`): PWM, prescaler, one-shot, capture, gate, TIME, TIMECMP, CTRL_SET and CTRL_CLR.
 * cocotb `test_timer`: PWM on a channel output pin, ring registers and the wrap flag.
 * cocotb `test_clic`: the channel 0 interrupt.
 * cocotb `test_timebase`: TIME and the TIMECMP interrupt through the CLIC.
-* `make test-timer` also covers TIME, TIMECMP, CTRL_SET and CTRL_CLR.

@@ -175,7 +175,7 @@ The scan flops and the INV, LINE and PREV flops have no reset.
 
 === Test
 
-* `make test-gpio`: the GPIO behind an SBUS port with 32 and 20 pins (`tb/gpio_tb.sv`). Interrupts: level high and low, rising, falling and both edges with one-clock pulses, IRQ_PEND clear, two pins on one line, IRQ_CFG byte lanes, off.
+* `make test-blocks BLOCKS=gpio`: the GPIO behind an SBUS port with 32 and 20 pins (`cocotb/blocks/gpio/`). OUT, DIR and ALT with set, clear and toggle, pad configuration, alternate functions. Interrupts: every mode and line on every IRQ_CFG register, IRQ_PEND clear, several pins on one line, IRQ_CFG byte lanes, off.
 * cocotb `test_gpio_irq`: one-clock pulses on B18 (rising edge) and A24 (falling edge) interrupt core 0 through the CLIC (<<tab-irq-sources>>).
 * cocotb `test_gpio_b`: the GPIO B pins at the DFT pad positions as outputs and inputs, from core firmware.
 * cocotb `test_boot`: each core toggles a GPIO B pin.

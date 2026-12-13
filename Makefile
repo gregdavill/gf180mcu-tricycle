@@ -131,14 +131,6 @@ sim-view: ## View simulation waveforms in GTKWave
 	gtkwave cocotb/sim_build/chip_top.fst
 .PHONY: sim-view
 
-test-sbus: ## Randomised scoreboard test of the serial peripheral bus (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/sbus_tb tb/sbus_tb_pkg.sv tb/mem_periph.sv tb/sbus_tb.sv \
-		src/sbus/sbus_master.sv src/sbus/sbus_xbar.sv src/sbus/sbus_port.sv
-	vvp -n tb/build/sbus_tb | tee tb/build/sbus_tb.log
-	grep -q '^PASS' tb/build/sbus_tb.log
-.PHONY: test-sbus
-
 test-psm-psram: ## PSRAM PSM program (fw/psm/psram.s) on the PSM reference model against a quad PSRAM model (Python)
 	python3 tb/psm_psram_test.py -v
 .PHONY: test-psm-psram
@@ -146,87 +138,6 @@ test-psm-psram: ## PSRAM PSM program (fw/psm/psram.s) on the PSM reference model
 test-psm-flash: ## SPI flash PSM program (fw/psm/flash.s) on the PSM reference model against a flash model (Python)
 	python3 tb/psm_flash_test.py -v
 .PHONY: test-psm-flash
-
-test-timer: ## Bit-serial timer behind a serial bus target (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/timer_tb tb/timer_tb.sv tb/sbus_drv.sv src/timer/timer.sv \
-		src/sbus/sbus_port.sv
-	vvp -n tb/build/timer_tb | tee tb/build/timer_tb.log
-	grep -q '^PASS' tb/build/timer_tb.log
-.PHONY: test-timer
-
-test-coremem: ## COREMEM behind a serial bus target with byte SRAM models: read/write timing, sizes, hold (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/coremem_tb tb/coremem_tb.sv tb/sbus_drv.sv src/sysctl/coremem.sv \
-		src/sbus/sbus_port.sv
-	vvp -n tb/build/coremem_tb | tee tb/build/coremem_tb.log
-	grep -q '^PASS' tb/build/coremem_tb.log
-.PHONY: test-coremem
-
-test-mailbox: ## Mailbox (MSG, doorbells) behind a serial bus target (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/mailbox_tb tb/mailbox_tb.sv tb/sbus_drv.sv src/mailbox/mailbox.sv \
-		src/sbus/sbus_port.sv
-	vvp -n tb/build/mailbox_tb | tee tb/build/mailbox_tb.log
-	grep -q '^PASS' tb/build/mailbox_tb.log
-.PHONY: test-mailbox
-
-test-uart: ## UART (8N1, fractional divider) behind a serial bus target (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/uart_tb tb/uart_tb.sv tb/sbus_drv.sv src/uart/uart.sv \
-		src/sbus/sbus_port.sv
-	vvp -n tb/build/uart_tb | tee tb/build/uart_tb.log
-	grep -q '^PASS' tb/build/uart_tb.log
-.PHONY: test-uart
-
-test-spi: ## SPI master (modes 0-3, divider, CS) against a slave model behind the I/O cell flops (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/spi_tb tb/spi_tb.sv tb/sbus_drv.sv src/spi/spi.sv \
-		src/sbus/sbus_port.sv
-	vvp -n tb/build/spi_tb | tee tb/build/spi_tb.log
-	grep -q '^PASS' tb/build/spi_tb.log
-.PHONY: test-spi
-
-test-i2c: ## I2C master (START/STOP, write/read, ACK/NACK, stretching, arbitration) against an EEPROM model (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/i2c_tb tb/i2c_tb.sv tb/sbus_drv.sv src/i2c/i2c.sv \
-		src/sbus/sbus_port.sv
-	vvp -n tb/build/i2c_tb | tee tb/build/i2c_tb.log
-	grep -q '^PASS' tb/build/i2c_tb.log
-.PHONY: test-i2c
-
-test-dma: ## DMA behind the crossbar with memory targets, triggers and errors (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/dma_tb tb/tb_mem.sv tb/dma_tb.sv tb/sbus_drv.sv src/dma/dma.sv \
-		src/sbus/sbus_xbar.sv src/sbus/sbus_port.sv
-	vvp -n tb/build/dma_tb | tee tb/build/dma_tb.log
-	grep -q '^PASS' tb/build/dma_tb.log
-.PHONY: test-dma
-
-test-sba: ## Debug module system bus access on the crossbar, next to a core's master (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/dbg_sba_tb tb/tb_smem.sv tb/dbg_sba_tb.sv src/debug/dbg_sba.sv src/debug/dbg_dm.sv \
-		src/sbus/sbus_master.sv src/sbus/sbus_xbar.sv src/sbus/sbus_port.sv
-	vvp -n tb/build/dbg_sba_tb | tee tb/build/dbg_sba_tb.log
-	grep -q '^PASS' tb/build/dbg_sba_tb.log
-.PHONY: test-sba
-
-test-gpio: ## Bit-serial GPIO port behind a serial bus target, 32 and 20 pins (iverilog)
-	mkdir -p tb/build
-	for w in 32 20; do \
-		iverilog -g2012 -P gpio_tb.W=$$w -o tb/build/gpio_tb tb/gpio_tb.sv tb/sbus_drv.sv \
-			src/gpio/gpio.sv src/gpio/gpio_cell.sv src/sbus/sbus_port.sv && \
-		vvp -n tb/build/gpio_tb | tee tb/build/gpio_tb.log && \
-		grep -q '^PASS' tb/build/gpio_tb.log || exit 1; \
-	done
-.PHONY: test-gpio
-
-test-iob: ## Unit test of the pad I/O cell against the cell models (iverilog)
-	mkdir -p tb/build
-	iverilog -g2012 -o tb/build/io_cell_tb tb/io_cell_tb.sv src/io/io_cell.sv \
-		${PDK_ROOT}/${PDK}/libs.ref/${SCL}/verilog/${SCL}.v
-	vvp -n tb/build/io_cell_tb
-.PHONY: test-iob
 
 test-blocks: ## Block-level cocotb tests (cocotb/blocks): BLOCKS="uart spi" to pick, TESTS=<regex>, SIM_JOBS, WAVES=1; ends with the coverage report
 	python3 cocotb/blocks/run.py ${BLOCKS}
@@ -236,8 +147,7 @@ coverage: ## Merge and print the functional coverage of the last block-level run
 	python3 cocotb/blocks/run.py --report
 .PHONY: coverage
 
-UNIT_TESTS = test-sbus test-psm-psram test-psm-flash test-timer test-coremem test-mailbox test-uart \
-	test-spi test-i2c test-dma test-sba test-gpio test-iob
+UNIT_TESTS = test-psm-psram test-psm-flash test-blocks
 
 test: ${UNIT_TESTS} ## Run every unit test (test-*); stops at the first failure
 	@echo "PASS: ${UNIT_TESTS}"
@@ -258,7 +168,7 @@ VERIBLE ?=
 VERIBLE_FORMAT = $(if $(VERIBLE),$(VERIBLE)/)verible-verilog-format
 VERIBLE_LINT = $(if $(VERIBLE),$(VERIBLE)/)verible-verilog-lint
 VERIBLE_EXCLUDE = src/servile/% src/core/boot_rom.sv
-SV_FILES = $(filter-out $(VERIBLE_EXCLUDE),$(shell git ls-files 'src/*.sv' 'src/*.svh' 'tb/*.sv' 'cocotb/*.sv'))
+SV_FILES = $(filter-out $(VERIBLE_EXCLUDE),$(shell git ls-files 'src/*.sv' 'src/*.svh' 'cocotb/*.sv'))
 
 format: ## Format the SystemVerilog sources with Verible (.verible-format)
 	$(VERIBLE_FORMAT) --flagfile=.verible-format --inplace $(SV_FILES)

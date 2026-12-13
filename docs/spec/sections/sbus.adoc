@@ -223,6 +223,6 @@ The chip reset (`rst_n_sync`) resets the crossbar, the masters and the ports.
 
 === Test
 
-* `make test-sbus`: a randomised scoreboard test of master, crossbar and port (`tb/sbus_tb.sv`, Icarus Verilog).
+* `make test-blocks BLOCKS=sbus_xbar`: the crossbar with five masters and SBUS targets (`cocotb/blocks/sbus_xbar/`): routing, round-robin order and the fairness bound, errors for absent windows, the debug flag, random traffic. Every block test drives its block through `sbus_port`.
 * All chip-level cocotb tests use the SBUS.
   `test_fetch` measures the fetch times. `test_psm_fault` covers the error responses of the PSMs and the bridges.

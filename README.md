@@ -35,7 +35,7 @@ built with LibreLane from the wafer.space project template.
 | `cocotb/` | Chip-level testbench (`chip_top_tb.py`) and JTAG/debug helpers |
 | `cocotb/blocks/` | Block-level cocotb tests, one directory per block (ADR 0131) |
 | `cocotb/lib/` | Shared test code: SBUS driver/monitor/target, RDL register model helpers, coverage |
-| `tb/` | Unit testbenches (Icarus Verilog) |
+| `tb/` | PSM program tests against the PSM reference model (Python) |
 | `librelane/` | Flow configuration: slot, macros, SDC, pad placement |
 | `scripts/` | Macro placer, flash image builder, pad placement generator |
 | `docs/` | Specification and TRM (AsciiDoc) |
@@ -50,7 +50,7 @@ make sim          # chip-level RTL simulation (cocotb, Icarus Verilog)
 make test-blocks  # block-level cocotb tests, ends with the coverage report
 make test-blocks BLOCKS="uart spi"   # a subset
 make coverage     # print the merged coverage of the last block-level run
-make test-uart    # one of the SystemVerilog unit tests (make help lists them)
+make test         # block tests and the PSM program tests
 make docs         # specification and TRM
 make rdl-check    # compile the SystemRDL maps, check them against the docs
 make macro-check  # macro placement rules, before a harden

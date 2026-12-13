@@ -105,5 +105,5 @@ SCK is then low, MOSI is low and CS# is high.
 
 === Test
 
-* `make test-spi`: the SPI master behind an SBUS port, with a slave model behind modelled pad flops and delays (`tb/spi_tb.sv`). Modes 0-3 at DIV 0, 1 and 4, the SCK period, AUTOCS and software CS, a lost write, DONE and the interrupt.
+* `make test-blocks BLOCKS=spi`: the SPI master behind an SBUS port, with a slave model (cocotbext-spi) behind modelled pad flops and delays (`cocotb/blocks/spi/`). Modes 0-3 at DIV 0 to 0xFF, a late slave, the SCK period, AUTOCS and software CS, multi-byte transfers, a lost write, DONE and the interrupt.
 * cocotb `test_spi`: firmware on core 0 against a slave model on the pads. Modes 0 and 3 with AUTOCS, full duplex, and CLIC source in <<tab-irq-sources>>.
