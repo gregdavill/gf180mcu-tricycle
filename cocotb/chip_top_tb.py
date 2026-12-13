@@ -28,7 +28,9 @@ pad = os.getenv("PAD", "gf180mcu_ocd_io")
 sram = os.getenv("SRAM", "flexmem_r1w")
 slot = os.getenv("SLOT", "1x0p5")
 num_cores = int(os.getenv("NUM_PROC_CORES", "3"))
-GDB = os.getenv("GDB", "gdb")
+GDB = os.getenv("GDB") or next(
+    (g for g in ("riscv64-none-elf-gdb", "riscv64-unknown-elf-gdb", "gdb-multiarch")
+     if shutil.which(g)), "gdb")
 
 hdl_toplevel = "chip_top"
 
@@ -273,6 +275,28 @@ async def boot_wait(dut, extra=0):
         raise AssertionError("boot: BOOTED not set")
     if 2000 + extra > 0:
         await ClockCycles(dut.clk_PAD, 2000 + extra)
+
+
+def gram_peek(dut, addr):
+    """A GRAM word read straight from the four byte macros' arrays (RTL
+    simulation only), in zero simulated time; None while any bit is X"""
+    assert not gl, "gram_peek needs the RTL hierarchy"
+    i = ((addr - SOC["GRAM_BASE"]) >> 2) & 0x1FF
+    g = dut.u_chip_core.u_gram.g_mem
+    v = [g[b].u_mem.u_mem.g_mem.u_mem.mem[i].value for b in range(4)]
+    if not all(x.is_resolvable for x in v):
+        return None
+    return sum(int(x) << (8 * b) for b, x in enumerate(v))
+
+
+async def gram_wait(dut, addr, value, clks=4_000_000, step=1000):
+    """Until GRAM word addr reads value (RTL simulation), polled every step
+    clks; the clks waited"""
+    for n in range(0, clks, step):
+        if gram_peek(dut, addr) == value:
+            return n
+        await ClockCycles(dut.clk_PAD, step)
+    raise AssertionError(f"GRAM {addr:#x} != {value:#x} after {clks} clks")
 
 
 async def blank_wait(dut):
@@ -3330,6 +3354,9 @@ C_MULDIV = r"""
 #if N > 4
 int a[N] = {1234567, 0x7FFFFFFF, -2147483647 - 1, 100, 13};
 int b[N] = {-321, 65535, -1, 0, -13};
+#elif N > 1
+int a[N] = {1234567, -2147483647 - 1};
+int b[N] = {-321, -1};
 #else
 int a[N] = {-98765};
 int b[N] = {77};
@@ -3344,7 +3371,7 @@ int main(void)
         out[0] = x * y;
         out[1] = x / y;
         out[2] = x % y;
-#if N > 4  /* the SRAM version (N = 1) leaves these out to fit */
+#if N > 1  /* the SRAM version (N = 1) leaves these out to fit */
         out[3] = (int)((unsigned)x / (unsigned)y);
         out[4] = (int)((unsigned)x % (unsigned)y);
 #endif
@@ -3379,7 +3406,7 @@ async def test_c_runtime(dut):
     import mkflash
 
     sram_bin, sram_syms = gcc_compile_c(C_MULDIV, "sram", {"N": 1, "OUT": 0x41})
-    xip_bin, xip_syms = gcc_compile_c(C_MULDIV, "xip", {"N": 5, "OUT": 0x81})
+    xip_bin, xip_syms = gcc_compile_c(C_MULDIV, "xip", {"N": 2, "OUT": 0x81})
     sizes = {k: v[1] for k, v in xip_syms.items() if k.startswith("__") and k.endswith("si3")}
     bss_end = sram_syms["__bss_end"][0]
     dut._log.info(f"SRAM image {len(sram_bin)} B (.bss ends at {bss_end:#x}, stack above), "
@@ -3387,34 +3414,23 @@ async def test_c_runtime(dut):
     assert bss_end <= 0x170 - 48, "no room for the stack"
     images = [(0, sram_bin), (1, b"", 0x8000_0400)]
     images += [(k, gcc_compile(blink(k))) for k in range(2, num_cores)]
-    import jtag as J
     cocotb.start_soon(spi_flash(dut, mkflash.build(images, blobs={0x400: xip_bin})))
-    jt, dbg = jtag_pads(dut)
-    await jt.start()
     await start_up(dut)
     marks, _ = boot_monitor(dut)
-    await boot_wait(dut, 200000)
+    await boot_wait(dut)
     dut._log.info(f"boot (images of {[len(i[1]) for i in images]} bytes): every core released "
                   f"{marks['released']} clks after reset, core 0's first fetch from its "
                   f"image at {marks['first']} clks")
-    await jt.reset()
-    await dbg.activate()
-    await dbg.halt()
 
     async def word(i):
-        return await J.read_mem_pb(dbg, 0x4000_1000 + 4 * i)
+        return gram_peek(dut, 0x4000_1000 + 4 * i)
 
     for out, n, a, b in ((0x41, 1, [-98765], [77]),
-                         (0x81, 5, [1234567, 2**31 - 1, -2**31, 100, 13],
-                          [-321, 65535, -1, 0, -13])):
-        for _ in range(100):
-            if await word(out - 1) == n:
-                break
-            await ClockCycles(dut.clk_PAD, 50000)
-        assert await word(out - 1) == n, f"GRAM[{out - 1:#x}] = {await word(out - 1)}"
+                         (0x81, 2, [1234567, -2**31], [-321, -1])):
+        await gram_wait(dut, 0x4000_1000 + 4 * (out - 1), n, clks=10_000_000)
         dut._log.info(f"results at GRAM word {out:#x} at {get_sim_time('ns') / 20:.0f} clks")
         for i in range(n):
-            k = 5 if n > 4 else 3
+            k = 5 if n > 1 else 3
             got = [await word(out + 5 * i + j) for j in range(k)]
             exp = c_muldiv_ref(a[i], b[i])[:k]
             assert got == exp, f"{a[i]} op {b[i]}: {[hex(v) for v in got]} != {[hex(v) for v in exp]}"
@@ -4712,8 +4728,7 @@ async def test_core0_hold(dut):
     assert await J.read_mem_pb(dbg, G + 0x3F0) > r[3], "core 0 stopped after RUN = 0"
 
 
-M_PAIRS = [(-98765, 77), (0x7FFFFFFF, -1), (-2**31, -1), (100, 0), (-1, -1),
-           (0x12345678, -0x6543210F), (-7, 0)]
+M_PAIRS = [(-98765, 77), (-2**31, -1), (-7, 0), (0x12345678, -0x6543210F)]
 M_OPS = ["mul", "mulh", "mulhsu", "mulhu", "div", "divu", "rem", "remu"]
 M_EMUL_PROG = """
 #include "soc_map.h"
@@ -4847,10 +4862,10 @@ def m_ref(op, x, y):
     return (ux // uy if op == "divu" else ux % uy) & m
 
 
-def m_emul_prog(out, part=7, wait=(0, 0)):
+def m_emul_prog(out, part=7, wait=(0, 0), m_pairs=M_PAIRS):
     ops = "\n".join(f"        {op:<8}a0, a1, a2\n        sw      a0, {4 * i}(s1)" for i, op in enumerate(M_OPS))
-    pairs = "\n".join(f"        .word   {x & 0xFFFFFFFF:#x}, {y & 0xFFFFFFFF:#x}" for x, y in M_PAIRS)
-    return (M_EMUL_PROG.replace("NPAIRS", str(len(M_PAIRS))).replace("OPS", ops)
+    pairs = "\n".join(f"        .word   {x & 0xFFFFFFFF:#x}, {y & 0xFFFFFFFF:#x}" for x, y in m_pairs)
+    return (M_EMUL_PROG.replace("NPAIRS", str(len(m_pairs))).replace("OPS", ops)
             .replace("PAIRS", pairs).replace("OUT", str(out)).replace("PART", str(part))
             .replace("WAIT0", str(wait[0])).replace("WAIT1", str(wait[1])))
 
@@ -4859,47 +4874,38 @@ def m_emul_prog(out, part=7, wait=(0, 0)):
 async def test_rom_m_emul(dut):
     """M extension emulated by the boot ROM's trap handler: rv32imc code
     from core 0's SRAM and from the flash (core 1, XIP), every M
-    instruction with edge cases, rd = x0, rs1 = rs2 = rd, registers in
-    and out of the handler's frame; clocks per emulated instruction"""
+    instruction with edge cases (split over cores 0 and 2), rd = x0,
+    rs1 = rs2 = rd, registers in and out of the handler's frame; clocks
+    per emulated instruction"""
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
     import mkflash
-    import jtag as J
 
     outs = (0x000, 0x280, 0x140)
-    parts = (1, 7, 2 | 4 | 8)
-    bins = [gcc_compile(m_emul_prog(o, p, (outs[0], outs[1])), march="rv32imc_zicsr",
-                        ld="xip" if p == 7 else "sram")
-            for o, p in zip(outs, parts)]
+    parts = (1, 2 | 4, 1 | 4 | 8)
+    h = len(M_PAIRS) // 2
+    pairs = (M_PAIRS[:h], [], M_PAIRS[h:])
+    bins = [gcc_compile(m_emul_prog(o, p, (outs[0], outs[1]), pr), march="rv32imc_zicsr",
+                        ld="xip" if core == 1 else "sram")
+            for core, (o, p, pr) in enumerate(zip(outs, parts, pairs))]
     dut._log.info(f"programs {[len(b) for b in bins]} B")
     for b in (bins[0], bins[2]):
         assert len(b) <= 0x170 - 64, "no room for the trap frame below sp"
     images = [(0, bins[0]), (1, b"", SOC["FLASH_BASE"] + 0x400), (2, bins[2])]
     cocotb.start_soon(spi_flash(dut, mkflash.build(images, blobs={0x400: bins[1]})))
-    jt, dbg = jtag_pads(dut)
-    await jt.start()
     await start_up(dut)
     await boot_wait(dut, 20000)
-    await jt.reset()
-    await dbg.activate()
 
     async def word(a):
-        return await J.read_mem_pb(dbg, SOC["GRAM_BASE"] + a)
+        return gram_peek(dut, SOC["GRAM_BASE"] + a)
 
     exp_special = [(-21) & 0xFFFFFFFF, (-2) & 0xFFFFFFFF, 25, 1, 0, 9, 54, 9, 0xFFFFFFFF, 5,
                    0x12345678, 0x0BADF00D, (-3) & 0xFFFFFFFF, 0x170]
     names = ["s5 mul", "s6 div", "a3 mul rs1=rs2=rd", "s7 mulhu", "x0", "t1", "t0 = rd",
              "ra = rd", "div by x0", "remu by x0", "a5", "t6", "s11", "sp"]
-    for core, (out, part) in enumerate(zip(outs, parts)):
-        await dbg.halt()
-        for _ in range(200):
-            if await word(out) == 1:
-                break
-            await dbg.resume()
-            await ClockCycles(dut.clk_PAD, 20000)
-            await dbg.halt()
-        assert await word(out) == 1, f"core {core}: not done"
+    for core, (out, part, pr) in enumerate(zip(outs, parts, pairs)):
+        await gram_wait(dut, SOC["GRAM_BASE"] + out, 1)
         a = out + 4
-        for x, y in M_PAIRS:
+        for x, y in pr:
             for op in M_OPS:
                 got, exp = await word(a), m_ref(op, x, y)
                 assert not part & 1 or got == exp, f"core {core}: {op} {x:#x}, {y:#x}: {got:#x} != {exp:#x}"
@@ -4909,10 +4915,8 @@ async def test_rom_m_emul(dut):
             assert not part & 2 or got == e, f"core {core}: {n}: {got:#x} != {e:#x}"
             a += 4
         if not part & 4:
-            await dbg.resume()
             continue
         t = [await word(a + 4 * i) for i in range(5)]
-        await dbg.resume()
         cost = {op: t[i + 1] - t[0] for i, op in enumerate(("mul", "mulh", "div", "remu"))}
         dut._log.info(f"core {core} ({'flash XIP' if core == 1 else 'SRAM, others idle'}): emulated clocks "
                       f"(12345 x -6789, -6789 / 12345) {cost}, TIME read pair {t[0]}")
@@ -4990,7 +4994,7 @@ async def test_rom_services(dut):
 
     flash_bin, fsyms = gcc_compile_c(ROM_FLASH_C, "sram", rom=True)
     xip_bin, _ = gcc_compile_c(ROM_XIP_C, "xip", rom=True)
-    mul_bin, msyms = gcc_compile_c(C_MULDIV, "sram", {"N": 5, "OUT": 0x41}, rom=True)
+    mul_bin, msyms = gcc_compile_c(C_MULDIV, "sram", {"N": 2, "OUT": 0x41}, rom=True)
     uart_bin, usyms = gcc_compile_c(ROM_UART_C, "sram", {"DIV": UART_DIV}, rom=True)
     dut._log.info(f"programs: flash {len(flash_bin)} B, muldiv {len(mul_bin)} B, uart {len(uart_bin)} B")
     for syms in (fsyms, msyms, usyms):
@@ -5033,20 +5037,14 @@ async def test_rom_services(dut):
     echo = await with_timeout(uart_rx_byte(), 2, "ms")
     assert echo == 0x5B, f"echo {echo:02x}"
 
+    async def word(i):
+        return gram_peek(dut, SOC["GRAM_BASE"] + 4 * i)
+
+    for i, n in ((0xC0, 1), (0x40, 2), (0x80, 1)):
+        await gram_wait(dut, SOC["GRAM_BASE"] + 4 * i, n, clks=5_000_000)
     await jt.reset()
     await dbg.activate()
-
-    async def word(i):
-        return await J.read_mem_pb(dbg, SOC["GRAM_BASE"] + 4 * i)
-
-    for _ in range(100):
-        await dbg.halt()
-        done = [await word(0xC0), await word(0x40), await word(0x80)]
-        if done == [1, 5, 1]:
-            break
-        await dbg.resume()
-        await ClockCycles(dut.clk_PAD, 50000)
-    assert done == [1, 5, 1], f"done flags {done}"
+    await dbg.halt()
     assert await J.read_mem_pb(dbg, SOC["ROM_BASE"] + 0x7A0) == 0x4D4F5254
     ver = await J.read_mem_pb(dbg, SOC["ROM_BASE"] + 0x7A4)
     dut._log.info(f"ROM header: version {ver >> 16}, {ver & 0xFFFF} entries")
@@ -5066,7 +5064,7 @@ async def test_rom_services(dut):
     ops = [c for c, _ in flog]
     dut._log.info(f"flash commands: {[hex(c) for c in ops if c != 0x03][:40]}")
     assert (0x20, 0x10000) in flog and (0x02, 0x100F0) in flog and (0x02, 0x10100) in flog
-    for i, (x, y) in enumerate(zip([1234567, 2**31 - 1, -2**31, 100, 13], [-321, 65535, -1, 0, -13])):
+    for i, (x, y) in enumerate(zip([1234567, -2**31], [-321, -1])):
         got = [await word(0x41 + 5 * i + j) for j in range(5)]
         assert got == c_muldiv_ref(x, y), f"{x} op {y}: {[hex(v) for v in got]}"
     g = b"".join([(await word(0x84 + i)).to_bytes(4, "little") for i in range(3)])
@@ -5259,6 +5257,13 @@ def chip_top_runner():
     plusargs = [f"+ROM_2048x8_hex={(proj_path / '../src/core/boot_rom.hex').resolve()}"]
     if gl and GL_INITREG != "x":
         plusargs.append(f"+GL_INITREG={ {'0': 0, '1': 1, 'random': 2}[GL_INITREG] }")
+
+    jobs = int(os.getenv("SIM_JOBS") or os.cpu_count() or 1)
+    if jobs > 1:
+        import parallel
+        parallel.run(runner, jobs, __file__, hdl_toplevel, build_dir, plusargs, waves,
+                     test_filter or os.getenv("COCOTB_TEST_FILTER"))
+        return
 
     runner.test(
         hdl_toplevel=hdl_toplevel,

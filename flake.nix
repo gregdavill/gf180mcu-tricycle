@@ -58,6 +58,8 @@
               verilator
 
               pkgsCross.riscv64-embedded.buildPackages.gcc
+              pkgsCross.riscv64-embedded.buildPackages.gdb
+              openocd
 
               gtkwave
               surfer

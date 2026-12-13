@@ -93,6 +93,7 @@ these records hold the reasons and the constraints behind the implementation.
 - [0065](0065-gate-level-and-x-handling-in-the-testbench.md) Gate-level and X handling in the testbench
 - [0066](0066-timing-and-sizing-choices-in-the-system-tests.md) Timing and sizing choices in the system tests
 - [0067](0067-helper-scripts-sweep-placement-and-analysis.md) Helper scripts: sweep, placement and analysis
+- [0129](0129-chip-level-tests-run-in-parallel-and-read-results-by-backdoor.md) Chip-level tests run in parallel and read results by backdoor
 
 ## Unit testbenches and document tools
 
