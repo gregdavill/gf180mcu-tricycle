@@ -1,0 +1,315 @@
+[[sec-psm-examples]]
+=== Programming examples
+
+These programs each show one feature of the PSM.
+All of them run on PSM0 (pin n is pad 30 + n, <<tab-psm-inst>>), and each one assembles with `src/psm/tools/psm/asm.py`.
+Each was also run on the reference model in `src/psm/tools` against a model of the device on its pins: the results quoted below are from those runs.
+Comments in a PSM listing start with `;`.
+
+The configuration tables give the register values that the program needs.
+A register that a table does not list keeps its reset value (0).
+All examples use the load procedure in <<lst-psm-load>>.
+
+==== Load and start a program
+
+The routine in <<lst-psm-load>> follows the procedure in <<sec-trm-psm>> ("load and start a PSM").
+It stops the PSM, gives the FIFOs to the CPU, copies the program to IMEM and writes a table of (offset, value) pairs to the registers.
+It does not set EN: the caller pushes TX words and the GPIO ALT bits first, then writes 1 to CTRL.
+
+[[lst-psm-load]]
+.Load a PSM program and its registers (a0 = PSM base, a1 = words, a2 = count, a3 and a4 = table)
+[source%unbreakable,riscv]
+----
+psm_load:
+        sw      zero, 0x000(a0) # CTRL: EN = 0, so the registers accept writes
+        sw      zero, 0x05C(a0) # STREAM: the CPU owns TX and RX (TXF, RXF)
+        addi    t0, a0, 0x400   # t0 = IMEM word 0
+cp:     lw      t1, 0(a1)       # next program word
+        sw      t1, 0(t0)       # write it to IMEM
+        addi    a1, a1, 4
+        addi    t0, t0, 4
+        addi    a2, a2, -1
+        bnez    a2, cp          # all words copied?
+cfg:    lw      t1, 0(a3)       # register offset from the table
+        lw      t2, 4(a3)       # register value
+        add     t1, t1, a0      # address in this PSM
+        sw      t2, 0(t1)       # write the register
+        addi    a3, a3, 8
+        bne     a3, a4, cfg     # until the end of the table
+        ret                     # the caller starts the PSM with CTRL = 1
+----
+
+[[lst-psm-start]]
+.Use the routine for the SPI writer of <<lst-psm-spi-wr>>: pins, TX words, start
+[source%unbreakable,riscv]
+----
+#include "gpio.h"
+        li      t1, GPIOA_BASE
+        li      t0, 0xC0000000
+        sw      t0, GPIO_ALT_SET(t1)    # A30 = pin 0 (CS#), A31 = pin 1 (SCK)
+        li      t1, GPIOB_BASE
+        li      t0, 1
+        sw      t0, GPIO_ALT_SET(t1)    # B0 = pin 2 (MOSI)
+        li      a0, PSM0_BASE
+        la      a1, prog        # the words from asm.py
+        li      a2, 4           # the program has 4 words
+        la      a3, cfg
+        addi    a4, a3, 5 * 8   # 5 (offset, value) pairs
+        jal     psm_load
+        li      t0, 0xA5000000  # the byte is in the top bits (OUT_LEFT)
+        sw      t0, 0x034(a0)   # TXF: first byte
+        li      t0, 0x3C000000
+        sw      t0, 0x034(a0)   # TXF: second byte, in the same CS# frame
+        li      t0, 1
+        sw      t0, 0x000(a0)   # CTRL: EN = 1, the program starts at START
+cfg:    .word   0x004, 0x00040000, 0x020, 0x0301, 0x024, 0x0805
+        .word   0x028, 0x00010002, 0x02C, 0x02300001  # as the table below
+prog:   .word   0x5003c401, 0x0003c901, 0x20025808, 0x00024a02  # the 4 program words
+----
+
+==== SPI writer: side-set clock, autopull and wrap
+
+Features: a side-set lane for SCK and another for CS#, autopull with a threshold of 8 bits (each TX word carries one byte), and `.wrap` so that no `jmp` is needed in the loop.
+CS# stays low while TX has words, so software gets one frame for a burst of bytes.
+
+[[lst-psm-spi-wr]]
+.SPI mode 0 writer: one byte for each TX word, CS# low until TX is empty
+[source%unbreakable,psm]
+----
+.lane sck 0
+.lane cs 1
+        set pindirs, 1          side(cs=1, sck=0)   ; MOSI is an output (runs once)
+        .wrap_target
+idle:   jmp txe idle            side(cs=1, sck=0)   ; TX empty: CS# stays high
+burst:  shift out pins w1 x8    side(cs=0, sck=CLK) ; autopull a word, send 8 bits
+        jmp !txe burst          side(cs=0, sck=0)   ; more words: stay in the frame
+        .wrap                                       ; TX empty: back to idle
+----
+
+[[tab-psm-ex-spi-wr]]
+.Configuration of <<lst-psm-spi-wr>> (pin 0 CS#, pin 1 SCK, pin 2 MOSI)
+[cols="3,3,8",options="header"]
+|===
+|Register |Value |Meaning
+
+|CLKCTRL |0x0004_0000 |DIV = 4: one tick is 4 clocks, so SCK is 12.5 MHz at 50 MHz.
+|EXECCTRL |0x0000_0301 |WRAP_BOT 1 (`idle`), WRAP_TOP 3, START 0 (the `set pindirs`).
+|SHIFTCTRL |0x0000_0805 |OUT_LEFT, AUTOPULL, PULL_THR 8.
+|PINCTRL |0x0001_0002 |OUT_BASE 2, OUT_COUNT 1, SET_BASE 2, SET_COUNT 1.
+|SIDECTRL |0x0230_0001 |Lane 0 = pin 1 (SCK), lane 1 = pin 0 (CS#), both enabled, CS# idles high.
+|GPIO A ALT_SET |0xC000_0000 |Pins 0 and 1 (A30, A31).
+|GPIO B ALT_SET |0x0000_0001 |Pin 2 (B0).
+|===
+
+The OSR is empty after a restart (OCNT = 32), so the first `shift out` pulls a word.
+After 8 bits OCNT = 8 = PULL_THR, so the next `shift out` pulls again.
+The data byte is in bits [31:24] of the TX word (OUT_LEFT = 1).
+The `jmp !txe` has `sck=0`: without it, the SCK lane would repeat its last pulse during the jump.
+<<lst-psm-start>> loads this program and sends two bytes.
+
+On the model, three words (0xA5, 0x3C, 0x81 in bits [31:24]) pushed before the start give one frame with the bytes A5 3C 81 and CS# low for the whole frame, then CS# high.
+A fourth word pushed later gives a second frame with 5A.
+The jump adds one tick between two bytes.
+
+==== SPI reader: autopush and input timing
+
+Features: autopush with a 32-bit threshold, `IN_LEFT` for MSB first, `SYNC_BYP` and `IN_DLY` for the input timing.
+A word in TX only starts the read. The PSM pulls it and ignores its value.
+
+[[lst-psm-spi-rd]]
+.Read 32 bits from MISO in SPI mode 0 and push them to RX
+[source%unbreakable,psm]
+----
+.lane sck 0
+.lane cs 1
+        .wrap_target
+        pull                    side(cs=1, sck=0)   ; wait for a request word, CS# high
+        shift in pins w1 x16    side(cs=0, sck=CLK) ; 16 clocks, sample MISO in each one
+        shift in pins w1 x16    side(sck=CLK)       ; 16 more; ICNT = 32 pushes the ISR
+        .wrap                                       ; the word is already in RX
+----
+
+[[tab-psm-ex-spi-rd]]
+.Configuration of <<lst-psm-spi-rd>> (pin 0 CS#, pin 1 SCK, pin 3 MISO)
+[cols="3,3,8",options="header"]
+|===
+|Register |Value |Meaning
+
+|CLKCTRL |0x0004_0000 |DIV = 4: SCK is 12.5 MHz.
+|EXECCTRL |0x0000_0200 |WRAP_BOT 0, WRAP_TOP 2, START 0.
+|SHIFTCTRL |0x0100_000A |IN_LEFT, AUTOPUSH, PUSH_THR 0 (= 32), IN_DLY 1.
+|PINCTRL |0x0000_0C00 |IN_BASE 3.
+|SIDECTRL |0x0230_0001 |As in <<tab-psm-ex-spi-wr>>.
+|SYNC_BYP |0x0000_0008 |No second synchroniser flop on pin 3: MISO arrives one clock earlier.
+|GPIO A ALT_SET |0xC000_0000 |Pins 0 and 1.
+|GPIO B ALT_SET |0x0000_0002 |Pin 3 (B1).
+|===
+
+SCK and MISO belong to the same clock, so the bypass is safe, and the data has a fixed delay.
+IN_DLY moves the sample point later by half cycles, to cover the pad and the slave delay (<<sec-trm-psm>>, "Inputs").
+Software writes any word to TXF, then reads the result with an RXF read (STREAM = 0).
+There is no `push` in the program: the autopush does it when the ISR is full.
+
+On the model, a slave that answers DE AD BE EF gives the RX word 0xDEADBEEF.
+
+==== Pulse width: WAIT, JMP PIN and a loop counter
+
+Features: `wait` for an input level, `jmp pin` and `jmp x--` as a measurement loop, X as a down counter, and a `mov` with inversion.
+The PSM counts how long a pin stays high and pushes the count to RX.
+
+[[lst-psm-pulse]]
+.Measure the high time of a pulse on pin 2 in passes of 2 ticks
+[source%unbreakable,psm]
+----
+.define PIN 2
+start:  mov x, ~null            ; X = 0xFFFF (the low 16 bits of ~0)
+        wait 1 pin PIN          ; stall until the input is high
+loop:   jmp pin high            ; JMP_PIN = PIN: is the pin still high?
+        jmp done                ; no: the pulse is over
+high:   jmp x-- loop            ; yes: X = X - 1, test again
+done:   mov y, ~x               ; Y = 0xFFFF - X = the number of passes
+        mov isr, y              ; ISR = Y
+        push                    ; send the count to RX
+        jmp start               ; wait for the next pulse
+----
+
+[[tab-psm-ex-pulse]]
+.Configuration of <<lst-psm-pulse>> (pin 2 = B0 is the input)
+[cols="3,3,8",options="header"]
+|===
+|Register |Value |Meaning
+
+|EXECCTRL |0x0200_0800 |WRAP_TOP 8, START 0, JMP_PIN 2.
+|GPIO B ALT_SET |0x0000_0001 |Pin 2 (B0).
+|===
+
+DIV = 0, so one tick is one clock and one pass of the loop takes 2 clocks (about 40 ns at 50 MHz).
+The count is the pulse width divided by 2, rounded up.
+The longest pulse that the program counts is 65,535 passes (about 2.6 ms). After that, `jmp x--` finds X = 0, the loop ends early and the count is 0.
+On the model, pulses of 20, 100 and 301 clocks give the counts 10, 50 and 151.
+
+==== UART transmitter: delays and DIV
+
+Features: the delay field `[n]` for bit timing, DIV for the baud rate, `set pins` and `shift out pins` on the same pin, and a program that sets up its own pin once before the loop.
+
+[[lst-psm-uart]]
+.UART 8N1 transmitter, 115200 baud
+[source%unbreakable,psm]
+----
+        set pins, 1                         ; the line is high before the driver is on
+        set pindirs, 1                      ; output driver on
+        .wrap_target
+        pull                                ; wait for a byte (OSR = the byte)
+        set pins, 0             [15]        ; start bit: low for 16 ticks
+        shift out pins w1 x8    [15]        ; 8 data bits, LSB first, 16 ticks each
+        set pins, 1             [15]        ; stop bit: high for 16 ticks
+        .wrap                               ; next byte
+----
+
+[[tab-psm-ex-uart]]
+.Configuration of <<lst-psm-uart>> (pin 2 = B0 is TX)
+[cols="3,3,8",options="header"]
+|===
+|Register |Value |Meaning
+
+|CLKCTRL |0x001B_0000 |DIV = 27: a tick is 27 clocks, a bit (16 ticks) is 432 clocks.
+|EXECCTRL |0x0000_0502 |WRAP_BOT 2 (`pull`), WRAP_TOP 5, START 0.
+|PINCTRL |0x0001_0002 |OUT_BASE 2, OUT_COUNT 1, SET_BASE 2, SET_COUNT 1.
+|GPIO B ALT_SET |0x0000_0001 |Pin 2 (B0).
+|===
+
+A delay of 15 makes each step 16 ticks.
+The 8-step `shift out` repeats the delay in each step, so every data bit is 432 clocks.
+The baud rate is 50 MHz / 432 = 115,741 baud, 0.46 % above 115,200.
+SHIFTCTRL stays 0: OUT_LEFT = 0 sends the LSB first.
+The byte is in bits [7:0] of the TX word.
+After the stop bit the program wraps to `pull`, which adds one tick before the next start bit.
+On the model, the bytes 0x55, 0xC3 and 0x4B come out as three frames with a start bit of 432 clocks, the right data bits and a high stop bit.
+
+==== Edge to CPU interrupt: WAIT edge and IRQ wait
+
+Features: `wait ... edge`, `irq wait` as a handshake with software, and the PSM interrupt line to the CLIC.
+The PSM waits for a rising edge, raises IRQF[0] and stalls until software clears the flag, so no event is lost while software is slow.
+
+[[lst-psm-irq]]
+.Raise IRQF[0] on each rising edge of pin 2 and wait for software
+[source%unbreakable,psm]
+----
+.define PIN 2
+        .wrap_target
+        wait 1 edge PIN                 ; stall until a rising edge on the pin
+        irq wait 0                      ; set IRQF[0], stall until it is cleared
+        .wrap                           ; arm for the next edge
+----
+
+[[tab-psm-ex-irq]]
+.Configuration of <<lst-psm-irq>> (pin 2 = B0 is the input)
+[cols="3,3,8",options="header"]
+|===
+|Register |Value |Meaning
+
+|EXECCTRL |0x0000_0100 |WRAP_TOP 1, START 0.
+|INTE |0x0000_0001 |Line 0 takes cause bit 0, IRQF[0]. Line 0 is CLIC source 9.
+|GPIO B ALT_SET |0x0000_0001 |Pin 2 (B0).
+|===
+
+[[lst-psm-irq-sw]]
+.Software side: enable CLIC source 9 and clear IRQF[0] in the handler
+[source%unbreakable,riscv]
+----
+        li      a0, 0x40005000  # PSM0
+        li      t0, 1
+        sw      t0, 0x018(a0)   # INTE: line 0 = IRQF[0]
+        li      a1, 0xC0000000  # CLIC
+        li      t0, 1 << 9
+        sw      t0, 0x080(a1)   # IE: enable source 9 (PSM0 line 0)
+        # ... mtvec, mie.MTIE and mstatus.MIE as in the CLIC procedure ...
+        # in the handler, with a0 = PSM0 and a1 = CLIC:
+        li      t0, 1
+        sw      t0, 0x010(a0)   # IRQF: write 1 to clear IRQF[0]; the PSM goes on
+        lw      t1, 0x088(a1)   # NEXT: claim again, as in the interrupt handler loop
+----
+
+The first `wait 1 edge` stalls if the pin is already high: it first waits for a low level.
+While the PSM waits in `irq wait`, it misses edges of the pin.
+Use `irq set 0` instead of `irq wait 0` if the CPU is fast and the PSM must not stop.
+On the model, an edge sets IRQF[0] and the PSM stays in `irq wait`; after the clear, the next edge sets the flag again.
+
+==== Double data rate input: ddr and IN_DLY
+
+Features: `shift in ... ddr` takes two samples in each step, a side-set clock output, `IN_DLY` and `SYNC_BYP` to line up the sample with data from a source-synchronous device.
+This program reads four data pins (a nibble) on both clock edges and pushes 8 nibbles for each request.
+
+[[lst-psm-ddr]]
+.Read 8 nibbles from a 4-bit DDR bus: 2 samples for each clock pulse
+[source%unbreakable,psm]
+----
+.lane clk 0
+        .wrap_target
+        pull                    side(clk=0)         ; wait for a request word, clock low
+        shift in pins w4 ddr x4 side(clk=CLK)       ; 4 clocks, 2 nibbles for each
+        .wrap                                       ; autopush sent the 32 bits
+----
+
+[[tab-psm-ex-ddr]]
+.Configuration of <<lst-psm-ddr>> (pin 1 = clock, pins 2-5 = data)
+[cols="3,3,8",options="header"]
+|===
+|Register |Value |Meaning
+
+|CLKCTRL |0x0002_0000 |DIV = 2: the bus clock is 25 MHz.
+|EXECCTRL |0x0000_0100 |WRAP_TOP 1, START 0.
+|SHIFTCTRL |0x0200_000A |IN_LEFT, AUTOPUSH, PUSH_THR 0 (= 32), IN_DLY 2.
+|PINCTRL |0x0000_0800 |IN_BASE 2.
+|SIDECTRL |0x0010_0001 |Lane 0 = pin 1, enabled, idles low.
+|SYNC_BYP |0x0000_003C |Bypass on pins 2-5.
+|GPIO A ALT_SET |0x8000_0000 |Pin 1 (A31).
+|GPIO B ALT_SET |0x0000_000F |Pins 2-5 (B0-B3).
+|===
+
+The first sample of a step is at the middle of the step plus IN_DLY half cycles, and the second sample is at the end of the step plus IN_DLY half cycles.
+The first nibble goes to the high end of the ISR (IN_LEFT = 1), so the word reads in the order of arrival.
+Start with IN_DLY = 0 and raise it until the samples fall in the valid window of the device.
+On the model, a device that puts the next nibble (1, 2, 3, ... 8) on the data pins half a cycle after each clock edge gives 0x12345678 with IN_DLY = 2.
+With IN_DLY = 0 or 1 the samples come before the data has changed, so the first nibble is the old pin value (0) and the word is 0x01234567.
+IN_DLY = 3 also works: the data is valid for two half cycles.

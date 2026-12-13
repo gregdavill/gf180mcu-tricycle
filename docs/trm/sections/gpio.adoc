@@ -1,0 +1,187 @@
+[[sec-trm-gpio]]
+== GPIO
+
+=== Overview
+
+[cols="2,3,3",options="header"]
+|===
+|Port |Base |Pins
+
+|GPIO A |0x4000_3000 |32: bits [31:0] = pads 0-31
+|GPIO B |0x4000_4000 |20: bits [19:0] = pads 32-51
+|===
+
+Each register has one bit for each pin.
+
+=== Registers
+
+include::../../common/regs/gpio.adoc[]
+
+=== Pin structure and timing
+
+<<fig-gpio-cell>> shows the path of one pin.
+The OUT, DIR and ALT bits, the pad configuration and a scan flop are in the GPIO cell of the pin.
+The io_cell at the pad registers the output value, the output enable and the input.
+When ALT = 1, the peripheral gives the output value and the direction.
+For PSM pins, the PSM drives the io_cell directly.
+
+[[fig-gpio-cell]]
+.One GPIO pin: gpio_cell, io_cell and pad
+image::{dia}/gpio-cell.drawio.svg[GPIO pin cell,pdfwidth={diagram-scale}]
+
+A write applies to all pins at the same clock edge, at the end of the access (<<fig-gpio-write>>).
+The pad changes one clock later (io_cell output flop).
+Thus a store to OUT_SET, OUT_CLR or OUT_TOG never shows a partial value on the pins.
+
+[[fig-gpio-write]]
+.GPIO write: OUT_SET = 0x1 (data beats d3-d28 not shown)
+wavedrom::{wave}/gpio-write.json[target=gpio-write,format=svg,pdfwidth={wave-scale}]
+
+A read of IN returns the pin levels at the end of the request frame (<<fig-gpio-read>>).
+A pad change is visible in IN one clock after it occurs (io_cell input flop).
+
+[[fig-gpio-read]]
+.GPIO read: a pad change, then a read of IN (header beats 2-12 not shown; the response has 32 beats)
+wavedrom::{wave}/gpio-read.json[target=gpio-read,format=svg,pdfwidth={wave-scale}]
+
+[[sec-trm-gpio-irq]]
+=== Interrupts
+
+Each port has four interrupt lines (CLIC sources: <<tab-irq-sources>>).
+Each pin has an interrupt mode and selects one line.
+A line is high while one or more of its pins have their IRQ_PEND bit set.
+
+The 32 IRQ_CFG registers set the configuration.
+The word offset of the register gives the configuration c (<<tab-gpio-irq-cfg>>).
+A write gives configuration c to the pins written as 1.
+The other pins keep their configuration.
+Thus cores that share a port do not need a read-modify-write.
+The write also clears the IRQ_PEND bits of the pins written.
+After reset, all pins are off.
+
+[[tab-gpio-irq-cfg]]
+.IRQ_CFG configuration c (offset 0x100 + 4 x c)
+[cols="2,2,8",options="header"]
+|===
+|Bits of c |Name |Description
+
+|[1:0] |MODE |0: off (IRQ_PEND = 0). 1: level. 2: edge. 3: both edges.
+|[2] |INV |Level: 0 = high, 1 = low. Edge: 0 = rising, 1 = falling. No effect with MODE = 3.
+|[4:3] |LINE |Interrupt line 0-3.
+|===
+
+[[tab-gpio-irq-modes]]
+.Interrupt modes (c without LINE)
+[cols="2,3,7",options="header"]
+|===
+|c[2:0] |Mode |IRQ_PEND
+
+|0 |Off |0.
+|1 |Level high |Pin level. It follows the pin. Writes have no effect.
+|5 |Level low |Inverse of the pin level. It follows the pin. Writes have no effect.
+|2 |Rising edge |Set by a rising edge. Stays set until a 1 is written to the bit.
+|6 |Falling edge |Set by a falling edge. Stays set until a 1 is written to the bit.
+|3 |Both edges |Set by a rising or a falling edge. Stays set until a 1 is written to the bit.
+|===
+
+Notes:
+
+* The GPIO samples the pin every clock, after the input flop at the pad. In an edge mode, a pulse of one clock sets IRQ_PEND. The CLIC sees the line until software clears the bit.
+* If an edge comes in the same clock as the write that clears the bit, the bit stays set.
+* In a level mode, the line follows the pin with a delay of two clocks. The CLIC can miss a level that is shorter than 64 clocks.
+* The pin interrupt works in all modes, ALT included. While a pin drives (DIR = 1, or an ALT output), its input buffer is off.
+* IRQ_CFG is write-only. Keep a copy in software if you must read back the configuration.
+* Clear the IRQ_PEND bits of a pin in the interrupt handler before the handler reads NEXT again (<<sec-clic>>).
+
+[[lst-gpio-irq]]
+.GPIO B pin 18: rising edge on line 1 (CLIC source 21)
+[source%unbreakable,riscv]
+----
+#include "gpio.h"               /* fw/lib: offsets, GPIO_IRQ_CFG(line, mode) */
+        li      a0, GPIOB_BASE
+        li      t0, 1 << 18     # mask of B18
+        sw      t0, GPIO_IRQ_CFG(1, GPIO_IRQ_RISE)(a0)
+                                # B18: line 1, rising edge (offset 0x128), clears PEND
+        li      a1, 0xC0000000  # CLIC
+        li      t0, 1 << GPIOB_IRQ(1)
+        sw      t0, 0x80(a1)    # IE: enable CLIC source 21 (GPIO B line 1)
+        # ... mtvec, mie.MTIE and mstatus.MIE as in the CLIC procedure ...
+        # in the handler, with a0 = GPIOB_BASE:
+        lw      t0, GPIO_IRQ_PEND(a0)   # the pins that have an edge pending
+        sw      t0, GPIO_IRQ_PEND(a0)   # write 1 to clear exactly those pins
+----
+
+=== Pin functions
+
+include::../../common/pinout.adoc[]
+
+The position of each pad on the die, and the pin of the wafer.space chip-on-board (COB) connector for each pad, are in the design specification, sections "Bond pads" and "wafer.space chip-on-board (COB)".
+
+The ALT column of <<tab-pin-functions>> gives the peripheral of each pin.
+When ALT = 1:
+
+* The peripheral drives the output value and the output enable of the pin.
+  For PSM pins, the PSM drives them at the pad cell, and the GPIO OUT and DIR bits have no effect.
+* An input of the peripheral comes from the pin.
+  While ALT = 0, the UART receiver and the I2C see a high (idle) line.
+* The I2C pins are open drain: the I2C pulls the line low and never drives it high.
+* Do not set ALT for pins without an alternate function.
+
+=== Procedures
+
+==== Drive an output pin
+
+. Write the pin mask to OUT_CLR (or OUT_SET) to set the start level.
+. Write the pin mask to DIR_SET.
+. Write the pin mask to OUT_SET, OUT_CLR or OUT_TOG to change the level.
+
+[[lst-gpio-blink]]
+.Toggle GPIO B pin 7
+[source%unbreakable,riscv]
+----
+        li      a0, 0x40004000  # a0 = GPIO B
+        li      t0, 0x80        # mask of pin 7
+        sw      t0, 0x14(a0)    # DIR_SET: pin 7 becomes an output
+loop:   sw      t0, 0x0c(a0)    # OUT_TOG: invert the output (no read-modify-write)
+        j       loop
+----
+
+==== Read an input pin
+
+. Write the pin mask to DIR_CLR.
+. If necessary, write PU or PD (write the full mask).
+. Read IN.
+
+[[lst-gpio-in]]
+.Read B3 as an input with a pull-up (a switch to ground)
+[source%unbreakable,riscv]
+----
+#include "gpio.h"
+        li      a0, GPIOB_BASE
+        li      t0, 1 << 3      # mask of B3
+        sw      t0, GPIO_DIR_CLR(a0)    # B3 becomes an input; other pins keep DIR
+        sw      t0, GPIO_PU(a0)         # pull-up on B3 only (PU takes the whole mask)
+        lw      t1, GPIO_IN(a0)         # level of every pin of the port
+        and     t1, t1, t0              # keep B3
+        beqz    t1, pressed             # 0: the switch pulls the pin low
+----
+
+==== Give a pin to a peripheral
+
+. Write the pin mask to ALT_SET.
+. Configure and enable the peripheral.
+
+[[lst-gpio-alt]]
+.Give A0 and A1 to the UART, then give A1 back
+[source%unbreakable,riscv]
+----
+#include "gpio.h"
+        li      a0, GPIOA_BASE
+        li      t0, 0x3
+        sw      t0, GPIO_ALT_SET(a0)    # A0 = UART TX, A1 = UART RX
+        lw      t1, GPIO_ALT(a0)        # reads back with bits 0 and 1 set
+        li      t0, 0x2
+        sw      t0, GPIO_ALT_CLR(a0)    # A1 is a GPIO again; A0 stays with the UART
+----
+
+The set-up procedure of each peripheral gives the ALT_SET value for its pins (pins: <<tab-pin-functions>>).

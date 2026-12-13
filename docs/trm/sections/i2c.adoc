@@ -1,0 +1,219 @@
+[[sec-trm-i2c]]
+== I2C master
+
+=== Overview
+
+The I2C master register window is in <<tab-memory-map>>.
+The I2C pins are in <<tab-pin-functions>> (ALT = 1).
+The pins are open drain: the master pulls a line low and never drives it high.
+Add external pull-up resistors to SCL and SDA (for example 4.7 kOhm for 100 kHz, 2.2 kOhm for 400 kHz).
+The pad pull-ups are too weak for I2C.
+
+One command register does one step of a transfer: START (or repeated START), then a byte write or a byte read, then STOP.
+Each part is optional.
+The master supports clock stretching and several masters on one bus: it sees START and STOP of other masters (STAT.BBUSY), a START waits for a free bus, and it detects lost arbitration.
+A timeout (CTRL.TOUT) ends a command when a slave holds SCL low too long or the bus stays busy.
+Definitions for C and assembler: `fw/lib/i2c.h`.
+<<fig-i2c-block>> shows the structure.
+
+[[fig-i2c-block]]
+.I2C master block diagram
+image::{dia}/i2c.drawio.svg[I2C master block diagram,pdfwidth={diagram-scale}]
+
+=== Registers
+
+include::../../common/regs/i2c.adoc[]
+
+=== SCL frequency
+
+SCL = f~clk~ / (4 x (DIV + 1)), a little less because of the rise time and the input delay.
+
+[[tab-i2c-div]]
+.DIV values at 50 MHz
+[cols="2,2,4",options="header"]
+|===
+|SCL |DIV |Notes
+
+|100 kHz |0x7C |Reset value.
+|400 kHz |0x1E |
+|===
+
+A slave that holds SCL low makes the bit longer (clock stretching), up to the timeout (CTRL.TOUT).
+The high time of SCL starts when the master sees SCL high (<<fig-i2c-stretch>>).
+
+[[fig-i2c-stretch]]
+.I2C clock stretching: the slave holds SCL low after the ACK bit of the previous command; a WRITE (0x12) waits for it, DIV = 1 (sampled from RTL simulation, `docs/wave/i2c_tb.sv`)
+wavedrom::{wave}/i2c-stretch.json[target=i2c-stretch,format=svg,pdfwidth={wave-scale}]
+
+
+=== Bus busy
+
+STAT.BBUSY follows the bus: a START from any master sets it, a STOP clears it.
+A command with START while HELD = 0 waits until BBUSY = 0 and both lines have been high for one SCL period (four quarter periods), then sends the START.
+BUSY is 1 while the command waits.
+A repeated START (HELD = 1) does not wait.
+
+If another master left the bus without a STOP, BBUSY stays 1.
+Write 1 to STAT bit 6 to clear it, or let the timeout clear it: a START that waits with both lines high for the timeout period clears BBUSY and goes on.
+
+[[sec-trm-i2c-timeout]]
+=== Timeout
+
+CTRL.TOUT sets the timeout in units of 64 quarter periods: TOUT x 64 x (DIV + 1) clocks.
+
+[[tab-i2c-tout]]
+.Timeout at 50 MHz
+[cols="2,2,3",options="header"]
+|===
+|SCL (DIV) |TOUT |Timeout
+
+|100 kHz (0x7C) |0xA0 (reset) |25.6 ms
+|100 kHz (0x7C) |0x01 |160 µs
+|400 kHz (0x1E) |0xA0 |6.3 ms
+|400 kHz (0x1E) |0xFF |10.1 ms
+|===
+
+The master counts the time while:
+
+* a slave holds SCL low after the master released it (clock stretching), or
+* a START waits for a free bus and SCL does not change (SCL stuck low, or SDA stuck low).
+
+At the timeout the master sets TO and DONE, clears BUSY and HELD, and releases SCL and SDA. The command ends.
+A slave that still holds SDA low then needs a bus clear (<<sec-trm-i2c-recover>>).
+
+=== Interrupts
+
+[[tab-i2c-irq]]
+.I2C interrupt (CLIC source number: <<tab-irq-sources>>)
+[cols="2,3,5",options="header"]
+|===
+|Source |Condition |Clear
+
+|I2C |IE = 1 and DONE = 1 |Write 1 to STAT bit 3, or start a command.
+|===
+
+=== Procedures
+
+==== Set up the I2C master
+
+. Write DIV (if the bus is not 100 kHz at 50 MHz).
+. Write 0x0000_C000 to GPIO B ALT_SET (B14 SCL, B15 SDA).
+
+==== Send a command
+
+. Write the command to CMD.
+. Read STAT until BUSY = 0 (or wait for the I2C interrupt).
+. Check STAT.NACK after a WRITE, and STAT.AL.
+
+[[lst-i2c-write]]
+.Write two bytes to an I2C EEPROM at memory address 0x10 (a table of commands)
+[source%unbreakable,riscv]
+----
+#include "i2c.h"
+        li      a1, I2C_BASE
+        la      a2, cmds        # a2 = the next command
+        li      a3, 4           # four commands
+next:   lhu     t0, 0(a2)       # command word from the table
+        sw      t0, I2C_CMD(a1) # CMD: the master starts it
+busy:   lw      t1, I2C_STAT(a1)
+        andi    t2, t1, I2C_STAT_BUSY
+        bnez    t2, busy        # wait until the command ends
+        andi    t1, t1, I2C_STAT_NACK
+        bnez    t1, nack        # the slave did not ACK the byte
+        addi    a2, a2, 2
+        addi    a3, a3, -1
+        bnez    a3, next
+        ret                     # the last command carried the STOP
+nack:   li      t0, I2C_CMD_STOP
+        sw      t0, I2C_CMD(a1) # release the bus
+        ret
+cmds:   .half   0x03a0, 0x0210, 0x02ab, 0x0acd
+        # START+WRITE 0xA0 (address 0x50), WRITE 0x10 (memory address),
+        # WRITE 0xAB, WRITE+STOP 0xCD
+----
+
+[[tab-i2c-cmds]]
+.Common commands
+[cols="3,2,5",options="header"]
+|===
+|Step |CMD |Notes
+
+|START and address byte |0x0300 + address byte |Address byte: 7-bit address x 2, + 1 for a read.
+|Data byte |0x0200 + byte |
+|Last data byte and STOP |0x0A00 + byte |
+|Read a byte, ACK |0x0400 |
+|Read the last byte, NACK, STOP |0x1C00 |
+|STOP only |0x0800 |After a NACK, to free the bus.
+|===
+
+<<fig-i2c-read>> and <<fig-i2c-read2>> show a random read with these commands.
+<<fig-i2c-stop>> shows the end of a WRITE + STOP command when the slave does not acknowledge: STAT.NACK changes to 1, and the STOP follows.
+
+[[fig-i2c-read]]
+.I2C random read from an EEPROM (address 0x50), part 1: START, the address byte for a write and the memory address a; one time slot for each bit (hand-written; CMD values from <<tab-i2c-cmds>>)
+[wavedrom, target=i2c-read1, format=svg, pdfwidth="{wave-scale}"]
+....
+{signal: [
+  {name: 'SCL', wave: 'h.nnnnnnnnnnnnnnnnnnl'},
+  {name: 'SDA', wave: '103.......=4.......=1', data: ["0xA0", "A", "address", "A"], phase: -0.25},
+  {},
+  {name: 'CMD write', wave: 'z=.........=........z', data: ["0x03A0", "0x0200+a"]}
+]}
+....
+
+[[fig-i2c-read2]]
+.I2C random read, part 2: repeated START, the address byte for a read, the data byte with NACK, and STOP (hand-written)
+[wavedrom, target=i2c-read2, format=svg, pdfwidth="{wave-scale}"]
+....
+{signal: [
+  {name: 'SCL', wave: 'lnhnnnnnnnnnnnnnnnnnnnh.'},
+  {name: 'SDA', wave: '1.03.......=5.......=01.', data: ["0xA1", "A", "data", "N"], phase: -0.25},
+  {},
+  {name: 'CMD write', wave: 'z=..........=..........z', data: ["0x03A1", "0x1C00"]}
+]}
+....
+
+[[fig-i2c-stop]]
+.I2C NACK and STOP (CMD = 0x0A34): from the sample point of the ACK bit (the slave does not acknowledge) to the end of STOP, DIV = 1 (sampled from RTL simulation, `docs/wave/i2c_tb.sv`)
+wavedrom::{wave}/i2c-stop.json[target=i2c-stop,format=svg,pdfwidth={wave-scale}]
+
+10-bit slave addresses: send 0x0300 + (0xF0 + A[9:8] x 2), then 0x0200 + A[7:0]. For a read, then a repeated START with 0x0300 + (0xF1 + A[9:8] x 2).
+
+[[sec-trm-i2c-recover]]
+==== Recover after NACK, AL or TO
+
+* After a NACK (STAT bit 1), send STOP (CMD = 0x0800).
+* After AL (STAT bit 2), the master has released the bus. Write 1 to STAT bit 2. Send START again: it waits until the other master sends STOP.
+* After TO (STAT bit 5), the master has released the bus. Write 1 to STAT bit 5. If a slave still holds SDA low, clear the bus with B14 and B15 as GPIO (ALT = 0), driven open drain (OUT = 0, DIR = 1 for low, DIR = 0 for released): send up to nine SCL pulses until SDA is high, then a STOP (SDA low, SCL released, SDA released), and set ALT = 1 again. Write 1 to STAT bit 6 if BBUSY is still 1.
+
+[[lst-i2c-eeprom]]
+.Read one byte from an I2C EEPROM (address 0x50, memory address in a0)
+[source%unbreakable,riscv]
+----
+#include "i2c.h"
+#include "gpio.h"
+        li      t1, GPIOB_BASE
+        li      t0, 0xc000
+        sw      t0, GPIO_ALT_SET(t1)    # B14 = SCL, B15 = SDA
+        li      a1, I2C_BASE
+        li      a2, 0x03a0      # START, WRITE 0xA0 (address 0x50, write)
+        jal     cmd
+        andi    t0, t0, I2C_STAT_NACK   # NACK: no EEPROM answered
+        bnez    t0, fail
+        ori     a2, a0, 0x0200  # WRITE the memory address (in a0)
+        jal     cmd
+        li      a2, 0x03a1      # repeated START, WRITE 0xA1 (address 0x50, read)
+        jal     cmd
+        li      a2, 0x1c00      # READ, answer NACK (last byte), then STOP
+        jal     cmd
+        lw      a0, I2C_CMD(a1) # the byte that was read
+        j       done
+fail:   li      a2, I2C_CMD_STOP        # release the bus
+        jal     cmd
+done:   j       done            # the rest of the program
+cmd:    sw      a2, I2C_CMD(a1) # CMD: the master starts the command
+1:      lw      t0, I2C_STAT(a1)
+        andi    t2, t0, I2C_STAT_BUSY
+        bnez    t2, 1b          # wait until the command ends
+        ret                     # t0 = STAT of the end
+----

@@ -1,0 +1,67 @@
+= tricycle: Technical Reference Manual
+include::../common/attributes.adoc[]
+:title-page:
+:description: Technical reference manual of the tricycle chip, for programmers
+
+[preface]
+== About this manual
+
+This manual is for programmers of the {chip} chip.
+It gives the programmer's model of the cores, the address map, the registers of each peripheral and the programming procedures.
+The Design Specification gives the hardware architecture.
+
+The text follows ASD-STE100 Simplified Technical English where practical.
+
+This manual is complete for programming: it does not need the documents of the blocks inside the chip.
+
+Revision: {revnumber} ({revdate}).
+
+include::sections/conventions.adoc[]
+
+include::sections/cores.adoc[]
+
+include::sections/memory-map.adoc[]
+
+include::sections/gpio.adoc[]
+
+include::sections/timer.adoc[]
+
+include::sections/uart.adoc[]
+
+include::sections/spi.adoc[]
+
+include::sections/i2c.adoc[]
+
+include::sections/dma.adoc[]
+
+include::sections/clic.adoc[]
+
+include::sections/sysctl.adoc[]
+
+include::sections/watchdog.adoc[]
+
+include::sections/gram.adoc[]
+
+include::sections/mailbox.adoc[]
+
+include::sections/psm.adoc[]
+
+include::sections/psm-bridge.adoc[]
+
+include::sections/boot.adoc[]
+
+include::sections/rom.adoc[]
+
+include::sections/debug.adoc[]
+
+include::sections/mbist.adoc[]
+
+include::sections/toolchain.adoc[]
+
+[appendix]
+include::sections/limits.adoc[]
+
+[appendix]
+== Glossary
+
+include::../common/glossary.adoc[]

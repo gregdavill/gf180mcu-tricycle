@@ -1,0 +1,94 @@
+[[sec-trm-mailbox]]
+== Mailbox (MAILBOX)
+
+=== Overview
+
+The MAILBOX register window is in <<tab-memory-map>>.
+It has a message word and a doorbell for each core, and eight semaphores.
+A doorbell interrupts its core through the CLIC (<<tab-irq-sources>>).
+<<fig-mbox-block>> shows the structure.
+
+[[fig-mbox-block]]
+.MAILBOX block diagram
+image::{dia}/mailbox-block.drawio.svg[MAILBOX block diagram,pdfwidth={diagram-scale}]
+
+=== Registers
+
+include::../../common/regs/mailbox.adoc[]
+
+=== Messages and doorbells
+
+The usual sequence to send a message from core a to core b is:
+
+. Core a writes the message (for example, a pointer) to MSG__b__.
+. Core a writes 1 << b to SET.
+. Core b gets the interrupt (the doorbell source of core b), or sees PEND bit b when it polls.
+. Core b writes 1 << b to CLR.
+. Core b reads MSG__b__.
+
+Clear the PEND bit before you read the MSG word.
+Then a new doorbell that comes after the read is not lost.
+
+Each core must enable only its own doorbell source in its CLIC.
+All cores see all doorbell sources.
+
+The PEND bit changes while the SET or CLR frame arrives, before the write is acknowledged (<<fig-mbox-doorbell>>).
+The CLIC sees the change at the next interrupt snapshot, at most 32 clocks later, plus the serial transfer to the CLIC (<<sec-clic>>).
+
+[[fig-mbox-doorbell]]
+.MAILBOX doorbell of core 1: write SET = 0x2, then CLR = 0x2 (simulated, `docs/wave/mailbox_tb.sv`)
+wavedrom::{wave}/mailbox-doorbell.json[target=mailbox-doorbell,format=svg,pdfwidth={wave-scale}]
+
+NOTE: The boot ROM writes the entry address of core n to MSG__n__, and a core released by SYSCTL jumps to MSG__n__ (<<sec-trm-boot>>).
+
+[[lst-mbox-doorbell]]
+.Core 0 rings core 1; core 1 waits for its doorbell
+[source%unbreakable,riscv]
+----
+#define MBOX 0x4000E000
+# Core 0
+        li      a0, MBOX
+        sw      a1, 0x04(a0)    # MSG[1] = a1: the message for core 1
+        li      t0, 2
+        sw      t0, 0x44(a0)    # SET: ring the doorbell of core 1 (bit 1)
+
+# Core 1 (polling; with interrupts, enable the doorbell source of core 1)
+        li      a0, MBOX
+        li      t1, 2           # doorbell mask of core 1
+wait:   lw      t0, 0x40(a0)    # PEND
+        and     t0, t0, t1
+        beqz    t0, wait        # not rung yet
+        sw      t1, 0x48(a0)    # CLR: take the doorbell down
+        lw      a1, 0x04(a0)    # MSG[1]: the message
+----
+
+=== Semaphores
+
+A semaphore read is an atomic test-and-set: the crossbar gives the MAILBOX window to one core at a time.
+The read sets the semaphore when MAILBOX accepts the access, and the response returns the old value in bit 0 (<<fig-mbox-sem>>).
+
+[[fig-mbox-sem]]
+.MAILBOX SEM[0]: a read that takes it (0), a read while it is taken (1), the start of the release (simulated, `docs/wave/mailbox_tb.sv`)
+wavedrom::{wave}/mailbox-sem.json[target=mailbox-sem,format=svg,pdfwidth={wave-scale}]
+
+. Read SEM__k__.
+. If bit 0 = 1, another core has the semaphore. Go to step 1.
+. Bit 0 = 0: this core has the semaphore. Do the work in the critical region.
+. Write 0 to SEM__k__ to release it.
+
+[[lst-mbox-sem]]
+.Lock and unlock semaphore 0
+[source%unbreakable,riscv]
+----
+#define MBOX 0x4000E000
+        li      a0, MBOX
+lock:   lw      t0, 0x80(a0)    # SEM[0]: read returns the old value and sets it
+        bnez    t0, lock        # 1: another core holds it, try again
+        # ... critical region ...
+        sw      zero, 0x80(a0)  # a write releases the semaphore
+----
+
+The semaphores have no owner.
+Any core can release any semaphore.
+A debugger read of SEM__k__ through the program buffer also sets it.
+A read through system bus access does not set it (<<sec-trm-sba>>).

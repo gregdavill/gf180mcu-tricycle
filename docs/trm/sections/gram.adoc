@@ -1,0 +1,60 @@
+[[sec-trm-gram]]
+== Global RAM (GRAM) and inter-core communication
+
+=== GRAM
+
+GRAM is 2 KB of RAM (<<tab-memory-map>>). All cores can read and write it.
+
+include::../../common/regs/gram.adoc[]
+
+* After the write frame, GRAM writes the selected bytes in the first strobe cycle and acknowledges in the next cycle, as fast as a MAILBOX or SYSCTL register. A read takes one clock more: the macros read the word, then the word buffer loads it (<<fig-gram-write>>, <<fig-gram-read>>).
+* A load or a store from a core takes 55 clocks.
+* GRAM has no reset. The contents after power-on are not known.
+* The cores can execute code from GRAM. A fetch takes about 55 clocks for each 32-bit word (<<tab-fetch-latency>>).
+* While a GRAM macro is in MBIST mode, writes are lost and reads return incorrect data.
+
+[[fig-gram-write]]
+.GRAM byte write: word 4, byte 2 (simulated, `docs/wave/gram_tb.sv`)
+wavedrom::{wave}/gram-write.json[target=gram-write,format=svg,pdfwidth={wave-scale}]
+
+[[fig-gram-read]]
+.GRAM word read: word 3 (simulated, `docs/wave/gram_tb.sv`)
+wavedrom::{wave}/gram-read.json[target=gram-read,format=svg,pdfwidth={wave-scale}]
+
+=== Inter-core communication
+
+The chip has no atomic instructions and no bus lock.
+The cores communicate through shared memory (GRAM or PSRAM) and through MAILBOX (<<sec-trm-mailbox>>).
+
+The SBUS completes each access as one transaction. A word write to GRAM is seen by the other cores as one value.
+When two cores access GRAM at the same time, the crossbar arbitrates them (<<sec-memory-map>>).
+
+Recommended methods:
+
+* Doorbells: use MAILBOX MSG and SET to send a pointer and an interrupt to another core.
+* Locks: use a MAILBOX semaphore around a read-modify-write of shared data.
+* Single-writer flags: each word has one writer. Other cores only read it.
+* Single-producer, single-consumer queue: the producer writes the data and then the write index. The consumer reads the write index and then the data, and writes the read index.
+* Do not use read-modify-write on a word that more than one core writes, except under a semaphore.
+
+[[lst-gram-flag]]
+.Core 0 signals core 1 through GRAM
+[source%unbreakable,riscv]
+----
+# Core 0: write the data, then the flag
+        li      a0, 0x40001000  # GRAM
+        sw      a1, 4(a0)       # data word
+        li      t0, 1
+        sw      t0, 0(a0)       # flag word, after the data
+
+# Core 1: wait for the flag, read the data, clear the flag
+        li      a0, 0x40001000
+wait:   lw      t0, 0(a0)       # flag
+        beqz    t0, wait        # not set yet
+        lw      a1, 4(a0)       # the data
+        sw      zero, 0(a0)     # clear the flag for the next message
+----
+
+Clear the GRAM words before use. GRAM has no reset.
+
+Each core reads its core number from `mhartid`.

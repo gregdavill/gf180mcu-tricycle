@@ -1,0 +1,290 @@
+[[sec-trm-debug]]
+== Debug
+
+=== Overview
+
+The chip implements the RISC-V Debug Specification 1.0 (Sdext, Sdtrig): one debug module for all three harts, a JTAG debug transport module, Debug Mode and two triggers in each hart.
+The implemented options and the implementation-defined values are in <<tab-trm-debug-impl>>.
+The debug port is a two-pin cJTAG (IEEE 1149.7 OScan1) port:
+
+[cols="2,2,6",options="header"]
+|===
+|Pad |Signal |Description
+
+|bidir 52 |TCKC |Clock input, pull-down, Schmitt trigger. 10 MHz maximum (SDC).
+|bidir 53 |TMSC |Bidirectional data, pull-up, Schmitt trigger.
+|===
+
+The debug adapter must support OScan1.
+One JTAG bit takes three TCKC cycles. At 10 MHz TCKC, the JTAG rate is about 3.3 Mbit/s.
+
+<<fig-trm-debug>> shows the debug path: the cJTAG bridge, the JTAG TAP and the debug transport module (DTM) in the TCK domain, the debug module (DM) and the harts in the core clock domain.
+
+[[fig-trm-debug]]
+.Debug path
+image::{dia}/debug.drawio.svg[Debug path,pdfwidth={diagram-scale}]
+
+=== JTAG TAP
+
+* IR length: 5 bits. The IR captures 0b00001.
+* After Test-Logic-Reset, IR = IDCODE (0x01). IDCODE = {idcode} (<<tab-debug-reg-idcode>>).
+* TDO changes on the falling edge of TCK.
+
+The JTAG data registers are in <<tab-debug-map>>.
+The TAP controller is the IEEE 1149.1 state machine (<<fig-trm-debug-tap-fsm>>). TMS at the rising edge of TCK selects the next state.
+
+[[fig-trm-debug-tap-fsm]]
+.JTAG TAP controller states
+image::{dia}/debug-tap-fsm.drawio.svg[TAP states,pdfwidth={diagram-scale}]
+
+<<fig-trm-debug-ir-scan>> shows an IR scan that selects DTMCS, and <<fig-trm-debug-dtmcs-scan>> the DR scan that reads it (0x0000_2071).
+TDI and TMS are sampled at the rising edge of TCK. TDO changes at the falling edge, bit 0 first.
+
+[[fig-trm-debug-ir-scan]]
+.IR scan: IR = DTMCS (0x10), sampled from RTL simulation
+wavedrom::{wave}/debug-ir-scan.json[target=debug-ir-scan,format=svg,pdfwidth={wave-scale}]
+
+[[fig-trm-debug-dtmcs-scan]]
+.DR scan of DTMCS, sampled from RTL simulation (bits 10 to 29 are cut)
+wavedrom::{wave}/debug-dtmcs-scan.json[target=debug-dtmcs-scan,format=svg,pdfwidth={wave-scale}]
+
+A DMI request crosses to the core clock with a toggle handshake (<<fig-trm-debug-dmi-cdc>>).
+The response is in the DTM about 2 TCK cycles after Update-DR. The next DMI scan captures it.
+
+[[fig-trm-debug-dmi-cdc]]
+.DMI read of dmstatus: TCK to the core clock and back (TCK 100 ns), sampled from RTL simulation
+wavedrom::{wave}/debug-dmi-cdc.json[target=debug-dmi-cdc,format=svg,pdfwidth={wave-scale}]
+
+=== cJTAG protocol
+
+The debug port is a two-pin IEEE 1149.7 port with the OScan1 scan format only.
+
+Escapes: TMSC edges while TCKC stays high.
+
+[cols="2,6",options="header"]
+|===
+|TMSC edges with TCKC high |Effect, at the next TCKC rising edge
+
+|0-3 |No escape.
+|4-5 |Deselection: the bridge goes offline. The TAP keeps its state.
+|6-7 |Selection: the next 12 TCKC rising edges carry the activation code.
+|8 or more |Reset: the bridge goes offline and the TAP is held in Test-Logic-Reset.
+|===
+
+Activation: after a selection escape, the adapter drives 12 bits on TMSC, one at each TCKC rising edge: 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0 (the code 0b0000_1000_1100, bit 0 first).
+This code makes the bridge online. Any other code makes it offline.
+<<fig-trm-debug-cjtag-act>> shows a selection escape and the activation code (OAC, EC, CP). OpenOCD sends a reset escape and three TCKC cycles before them.
+
+[[fig-trm-debug-cjtag-act]]
+.cJTAG escapes and OScan1 activation on the pads, sampled from RTL simulation of the chip
+wavedrom::{wave}/debug-cjtag-act.json[target=debug-cjtag-act,format=svg,pdfwidth={wave-scale}]
+
+Online (OScan1): each JTAG bit takes three TCKC cycles.
+
+. Cycle 1: the adapter drives the inverted TDI (nTDI) on TMSC. The bridge samples it at the TCKC rising edge.
+. Cycle 2: the adapter drives TMS on TMSC. The bridge samples it at the TCKC rising edge.
+. Cycle 3: the bridge drives TDO on TMSC, from the TCKC falling edge before the rising edge to the falling edge after it. The TAP clock TCK pulses in this cycle.
+
+The bridge is offline after the chip reset. While offline it ignores TCKC and does not drive TMSC, and the TAP is in Test-Logic-Reset.
+After activation the TAP is in Test-Logic-Reset with IDCODE selected.
+<<fig-trm-debug-oscan1>> shows OScan1 bits during Shift-IR.
+
+[[fig-trm-debug-oscan1]]
+.OScan1 bits (Shift-IR), sampled from RTL simulation of the chip
+wavedrom::{wave}/debug-oscan1.json[target=debug-oscan1,format=svg,pdfwidth={wave-scale}]
+
+=== Debug registers
+
+include::../../common/regs/debug.adoc[]
+
+To set a hardware breakpoint from the debugger: write tselect, tdata1 = 0, tdata2 = the address, then tdata1 = 0x6800_1044 (type 6, dmode, action 1, m, execute).
+
+[[tab-trm-debug-impl]]
+.Debug Specification 1.0: implemented options and implementation-defined values
+[cols="3,7",options="header"]
+|===
+|Item |Value
+
+|Debug module |dmstatus.version 3. One hart selected at a time (hasel 0). Halt on reset. hartreset. ndmreset with ndmresetpending.
+|Program buffer |2 words, impebreak 1 (an `ebreak` follows them). 32-bit instructions only.
+|Abstract commands |Access Register, 32 bits. Registers: <<tab-dm-regno>>.
+|Not implemented |Abstract memory access, Quick Access, authentication (authenticated = 1), keepalive, sticky unavail, halt groups, hart array mask, relaxedpriv, DTM errinfo, dscratch0/1, configuration structure.
+|dcsr |<<tab-dcsr>>: stepie, stopcount, stoptime, mprven, nmip, v and the fields of absent extensions are hard-wired to 0; prv is hard-wired to 3.
+|dpc |Abstract access. In the program buffer, `csrr dpc` reads 0 and `csrw dpc` has no effect.
+|Triggers |2 per hart, type 6 (mcontrol6) only, execute address match in M-mode, actions 0 and 1, timing before (hit0). No tdata3 (textra), no context registers.
+|tcontrol |mte and mpte.
+|Resets |The debug module is reset only at power-on (pad reset) and by dmactive = 0. A hart reset of any cause sets havereset and disables triggers with dmode = 0.
+|===
+
+==== Program buffer
+
+* The debug module saves the PC, moves the hart to address 0, runs progbuf0 at 0 and progbuf1 at 4, then the implicit `ebreak`, then moves the hart back to its PC.
+* Use 32-bit instructions only. The program must end at 4 x (number of words used). If it traps (for example, a bus error on a load) or jumps away, cmderr = 3.
+* `mcause`, `mepc` and `mtval` change when the program buffer traps.
+* `fence` and `fence.i` are skipped.
+* Memory read example: progbuf0 = `lw s0, 0(s0)` with s0 = address (write s0 with an abstract command, then read s0 back).
+
+=== Triggers from software
+
+M-mode software can use the triggers without a debugger (action 0: breakpoint exception, mcause 3, mepc = mtval = the instruction address).
+The trigger CSRs are 0x7A0 tselect, 0x7A1 tdata1, 0x7A2 tdata2, 0x7A4 tinfo and 0x7A5 tcontrol.
+tdata3 (0x7A3) and the other addresses in 0x7A0-0x7AF are an illegal instruction (mcause 2).
+
+.Set an execute trigger on a function
+[source%unbreakable,riscv]
+----
+        csrw    0x7a0, zero         # tselect = 0
+        csrw    0x7a1, zero         # tdata1 = 0: disabled
+        la      t0, func
+        csrw    0x7a2, t0           # tdata2 = address
+        li      t0, 0x60000044      # mcontrol6, m, execute, action 0
+        csrw    0x7a1, t0
+        csrsi   0x7a5, 8            # tcontrol.mte = 1
+----
+
+The trap clears tcontrol.mte (and saves it in mpte), so the trigger does not fire in the trap handler.
+`mret` restores mte. If the handler returns to the same address, the trigger fires again: the handler must disable the trigger or change mepc.
+A trigger that the debugger owns (dmode = 1) cannot be changed from M-mode.
+A hart reset disables the triggers with dmode = 0.
+
+=== Hart states
+
+* A hart that is in reset (SYSCTL HELD bit = 1) is "unavailable" in dmstatus.
+* Interrupts are masked while a hart is halted, runs the program buffer or steps.
+* A halt request releases a held hart and halts it. The debugger can then use it.
+* `ndmreset` resets the whole chip except the debug module and the JTAG logic. It sets SYSCTL RSTCAUSE.DBG. All cores run the boot ROM again.
+* While any hart is halted, the watchdog does not count (<<sec-trm-wdt>>).
+* `hartreset` resets the selected hart only.
+* `setresethaltreq` halts the hart at its first instruction after a reset.
+
+<<fig-trm-debug-halt>> shows a halt request to core 0 while it runs the boot ROM.
+The hart completes the instruction in progress (a fetch that has started always completes), then does not issue its next fetch: it is halted.
+The latency is the rest of the current instruction, about 40 clocks here; read dmstatus.allhalted until it is 1.
+
+[[fig-trm-debug-halt]]
+.dmcontrol.haltreq to core 0 halted, sampled from RTL simulation of the chip (the execution of the current instruction is cut)
+wavedrom::{wave}/debug-halt.json[target=debug-halt,format=svg,pdfwidth={wave-scale}]
+
+=== Breakpoints
+
+* Hardware: two execute triggers for each hart (`mcontrol6`, action = enter Debug Mode). Any code address: SRAM, boot ROM, GRAM, flash or PSRAM.
+* Software: `ebreak` in writable memory (SRAM, GRAM, PSRAM), when `dcsr.ebreakm` = 1. GDB sets these. You cannot put a software breakpoint in the boot ROM or the flash. Use a hardware breakpoint there.
+
+=== Memory access
+
+The debug module has no abstract memory access.
+The debugger has two methods:
+
+* System bus access (<<sec-trm-sba>>): the debug module's own bus master. The harts can run. It reaches all crossbar windows, but not the SRAM or the CLIC of a core.
+* The program buffer: `lw` and `sw` in a halted hart. The debugger sees the address map of the hart: its own SRAM, the boot ROM, the peripherals and the memory windows.
+  A read of a MAILBOX semaphore through the program buffer sets the semaphore. A read of UART DATA clears RXV.
+
+The configuration file sets `riscv set_mem_access sysbus progbuf` for OpenOCD.
+OpenOCD tries system bus access first. If it fails (for example, an address in the SRAM of a core: sberror 2), OpenOCD uses the program buffer when the hart is halted.
+
+[[sec-trm-sba]]
+=== System bus access
+
+The system bus access master is the fifth master on the SBUS crossbar, after the three cores and the DMA.
+The crossbar arbitrates it with the other masters (<<sec-memory-map>>).
+Accesses work while the harts run, are halted or are held in reset by SYSCTL RUN.
+
+The system bus access registers are `sbcs` (DMI 0x38), `sbaddress0` (DMI 0x39) and `sbdata0` (DMI 0x3C).
+Their fields, and the sberror values, are in <<tab-dm-reg-sbcs>> and <<tab-debug-sberror-reg>>.
+
+==== Procedure: read and write memory with system bus access
+
+To read a 32-bit word:
+
+. Write `sbcs` = 0x0014_0000 (sbaccess 2, sbreadonaddr 1).
+. Write `sbaddress0` = the address.
+. Read `sbcs` until sbbusy = 0.
+. Make sure that sberror = 0 and sbbusyerror = 0.
+. Read `sbdata0`.
+
+To write a 32-bit word:
+
+. Write `sbcs` = 0x0004_0000 (sbaccess 2).
+. Write `sbaddress0` = the address.
+. Write `sbdata0` = the data.
+. Read `sbcs` until sbbusy = 0. Make sure that sberror = 0.
+
+To read a block of words:
+
+. Write `sbcs` = 0x0015_8000 (sbaccess 2, sbreadonaddr, sbautoincrement, sbreadondata).
+. Write `sbaddress0` = the start address.
+. Read `sbdata0` once for each word. Each read starts the read of the next word.
+. Before the last read, write `sbcs` = 0x0004_0000 (no further read).
+. Read `sbcs`. Make sure that sberror = 0 and sbbusyerror = 0.
+
+If sbbusyerror = 1, a read of `sbdata0` came too early and its value is not valid.
+Wait until sbbusy = 0, write 1 to sbbusyerror, then continue with a read of `sbdata0`. It gives the word that the failed read did not give.
+
+For 8-bit and 16-bit accesses, set sbaccess to 0 or 1.
+A GRAM or peripheral access takes about 60 clocks, less than one DMI scan at 10 MHz TCKC. Thus sbbusy is usually 0 at the next DMI scan.
+A flash or PSRAM access takes about 100 to 200 clocks.
+
+To clear an error, write `sbcs` with bits [22] and [14:12] set.
+
+=== OpenOCD
+
+The configuration file is `openocd/tricycle.cfg`.
+It creates one target for each core (`tricycle.cpu0` to `tricycle.cpu2`).
+
+[source,shell]
+----
+openocd -f interface/ftdi/olimex-arm-usb-tiny-h.cfg \
+        -f interface/ftdi/olimex-arm-jtag-swd.cfg -c "ftdi oscan1_mode on" \
+        -c "adapter speed 1000" -f openocd/tricycle.cfg
+----
+
+The adapter in the example is an FTDI adapter with a cJTAG/SWD converter.
+Set the Tcl variable `NUM_CORES` before the file to change the number of targets.
+
+Example OpenOCD commands:
+
+[source,tcl]
+----
+targets tricycle.cpu0
+halt
+reg pc
+mdw 0x40000000 2      ;# boot ROM
+mww 0x100 0xcafef00d  ;# core 0 SRAM
+bp 0x40 2 hw          ;# hardware breakpoint
+resume
+step
+reset halt            ;# PC = 0x40000000
+----
+
+Example GDB session (with a GDB that supports RISC-V):
+
+[source,gdb]
+----
+set architecture riscv:rv32
+file prog.elf
+target extended-remote :3333
+monitor halt
+load
+set $pc = 0
+break *odd
+continue
+hbreak *mis32
+continue
+----
+
+=== Procedure: load a program over JTAG
+
+This procedure starts a core without a flash image.
+With a blank flash, core 0 waits in a loop in the boot ROM and cores 1 and 2 stay held (<<sec-trm-boot>>).
+
+. Activate the cJTAG bridge and connect OpenOCD.
+. Select the target and halt it. A held core is released by the halt.
+. Write the program to address 0 and up (for example GDB `load`).
+. Set the PC to the entry address (`dpc`).
+. Resume.
+
+A core in reset is "unavailable" until the halt request releases it.
+If SYSCTL RUN bit k is 0 when the debugger resumes core k, the core returns to reset.
+When software or the debugger later sets the RUN bit, the core starts as in <<sec-trm-boot>>.
+
+To start a held core without a halt, write its entry address to MAILBOX MSG__k__ and 1 << k to SYSCTL RUN_SET (for example from core 0: `mww 0x4000E004 0` then `mww 0x4000F008 2` for core 1).

@@ -1,0 +1,93 @@
+[[sec-trm-sysctl]]
+== System control (SYSCTL)
+
+=== Registers
+
+The SYSCTL register window is in <<tab-memory-map>>.
+It controls the cores and contains the watchdog and the reset cause (<<sec-trm-wdt>>).
+
+include::../../common/regs/sysctl.adoc[]
+
+Notes:
+
+* When a RUN bit changes from 1 to 0, the core goes into reset when its current bus access ends. Then HELD bit k becomes 1. The registers of the core stay in the SRAM, but its PC is lost.
+* HELD bit k is also 1 during MBIST of the core SRAM or the boot ROM, and during a debugger hart reset.
+* After reset, only core 0 runs (RUN = 0x1). The boot ROM releases the cores of the run mask (<<sec-trm-boot>>).
+* When a RUN bit changes from 0 to 1, the core starts at the boot ROM. After the boot (BOOTED = 1), the boot ROM jumps at once to the address in MAILBOX MSG__k__ (<<sec-trm-boot>>). Write MSG__k__ before the release.
+* Any core can be held, also core 0, and also by itself: a core that writes its own RUN bit to 0 goes into reset when that store has ended.
+* At least one core always runs: a RUN or RUN_CLR write that would hold every core releases core 0 instead (bit 0 is forced to 1). If core 0 was running, it continues without a reset.
+* Use RUN_SET and RUN_CLR when more than one core controls the cores. They do not need a read-modify-write.
+* A debugger halt request also releases a held core (<<sec-trm-debug>>).
+
+<<fig-sysctl-run>> shows the timing of a RUN write: the release of a core is at once, the hold waits until the bus master of the core is idle.
+It also shows the guard: the written value 0 gives RUN = 0x1.
+
+[[fig-sysctl-run]]
+.SYSCTL: RUN = 0 written while RUN = 0x2 (the guard releases core 0; core 1 is held when its bus master is idle)
+wavedrom::{wave}/sysctl-run.json[target=sysctl-run,format=svg,pdfwidth={wave-scale}]
+
+[[sec-trm-coremem]]
+== Core memory window (COREMEM)
+
+=== Overview
+
+The COREMEM register window is in <<tab-memory-map>>.
+It is a window onto the 512-byte SRAM of each core.
+
+include::../../common/regs/coremem.adoc[]
+
+=== Rules
+
+* Use COREMEM only while the core is in reset (SYSCTL HELD bit = 1).
+  An access to a core that is not in reset completes without effect and reads 0.
+  After a write to RUN_CLR, wait until the HELD bit is 1.
+* Byte, half-word and word accesses are permitted.
+* A write takes four clocks (one for each byte lane, selected or not). A word read takes five clocks (four byte addresses, each next address is given while the previous byte is captured; the last capture is the fifth clock), <<fig-coremem-write>>, <<fig-coremem-read>>.
+* The debug module has priority on the SRAM byte port. An access can wait while the debugger uses the port.
+* The register file of the core is in the same SRAM (0x170-0x1FF, <<tab-rf-layout>>). COREMEM can write initial register values.
+
+[[fig-coremem-write]]
+.COREMEM write with sel = 0x5 to core 1 address 0x010
+wavedrom::{wave}/coremem-write.json[target=coremem-write,format=svg,pdfwidth={wave-scale}]
+
+[[fig-coremem-read]]
+.COREMEM word read of core 1 address 0x010
+wavedrom::{wave}/coremem-read.json[target=coremem-read,format=svg,pdfwidth={wave-scale}]
+
+=== Procedure: start core 1 with a program
+
+. Write 2 to SYSCTL RUN_CLR.
+. Read SYSCTL HELD until bit 1 = 1.
+. Write the program words to 0x4000_2200 and up (local address 0 and up).
+. Write the entry address (here 0) to MAILBOX MSG__1__.
+. Write 2 to MAILBOX SET (the doorbell of core 1).
+. Write 2 to SYSCTL RUN_SET.
+
+Core 1 starts in the boot ROM. The boot ROM sees PEND bit 1, clears it, and jumps to MSG__1__.
+
+[[lst-coremem]]
+.Load and start core 1
+[source%unbreakable,riscv]
+----
+        li      s0, 0x4000F000  # SYSCTL
+        li      t1, 2           # bit 1 = core 1
+        sw      t1, 0x0c(s0)    # RUN_CLR: hold core 1 in reset
+1:      lw      t0, 0x10(s0)    # HELD
+        and     t0, t0, t1
+        beqz    t0, 1b          # wait until core 1 is in reset
+        li      a0, 0x40002200  # COREMEM: core 1, local address 0
+        la      a1, image       # source: the program words
+        li      a2, 0x170       # length in bytes (a multiple of 4)
+copy:   lw      t0, 0(a1)
+        sw      t0, 0(a0)       # one word of core 1 SRAM
+        addi    a0, a0, 4
+        addi    a1, a1, 4
+        addi    a2, a2, -4
+        bnez    a2, copy
+        li      a0, 0x4000E000  # MAILBOX
+        sw      zero, 0x04(a0)  # MSG[1]: entry address 0
+        sw      t1, 0x44(a0)    # SET: doorbell of core 1 (boot ROM sees it)
+        sw      t1, 0x08(s0)    # RUN_SET: release core 1; it jumps to MSG[1]
+----
+
+The boot ROM does the same for each image in the flash (<<sec-trm-boot>>).

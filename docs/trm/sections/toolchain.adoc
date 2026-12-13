@@ -1,0 +1,189 @@
+[[sec-toolchain]]
+== Toolchain and build
+
+=== Tools
+
+[[tab-tools]]
+.Tools
+[cols="3,7",options="header"]
+|===
+|Tool |Use
+
+|RISC-V GCC (`riscv64-unknown-elf-` or `riscv64-none-elf-`) |Core programs and the boot ROM. The Makefile picks the prefix (`RV_PREFIX`). nixpkgs `pkgsCross.riscv64-embedded` gives `riscv64-none-elf-`.
+|Python 3 |`scripts/mkflash.py`, the PSM assembler.
+|PSM assembler |`src/psm/tools/psm/asm.py` (`python3 -m psm.asm` with `PYTHONPATH=src/psm/tools`).
+|OpenOCD with RISC-V support |Debug (`openocd/tricycle.cfg`).
+|GDB with RISC-V support |Debug through OpenOCD (for example nixpkgs `gdb`).
+|asciidoctor-pdf |This manual (`make docs`).
+|===
+
+=== Build options
+
+* Use one of two ways for multiply and divide. The core has no M extension.
+** `-march=rv32ic -mabi=ilp32` and the multiply and divide routines, from the ROM (<<sec-rom-services>>: link `fw/link/rom_syms.ld`) or from `fw/lib/muldiv.S`. This is the fast way.
+** `-march=rv32imc -mabi=ilp32`. Each `mul`, `div` or `rem` traps, and the ROM trap handler emulates it (<<sec-rom-m>>). The code is smaller, but each instruction takes thousands of clocks, and the handler needs 64 bytes below `sp`. Use this for existing code with few multiplies.
+* With GCC 12 or later, add `_zicsr` (`rv32ic_zicsr`) for code with CSR instructions.
+* With `rv32ic`, GCC calls `__mulsi3`, `__divsi3`, `__udivsi3`, `__modsi3` and `__umodsi3` for multiply and divide.
+  `libgcc` for rv32ic/ilp32 has them, but some toolchains do not have this library (check `gcc -print-multi-lib`).
+  The nixpkgs `riscv64-none-elf` toolchain has no rv32 libraries.
+  The boot ROM has the five routines (<<sec-rom-services>>), and `fw/lib/muldiv.S` supplies them for the SRAM (<<sec-muldiv>>): link one of them with the program.
+* For C code, add `-ffreestanding -nostdlib -Os -fomit-frame-pointer` and the start-up code `fw/link/crt0.S` (<<lst-crt0>>).
+  Some toolchain builds keep the frame pointer at `-Os`; it costs code and stack space.
+* Add `-ffunction-sections -fdata-sections -Wl,--gc-sections`: the linker then drops the routines that the program does not call.
+* Recent binutils warn about a segment with RWX permissions for a program in the SRAM. Add `-Wl,--no-warn-rwx-segments` to remove the warning.
+
+=== Linker scripts and start-up code
+
+The repository has two linker scripts and one start-up file in `fw/link/`:
+
+[cols="2,7",options="header"]
+|===
+|File |Use
+
+|`fw/link/sram.ld` |A program in the core SRAM, loaded by the boot ROM (<<lst-ld-sram>>). The cocotb tests link every core program with it.
+|`fw/link/xip.ld` |A program executed in place from the flash at offset 0x400, with data and stack in the core SRAM (<<lst-ld-xip>>).
+|`fw/link/crt0.S` |C start-up code for both scripts (<<lst-crt0>>).
+|===
+
+[[lst-ld-sram]]
+.Linker script for a program in the core SRAM (`fw/link/sram.ld`)
+[source]
+----
+include::../../../fw/link/sram.ld[lines=15..-1]
+----
+
+The linker stops with "region `SRAM' overflowed" if the program is too large.
+The stack grows down from 0x170 into the space above `.bss`. The linker does not check the stack size: keep the end of `.bss` (symbol `__bss_end`) below 0x170 minus the stack that the program needs.
+
+=== Build a core program for the SRAM
+
+. Write the program with its entry at address 0 (label `_start`, in section `.text.start`).
+. Compile and link for address 0:
++
+[source,shell]
+----
+riscv64-unknown-elf-gcc -nostartfiles -march=rv32ic_zicsr -mabi=ilp32 \
+    -T fw/link/sram.ld -o prog.elf prog.S
+riscv64-unknown-elf-objcopy -O binary prog.elf prog.bin
+----
++
+For a C program, add the start-up code and, if the program multiplies or divides, the routines (or `-I fw/lib fw/link/rom_syms.ld` instead of `fw/lib/muldiv.S`, for the ROM routines):
++
+[source,shell]
+----
+riscv64-unknown-elf-gcc -march=rv32ic -mabi=ilp32 -Os -fomit-frame-pointer \
+    -ffreestanding -nostdlib -ffunction-sections -fdata-sections \
+    -Wl,--gc-sections -T fw/link/sram.ld -o prog.elf \
+    fw/link/crt0.S fw/lib/muldiv.S main.c
+----
+. Build the flash image with `scripts/mkflash.py` (<<sec-trm-boot>>). It also checks that `prog.bin` is 368 bytes (0x170) or less.
+
+=== Run code from GRAM, the flash or the PSRAM
+
+A core can execute code from any SBUS memory: the boot ROM, GRAM, the flash and the PSRAM.
+Each instruction then needs one bus fetch (<<tab-fetch-latency>>).
+Thus code outside the SRAM runs about 2.5 times (GRAM) to 4.5 times (flash) slower than code in the SRAM.
+Keep time-critical loops and interrupt handlers in the SRAM.
+
+[[tab-code-places]]
+.Places for code
+[cols="2,3,6",options="header"]
+|===
+|Memory |Size |How to put the code there
+
+|Core SRAM |368 B |The boot ROM loads it from a flash record.
+|GRAM |2 KB, shared |A core copies the code into GRAM, then jumps there. Link the code for 0x4000_1000 or an address in GRAM.
+|Flash (XIP) |16 MB window |Put the code in the flash with `mkflash.py --at`. Start the core with an entry record (`CORE@ENTRY`). Read and execute only.
+|PSRAM |16 MB window |Software sets up PSM0 and its bridge, copies the code into the PSRAM, then jumps there.
+|===
+
+When the code is outside the SRAM, the SRAM below 0x170 is free for data and the stack.
+All cores that execute from the flash share one bridge and one PSM. The crossbar arbitrates them (<<sec-memory-map>>), so each core runs slower.
+A position-independent program (only PC-relative jumps and `auipc`-based addresses) can run at any address.
+
+[[lst-ld-xip]]
+.Linker script for code in the flash at offset 0x400, execute in place (`fw/link/xip.ld`)
+[source]
+----
+include::../../../fw/link/xip.ld[lines=16..-1]
+----
+
+[[lst-crt0]]
+.Start-up code (`fw/link/crt0.S`)
+[source,riscv]
+----
+include::../../../fw/link/crt0.S[lines=12..-1]
+----
+
+`crt0.S` sets `sp` to `__stack_top`, copies `.data` from its load address (with `sram.ld` the boot ROM has loaded it in place, and the copy is skipped), clears `.bss` and calls `main`.
+If `main` returns, the core stays in a loop.
+
+To build and place the flash program for core 1:
+
+[source,shell]
+----
+riscv64-unknown-elf-gcc -march=rv32ic -mabi=ilp32 -Os -fomit-frame-pointer \
+    -ffreestanding -nostdlib -ffunction-sections -fdata-sections \
+    -Wl,--gc-sections -T fw/link/xip.ld -o core1.elf \
+    fw/link/crt0.S fw/lib/muldiv.S main.c
+riscv64-unknown-elf-objcopy -O binary core1.elf core1.bin
+python3 scripts/mkflash.py -o flash.bin --at 0x400=core1.bin \
+    0=core0.bin 1@0x80000400
+----
+
+`objcopy -O binary` writes the sections at their load addresses: the binary starts at 0x8000_0400 and contains `.text` and the initial `.data`.
+The offset in `--at` must agree with the ORIGIN of FLASH minus 0x8000_0000.
+
+For the PSRAM, use the same script with ORIGIN = 0x8100_0000 + offset.
+The code must be in the PSRAM before the jump: a loader copies it, for example from the flash.
+
+The cocotb test `test_c_runtime` builds one C program with each script: core 0 runs it from its SRAM and core 1 from the flash.
+
+[[sec-muldiv]]
+=== Multiply and divide routines
+
+`fw/lib/muldiv.S` has the routines that GCC calls for multiply and divide with `rv32ic`.
+They are small and slow: each loop iteration handles one bit.
+Each routine has its own section, so `--gc-sections` removes the routines that the program does not use.
+
+[[tab-muldiv]]
+.Multiply and divide routines (`fw/lib/muldiv.S`)
+[cols="2,4,2,4",options="header"]
+|===
+|Routine |Result |Size (bytes) |Notes
+
+|`__mulsi3` |a0 × a1, low 32 bits |20 |Shift and add, up to 32 iterations. Signed and unsigned.
+|`__udivsi3` |a0 / a1, unsigned |34 |32 iterations of shift and subtract. It also leaves a0 % a1 in a1.
+|`__umodsi3` |a0 % a1, unsigned |10 |Calls `__udivsi3`.
+|`__divsi3` |a0 / a1, signed, rounded toward zero |10 |Uses `__udivsi3` and a 32-byte shared sign helper.
+|`__modsi3` |a0 % a1, signed, with the sign of a0 |20 |Uses `__udivsi3` and the sign helper.
+|===
+
+All five routines together take 126 bytes, a third of the 368-byte program area of the core SRAM.
+A program that multiplies but does not divide needs only `__mulsi3` (20 bytes).
+A division takes about 300 instructions.
+
+Division by zero gives the results of the M extension for unsigned division: quotient 0xFFFF_FFFF, remainder a0.
+For signed division by zero, the quotient is -1 if a0 >= 0 and 1 if a0 < 0, and the remainder is a0.
+The most negative number divided by -1 gives the most negative number, with remainder 0.
+
+=== Space in the core SRAM
+
+[cols="2,2,6",options="header"]
+|===
+|Local address |Size |Use
+
+|0x000-0x16F |368 B |Code, data and stack. Data and stack only, when the code runs from GRAM, the flash or the PSRAM.
+|0x170-0x17F |16 B |mtval, mepc, mtvec, mscratch.
+|0x180-0x1FF |128 B |x31 down to x0.
+|===
+
+Do not use loads or stores to 0x170-0x1FF in a program. They change the registers and CSRs.
+
+=== Boot ROM
+
+The boot ROM content is fixed in the ROM_2048x8 macro layout (a via-programmed mask ROM).
+`make boot-rom` rebuilds the image from `fw/boot/boot.S`, `fw/boot/rom_rt.S`, `fw/lib/muldiv.S` and `fw/psm/flash.s`, patches the macro GDS and netlist, and writes `fw/link/rom_syms.ld`.
+The boot ROM is built with `-march=rv32ic_zicsr -Os` and linked for the boot ROM address (`fw/boot/link.ld`), with the section `.romtab` at a fixed offset (<<sec-rom-services>>).
+`make check-rom` checks that the committed image and symbol file match the sources.
+A change to the boot ROM needs a new chip layout. On a manufactured chip the boot ROM cannot change.

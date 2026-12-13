@@ -1,0 +1,238 @@
+[[sec-trm-bridge]]
+== PSM memory bridges, flash and PSRAM
+
+=== Overview
+
+Each PSM has a memory bridge.
+The bridge turns each bus access to its memory window into a request word for the PSM program.
+The PSM program does the device protocol.
+
+[[tab-bridges]]
+.Memory bridges
+[cols="2,3,3,2,4",options="header"]
+|===
+|Bridge |Registers |Memory window |PSM |Device (program)
+
+|PSM1 bridge |0x4000_8000 |0x8000_0000-0x80FF_FFFF |PSM1 |SPI NOR flash, single wire, READ 0x03 (`fw/psm/flash.s`)
+|PSM0 bridge |0x4000_6000 |0x8100_0000-0x81FF_FFFF |PSM0 |Quad SPI PSRAM, 0xEB / 0x38 (`fw/psm/psram.s`)
+|===
+
+Each window is 16 MB (24 address bits; addresses: <<tab-memory-map>>).
+The boot ROM sets up PSM1 and its bridge. Software must set up PSM0 and its bridge before it uses the PSRAM.
+
+<<fig-psm-bridge-block>> shows the bridge (`src/psm/psm_mem_bridge.sv`).
+It has two SBUS ports: the register window and the memory window.
+The memory port keeps the write data and the read data in a 32-bit buffer.
+For each access, the bridge finds the first byte and the byte count, and it checks if the access continues a sequential run.
+The request engine then sends a request word (and the data word of a write) to the TX FIFO of the PSM through the stream port.
+For a read, it waits for one word from the RX FIFO, swaps its bytes and returns it.
+A wait counter limits the time of each request (TIMEOUT).
+
+[[fig-psm-bridge-block]]
+.PSM memory bridge block diagram
+image::{dia}/psm-bridge-block.drawio.svg[PSM memory bridge block diagram,pdfwidth={diagram-scale}]
+
+=== Bridge registers
+
+include::../../common/regs/psm-bridge.adoc[]
+
+=== Request engine and request words
+
+The request engine has one request in progress at a time (<<fig-psm-bridge-fsm>>).
+In HDR it sends the request word. In DATA it sends the data word of a write or of a command.
+In RSP it waits for the response word. In REL it sends a release word after a command without HOLD.
+A memory write ends after DATA: the bus write is complete when both words are in the TX FIFO (posted write).
+A read ends when the response word comes.
+
+[[fig-psm-bridge-fsm]]
+.Bridge request engine states
+image::{dia}/psm-bridge-fsm.drawio.svg[Bridge request engine states,pdfwidth={diagram-scale}]
+
+The PSM program reads the request words from TX (<<fig-psm-bridge-req>>, <<fig-psm-bridge-cmdw>>).
+The top four bits are {SEQ, TYPE} or {CONT, 5}, or 7 for a release.
+Both programs use them as an index into a dispatch table at IMEM 0-15 (`mov pc, x`).
+
+* Memory request: SEQ, TYPE (0 read, 1-4 write of 1-4 bytes) and the 24-bit address of the first byte. A write request is followed by the data word, with the first byte in [31:24].
+* Command: CONT, type 5, NOUT - 1 and NIN from CMD. It is followed by CMD_DATA.
+* Release: type 7. The program sets CS# high.
+
+A response word of a read has the first byte in [31:24]. The bridge swaps the bytes for the little-endian bus.
+The response word of a command goes to RSP.
+
+[[fig-psm-bridge-req]]
+.Memory request word in the PSM TX FIFO
+[wavedrom, target=psm-bridge-req, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 4},
+  {bits: 24, name: 'ADDR[23:0]'},
+  {bits: 3, name: 'TYPE'},
+  {bits: 1, name: 'SEQ'}
+], config: {lanes: 2}}
+....
+
+[[fig-psm-bridge-cmdw]]
+.Command word in the PSM TX FIFO (a release word is 0x7000_0000)
+[wavedrom, target=psm-bridge-cmdw, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 8},
+  {bits: 8, name: 'NIN'},
+  {bits: 8, name: 'NOUT-1'},
+  {bits: 4},
+  {bits: 3, name: 'TYPE = 5'},
+  {bits: 1, name: 'CONT'}
+], config: {lanes: 2}}
+....
+
+=== Memory window behaviour
+
+* Reads: byte, half-word and word reads are permitted. The bridge always reads the full aligned word and returns the selected bytes. Data is little endian.
+* Writes: the bridge sends the selected bytes, first byte first. Byte, half-word and word writes are permitted.
+* Writes are posted: the bus write completes when the request and data words are in the TX FIFO.
+* One request is in progress at a time.
+* EN = 0: each access ends at once with an access fault (load: mcause 5, store: mcause 7, fetch: mcause 1). The write is discarded. A write with no byte lanes selected is the only access that completes normally.
+* Timeout: if the PSM does not accept or answer a request in TIMEOUT clocks, the bridge abandons it with an access fault, sets STATUS.TIMEOUT and clears EN.
+* The cores can fetch instructions from the windows (execute in place). Each fetch is a 32-bit read. See <<tab-fetch-latency>>.
+
+==== Sequential runs
+
+With SEQ_EN = 1, the bridge marks an access as sequential when:
+
+* the last access had the same direction,
+* the access starts at the byte after the last access,
+* the access is not at a page start (CTRL.PAGE),
+* the run is younger than CS_MAX clocks (or CS_MAX = 0).
+
+For a sequential access, the program keeps CS# low and does only the data phase.
+This makes consecutive word reads much faster.
+
+The flash program (`fw/psm/flash.s`) releases CS# after 1023 idle loop turns (about 40 us at 50 MHz).
+The PSRAM program (`fw/psm/psram.s`) releases CS# after 100 idle turns (about 4 us at 50 MHz).
+Set CS_MAX for the PSRAM to obey the maximum CS# low time (tCEM) of the device.
+
+==== Timing of a PSRAM read
+
+<<fig-psm-br-read>>, <<fig-psm-br-data>> and <<fig-psm-br-seq>> show two word reads through the PSM0 bridge with `fw/psm/psram.s`, sampled from RTL simulation of `psm_mem` against a PSRAM model (`docs/wave/psm_tb.sv`).
+The configuration is the one of <<tab-psm0-psram>>, with IN_DLY = 1. The PSRAM model drives its data 7 ns after the falling edge of SCK.
+The PC values are the IMEM addresses of <<tab-psm-br-prog>>. PC is the next instruction (STATUS.PC).
+The pads show the io_cell outputs, one cycle after the decision of the PSM.
+
+[[tab-psm-br-prog]]
+.Read path of fw/psm/psram.s
+[cols="1,2,6",options="header"]
+|===
+|PC |Label |Instruction
+
+|0, 8 | |`jmp rd`, `jmp rd_seq`: dispatch table entries for TYPE 0 (read), without and with SEQ
+|17 |`hold` |`pull`: wait for a request (CS# high)
+|18-19 | |`shift out x w4`, `mov pc, x`: X = {SEQ, TYPE}, jump into the table
+|20-22 |`csl` |CS# low and idle: `jmp !txe csl_req`, `jmp y-- csl`, then `jmp csh side(cs=1)` when Y runs out
+|23-25 |`csl_req` |`pull`, `shift out x w4`, `mov pc, x`
+|26-27 |`rd` |`nop side(cs=1)`, `mov isr, osr side(cs=0)`: CS# high for one clock, then low
+|28-31 | |IO0 out, opcode 0xEB: `shift out pins w1 x8 side(sck=CLK)`
+|32-34 | |IO0-IO3 out, address: `shift out pins w4 x6 side(sck=CLK)`
+|35-37 | |IO0-IO3 in, 6 wait clocks
+|38 |`rd_seq` |`jmp !y rd`: CS# was released, do a full read
+|39 |`rd_data` |`shift in pins w4 x8 side(sck=CLK)`: 4 bytes
+|40-42 | |`push`, `set y IDLE`, `jmp csl`
+|===
+
+The access at 0x40 is not sequential (CS# is high). <<fig-psm-br-read>> shows its start, up to the first opcode bits.
+The bridge sends the request word 0x0000_0400 (SEQ = 0, TYPE = 0, ADDR = 0x000040) one cycle after the strobe.
+The PULL takes it two cycles later. The dispatch through `mov pc, x` takes four cycles.
+The program then sets CS# low and sends the opcode on IO0.
+The gap hides two SET instructions.
+
+[[fig-psm-br-read]]
+.PSRAM read at 0x8100_0040 through the PSM0 bridge: request and opcode (simulated, `docs/wave/psm_tb.sv`)
+wavedrom::{wave}/psm-br-read.json[target=psm-br-read,format=svg,pdfwidth={wave-scale}]
+
+<<fig-psm-br-data>> continues 23 clocks after the strobe, after the opcode.
+The program sends the address on IO0-IO3, gives 6 wait clocks and samples 8 nibbles.
+The bridge acknowledges two cycles after the RX push. From the strobe to the acknowledge, the read takes 47 clocks.
+The gaps hide 3 address clocks, 4 of the 6 wait clocks and 5 of the 8 data clocks.
+
+[[fig-psm-br-data]]
+.PSRAM read at 0x8100_0040: address, wait clocks, data and response (simulated, `docs/wave/psm_tb.sv`)
+wavedrom::{wave}/psm-br-data.json[target=psm-br-data,format=svg,pdfwidth={wave-scale}]
+
+In <<fig-psm-br-seq>> the next word (0x44) follows. CS# is still low and the program waits in its idle loop (PC 20-21).
+The request word is 0x8000_0440 (SEQ = 1). The program goes to `rd_seq` and runs only the data phase.
+From the strobe to the acknowledge, the read takes 22 clocks.
+The gaps hide the FIFO latency, part of the dispatch and 4 data clocks.
+The SBUS request frame (27 beats) and the response (32 beats) add to both times.
+
+[[fig-psm-br-seq]]
+.Sequential PSRAM read at 0x8100_0044 (simulated, `docs/wave/psm_tb.sv`)
+wavedrom::{wave}/psm-br-seq.json[target=psm-br-seq,format=svg,pdfwidth={wave-scale}]
+
+=== Flash (PSM1)
+
+The flash program supports only these operations:
+
+* Memory reads: READ (0x03), 24-bit address, single wire, SPI mode 0.
+* Commands through CMD (for example read ID, write enable, page program, erase, status).
+* Memory writes are discarded. Program the flash with commands.
+
+Pins: PSM1 pin 0 CS#, 1 SCK, 2 IO0 (SI), 3 IO1 (SO), 4 IO2 (WP#, driven high), 5 IO3 (HOLD#, driven high). These are GPIO A2-A7.
+
+=== PSRAM (PSM0)
+
+The PSRAM program uses:
+
+* Reads: Fast Quad Read 0xEB (command on one wire, address on four wires, 6 wait clocks, data on four wires).
+* Writes: Quad Write 0x38 (command on one wire, address and data on four wires), 1 to 4 bytes.
+* The PSRAM must be in SPI mode. The program does not send a mode command.
+
+Pins: PSM0 pin 0 CS#, 1 SCK, 2-5 IO0-IO3. These are GPIO A30, A31, B0-B3.
+
+=== Commands
+
+A command is a free-form SPI transaction:
+
+. Write the output bits to CMD_DATA, from bit 31 down.
+. Write CMD with NOUT - 1 (bits to send minus 1), NIN (bits to receive), HOLD and CONT.
+. Read RSP. The format depends on the program: `flash.s` gives NIN bits from IO1 (SO). `psram.s` gives 2 x NIN bits from IO0 and IO1.
+
+* HOLD = 1: CS# stays low after the command.
+* CONT = 1: CS# does not go high before the command (it continues a held command).
+* Without HOLD, the bridge sends a release request after the command, and CS# goes high.
+
+[[tab-cmd-examples]]
+.Command examples
+[cols="3,3,3,5",options="header"]
+|===
+|Operation |CMD_DATA |CMD |Result
+
+|Flash READ, 4 bytes from 0x000010 |0x0300_0010 |32 << 8 \| 31 (0x201F) |RSP = the 4 bytes, first byte in [31:24].
+|PSRAM read ID (0x9F) |0x9F00_0000 |16 << 8 \| 31 (0x101F) |The PSRAM program samples IO0 and IO1 at each of the NIN clocks: RSP has 2 x NIN bits, with IO1 (SO) in the odd bits 31, 29, ... 1. The 16 SO bits are MFID and KGD.
+|===
+
+For a flash page program: send WREN (0x06) as one command. Then send opcode 0x02 and the address with HOLD = 1. Then send the data with CONT = 1 (and HOLD = 1 for more data).
+
+=== Procedure: enable the PSRAM
+
+. Write 0 to PSM0 CTRL (EN = 0). PSM0 STREAM must be 0x3 (the reset value: the bridge owns the FIFOs).
+. Load the assembled `fw/psm/psram.s` into PSM0 IMEM (0x4000_5400).
+. Write the PSM0 configuration (<<tab-psm0-psram>>).
+. Set GPIO ALT for the PSM0 pins (<<tab-pin-functions>>).
+. Write CS_MAX of the PSM0 bridge (0x4000_600C) for the device.
+. Write 1 to PSM0 CTRL (EN).
+. Write 0xB to the PSM0 bridge CTRL (EN, SEQ_EN, PAGE = 1 KB).
+
+The PSRAM is then at 0x8100_0000.
+
+=== Procedure: recover after a timeout
+
+An access fault on a memory window (mcause 5, 7 or 1 with `mtval` in 0x8000_0000-0x81FF_FFFF) shows a disabled or timed-out bridge.
+The recovery does not need a chip reset.
+Do it from code that is not in the failed window.
+
+. Read the bridge STATUS. If TIMEOUT = 1, the bridge has cleared EN.
+. Write 0 to the PSM CTRL to stop the PSM. The bridge keeps the FIFOs.
+. Write 0x18 to the PSM CTRL to empty both FIFOs. (EN = 0, TX_FLUSH, RX_FLUSH.)
+. Write 1 to the bridge STATUS to clear TIMEOUT.
+. Write 1 to the PSM CTRL. The program restarts at START.
+. Write the bridge CTRL to set EN again.
+

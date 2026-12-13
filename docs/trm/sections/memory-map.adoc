@@ -1,0 +1,88 @@
+[[sec-memory-map]]
+== Memory map
+
+include::../../common/memory-map.adoc[]
+
+=== Register file in the SRAM
+
+include::../../common/rf-layout.adoc[]
+
+[[sec-bus-errors]]
+=== Bus errors
+
+An access that fails causes an access-fault trap:
+
+The trap causes and `mtval` are in <<tab-mcause>>.
+
+These accesses cause a bus error:
+
+* an access to an address that the master does not accept, or an instruction fetch from the CLIC (<<tab-memory-map>>),
+* an access to a memory window without a target (windows 18-31),
+* a memory window (flash or PSRAM) whose bridge is disabled or has timed out (<<sec-trm-bridge>>),
+* a PSM register access that the PSM does not answer in 4095 clocks, for example a TXF write while TX is full (<<sec-trm-psm>>).
+
+An access to an unused offset inside a valid window does not cause an error.
+It reads 0 and the write has no effect, unless the peripheral section says differently.
+
+A debugger access through the program buffer that causes a bus error gives `abstractcs.cmderr` = 3 (<<sec-trm-debug>>).
+
+==== Bounded waits
+
+Every bus access ends, with data or with an error:
+
+* a bridge access waits at most TIMEOUT clocks for its PSM (TIMEOUT = 0 selects 65536 clocks),
+* a PSM register window access waits at most 4095 clocks,
+* during MBIST of a PSM memory, an access to that PSM register window ends at once with an error.
+
+A core that waits in an access cannot be held by SYSCTL: it goes into reset only after the access ends.
+
+=== Access time
+
+[[tab-access-time]]
+.Approximate access times (clocks of the core clock)
+[cols="4,6",options="header"]
+|===
+|Access |Time
+
+|SBUS register read |15 header beats + 32 response beats + peripheral time
+|SBUS register write |47 frame beats + 1 response beat + peripheral time
+|SBUS memory-window access |12 more beats than a register access, plus the device transaction
+|CLIC source word, IE or IP |Up to 64 clocks more (two rotations)
+|CLIC NEXT |One full rotation (32 clocks) more, after the request
+|TIMER0 CNT, TOP or CMP |16 to 32 clocks more (one pass)
+|COREMEM word write / read |4 / 5 clocks more
+|GRAM write / read |1 / 2 clocks more
+|Boot ROM read |5 clocks more
+|MAILBOX, SYSCTL, UART, SPI, I2C |1 clock more
+|DMA SRC, DST, COUNT read while the channel is busy |Up to one word copy more
+|Instruction fetch over the SBUS |<<tab-fetch-latency>>
+|===
+
+The crossbar serves one master (a core or the DMA) at a time for each target.
+When several masters wait for the same target, the crossbar serves them in round-robin order.
+A waiting master gets the target after at most four accesses of the other masters.
+A target that waits (for example a PSM TX FIFO that is full) blocks only the masters that access that target.
+
+=== Peripheral summary
+
+[[tab-periph-summary]]
+.Section of each peripheral (base addresses: <<tab-memory-map>>)
+[cols="3,6",options="header"]
+|===
+|Peripheral |Section
+
+|Boot ROM |<<sec-trm-boot>>
+|GRAM |<<sec-trm-gram>>
+|COREMEM |<<sec-trm-coremem>>
+|GPIO A, GPIO B |<<sec-trm-gpio>>
+|PSM0, PSM1 |<<sec-trm-psm>>
+|PSM0 bridge, PSM1 bridge, flash window, PSRAM window |<<sec-trm-bridge>>
+|TIMER0 |<<sec-trm-timer>>
+|UART |<<sec-trm-uart>>
+|SPI |<<sec-trm-spi>>
+|I2C |<<sec-trm-i2c>>
+|DMA |<<sec-trm-dma>>
+|MAILBOX |<<sec-trm-mailbox>>
+|SYSCTL, watchdog |<<sec-trm-sysctl>>, <<sec-trm-wdt>>
+|CLIC (each core) |<<sec-clic>>
+|===

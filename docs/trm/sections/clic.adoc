@@ -1,0 +1,115 @@
+[[sec-clic]]
+== Interrupt controller (CLIC)
+
+=== Overview
+
+Each core has its own CLIC at 0xC000_0000.
+All three CLICs are at the same address. A core accesses only its own CLIC.
+The CLIC has 32 level-sensitive sources and one output: the interrupt line of the core (mcause 0x8000_0007).
+All sources have the same level and priority.
+Each source has only an enable bit.
+The CLIC uses the per-source byte layout of the RISC-V CLIC, but the core takes interrupts in CLINT mode: software written for the RISC-V CLIC does not run without changes (spec, Differences from the RISC-V CLIC).
+When more than one enabled source is pending, NEXT gives the highest-numbered source.
+<<fig-clic-block>> shows the blocks of the CLIC.
+
+[[fig-clic-block]]
+.CLIC block diagram
+image::{dia}/clic-block.drawio.svg[CLIC block diagram,pdfwidth={diagram-scale}]
+
+Source 0 is the software interrupt (SWI) of the core.
+Sources 1-31 are the same for all cores (<<tab-irq-sources>>).
+
+include::../../common/irq-sources.adoc[]
+
+=== Registers
+
+include::../../common/regs/clic.adoc[]
+
+=== Timing
+
+The source states arrive one bit for each clock, in a 32-clock rotation.
+
+* A source reaches the interrupt line in at most 64 clocks.
+* The line can stay high for up to one rotation after the source is cleared.
+* A SRC, IE or IP access can take up to two rotations.
+* A NEXT read waits for one full rotation that starts after the request. The result is fresh. The line is fresh after the read too.
+
+<<fig-clic-irq>> shows the path from a source to the core.
+<<fig-clic-claim>> shows a NEXT read. Both are sampled from the RTL.
+
+[[fig-clic-irq]]
+.Interrupt from a source to the core (sampled)
+wavedrom::{wave}/clic-irq.json[target=clic-irq,format=svg,pdfwidth={wave-scale}]
+
+[[fig-clic-claim]]
+.NEXT read (claim, sampled)
+wavedrom::{wave}/clic-claim.json[target=clic-claim,format=svg,pdfwidth={wave-scale}]
+
+The source snapshot is taken every 32 clocks in `chip_core`. A source pulse shorter than 32 clocks can be lost. The sources stay high until software clears them, so this does not occur. The exception is a GPIO line (sources 16-23) with a pin in a level mode. Use an edge mode for short pulses (<<sec-trm-gpio-irq>>).
+
+=== Interrupt handler
+
+Because the line can stay high after a source is cleared, a handler loops on NEXT (<<fig-clic-complete>>):
+
+. Read NEXT.
+. If NEXT = 0xFFFF_FFFF, execute `mret`.
+. Clear the source in its peripheral (for SWI, write 0 to SWI).
+. Go to step 1.
+
+[[fig-clic-complete]]
+.Interrupt completion: clear the source, read NEXT, mret (sampled)
+wavedrom::{wave}/clic-complete.json[target=clic-complete,format=svg,pdfwidth={wave-scale}]
+
+The core takes the interrupt only when `mie` bit 7 (MTIE) = 1 and `mstatus` bit 3 (MIE) = 1.
+In debug mode, the line is masked.
+
+=== Procedure: enable an interrupt
+
+. Write the address of the handler to `mtvec` (4-byte aligned, direct mode).
+. Configure the peripheral, and clear its old flags.
+. Set bit i in IE (or bit 8 in SRC__i__).
+. Set `mie` bit 7: `li t0, 0x80` then `csrs mie, t0`.
+. Set `mstatus` bit 3: `csrsi mstatus, 8`.
+
+[[lst-clic]]
+.Timer and SWI interrupts
+[source%unbreakable,riscv]
+----
+_start: la      t0, handler
+        csrw    mtvec, t0       # direct mode: every interrupt enters at handler
+        li      s0, 0xC0000000  # CLIC
+        li      s1, 0x40009000  # TIMER0
+        li      t0, 3
+        sw      t0, 0x18(s1)    # TOP0 = 3: channel 0 wraps every 4 ticks (64 clocks)
+        sw      zero, 0x1C(s1)  # CMP0 = 0
+        sw      t0, 0x14(s1)    # CNT0 = 3: first wrap after 3 ticks
+        li      t0, 1
+        sw      t0, 0x88(s1)    # CTRL_SET: start channel 0
+        li      t0, 3
+        sw      t0, 0x80(s0)    # IE: enable source 0 (SWI) and 1 (timer channel 0)
+        li      t0, 1
+        sw      t0, 0x8C(s0)    # SWI = 1: raise our own software interrupt
+        li      t0, 0x80
+        csrs    mie, t0         # mie.MTIE: the CLIC line is the machine interrupt
+        csrsi   mstatus, 8      # mstatus.MIE: take interrupts from now on
+done:   j       done            # the main program: wait for interrupts
+        .align  2               # mtvec[1:0] is the mode
+handler:
+        lw      t0, 0x88(s0)    # NEXT: the lowest pending enabled source
+        bltz    t0, h_ret       # 0xFFFF_FFFF: nothing pending, leave
+        bnez    t0, h_timer     # 1: the timer
+        sw      zero, 0x8C(s0)  # 0: SWI, write 0 to clear it
+        j       handler         # claim again: the line can lag the source
+h_timer:
+        li      t1, 0x11
+        sw      t1, 0x04(s1)    # STATUS: write 1 to WRAP0 and CAP0 to clear them
+        j       handler
+h_ret:  mret                    # back to the interrupted code
+----
+
+=== Inter-core signals
+
+The SWI of a core is only in its own CLIC.
+To interrupt another core, use its MAILBOX doorbell (<<sec-trm-mailbox>>, <<tab-irq-sources>>).
+
+NOTE: `wfi` does not wait (<<sec-cores>>). A core that waits for an interrupt must execute a loop.

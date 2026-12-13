@@ -1,0 +1,134 @@
+[[sec-trm-uart]]
+== UART
+
+=== Overview
+
+The UART register window is in <<tab-memory-map>>.
+It uses the 8N1 format: one start bit, eight data bits (LSB first), no parity, one stop bit.
+It has one TX holding byte and one RX data byte. It has no FIFOs.
+The UART pins are in <<tab-pin-functions>> (ALT = 1).
+<<fig-uart-block>> shows the structure.
+
+[[fig-uart-block]]
+.UART block diagram
+image::{dia}/uart.drawio.svg[UART block diagram,pdfwidth={diagram-scale}]
+
+=== Registers
+
+include::../../common/regs/uart.adoc[]
+
+=== Baud rate
+
+DIV = 16 x f~clk~ / baud, rounded to the nearest integer.
+
+[[tab-uart-div]]
+.DIV values at 50 MHz
+[cols="2,2,2",options="header"]
+|===
+|Baud |DIV |Error
+
+|19200 |0xA2C3 |0.00 %
+|115200 |0x1B20 |+0.01 %
+|1000000 |0x0320 |0.00 %
+|===
+
+The UART makes each bit DIV[15:4] or DIV[15:4] + 1 clocks long.
+The lowest baud rate at 50 MHz is about 12,200 (DIV = 0xFFFF).
+The average bit length is DIV / 16 clocks.
+
+=== Frame timing
+
+The UART sends the start bit, the data bits D0 to D7 (LSB first) and one stop bit (<<fig-uart-tx>>).
+When the transmitter is idle, it takes the holding byte one clock after the DATA write, and TXE changes to 1 again.
+Thus software can write the next byte during the frame.
+The receiver samples each bit at its middle (<<fig-uart-rx>>), and sets RXV at the middle of the stop bit.
+Both figures use small DIV values, so that a frame fits in the figure.
+
+[[fig-uart-tx]]
+.UART transmit: DATA = 0x35 with DIV = 0x0028 (2.5 clocks a bit); bits D1 to D5 are cut (sampled from RTL simulation, `docs/wave/uart_tb.sv`)
+wavedrom::{wave}/uart-tx.json[target=uart-tx,format=svg,pdfwidth={wave-scale}]
+
+[[fig-uart-rx]]
+.UART receive: 0xA6 with DIV = 0x0020 (2 clocks a bit, the least); the samples of D1 to D5 are cut (sampled from RTL simulation, `docs/wave/uart_tb.sv`)
+wavedrom::{wave}/uart-rx.json[target=uart-rx,format=svg,pdfwidth={wave-scale}]
+
+=== Interrupts
+
+[[tab-uart-irq]]
+.UART interrupts (CLIC source numbers: <<tab-irq-sources>>)
+[cols="2,3,5",options="header"]
+|===
+|Source |Condition |Clear
+
+|RX |RXIE = 1 and (RXV = 1 or OVR = 1) |Read DATA. Write 1 to STAT bit 3.
+|TX |TXIE = 1 and TXE = 1 |Write a byte to DATA, or clear TXIE.
+|===
+
+=== Procedures
+
+==== Set up the UART
+
+. Write DIV for the baud rate (if it is not 115200 baud at 50 MHz).
+. Write 0x3 to GPIO A ALT_SET (A0 = TX, A1 = RX).
+. Optional: write CTRL and enable the UART RX and TX sources in the CLIC.
+
+[[lst-uart-init]]
+.Set 19200 baud (fractional DIV) and send a string by polling
+[source%unbreakable,riscv]
+----
+#define GPIOA 0x40003000
+#define UART  0x4000A000
+        li      a0, UART
+        li      t0, 0xA2C3      # DIV = 16 x 50 MHz / 19200 = 41667 = 0xA2C3
+        sw      t0, 0x0c(a0)    # DIV: 0xA2C = 2604 clocks and 3/16 of a clock a bit
+        li      a1, GPIOA
+        li      t0, 3
+        sw      t0, 0x8c(a1)    # ALT_SET: A0 = TX, A1 = RX
+        la      a2, msg         # a2 = the string
+send:   lbu     t1, 0(a2)       # next character
+        beqz    t1, sent        # a zero byte ends the string
+wtxe:   lw      t0, 0x04(a0)    # STAT
+        andi    t0, t0, 1       # TXE: holding byte empty?
+        beqz    t0, wtxe        # no: poll again
+        sw      t1, 0x00(a0)    # DATA: the UART takes the byte and sends it
+        addi    a2, a2, 1
+        j       send
+sent:   j       sent
+msg:    .asciz  "Hello\r\n"
+----
+
+Before ALT is set, the TX pin is a GPIO input and the receiver sees an idle line.
+
+==== Send a byte
+
+. Read STAT until TXE = 1.
+. Write the byte to DATA.
+
+==== Receive a byte
+
+. Read STAT until RXV = 1 (or wait for the RX interrupt).
+. Read DATA.
+. If OVR = 1, one or more bytes were lost. Write 1 to STAT bit 3.
+
+[[lst-uart-echo]]
+.UART echo
+[source%unbreakable,riscv]
+----
+#define GPIOA 0x40003000
+#define UART  0x4000A000
+        li      a0, GPIOA
+        li      t0, 3
+        sw      t0, 0x8c(a0)    # ALT_SET: A0 = TX, A1 = RX
+        li      a0, UART
+rx:     lw      t0, 0x04(a0)    # STAT
+        andi    t0, t0, 4       # RXV: a byte has arrived?
+        beqz    t0, rx          # no: poll again
+        lw      a1, 0x00(a0)    # DATA: take the byte (clears RXV)
+tx:     lw      t0, 0x04(a0)    # STAT
+        andi    t0, t0, 1       # TXE: holding byte empty?
+        beqz    t0, tx          # no: poll again
+        sw      a1, 0x00(a0)    # DATA: send the byte back
+        j       rx
+----
+
+At 115200 baud, a byte takes 4340 clocks. The poll loop takes about 100 clocks for each pass.

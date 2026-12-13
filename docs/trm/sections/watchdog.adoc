@@ -1,0 +1,84 @@
+[[sec-trm-wdt]]
+== Watchdog and reset cause
+
+=== Overview
+
+The watchdog is in SYSCTL (<<tab-memory-map>>).
+It is a 16-bit down-counter.
+It decrements once every 2^16^ clocks (one tick: 1.31 ms at 50 MHz).
+When it reaches 0, it resets the chip.
+The counter stops while any hart is halted in debug mode.
+
+The watchdog is off after reset.
+
+=== Registers
+
+include::../../common/regs/watchdog.adoc[]
+
+=== Operation
+
+* A write to WDT_CTRL with KEY = 0x5A and EN = 1 starts the watchdog. It loads the counter from WDT_LOAD.
+* A write to WDT_CTRL with KEY = 0x5A and EN = 0 stops it (only while LOCK = 0).
+* A good kick (0xA5C3) loads the counter from WDT_LOAD and restarts the tick.
+* The early warning (CLIC source: <<tab-irq-sources>>) is 1 while EN = 1, IRQ_EN = 1 and the counter is less than WDT_LOAD / 2. A good kick clears it.
+* When the counter is 0, or at a bad kick, the watchdog sets RSTCAUSE.WDT and holds the chip reset for 16 clocks.
+
+The timeout is WDT_LOAD ticks: WDT_LOAD x 2^16^ clocks after the last kick.
+With the reset value 0xFFFF, the timeout is about 86 s at 50 MHz.
+WDT_LOAD = 0 gives a reset at once when the watchdog starts.
+
+A kick takes effect at the end of the WDT_KICK write (<<fig-wdt-kick>>).
+At expiry, the chip reset is low for 16 clocks and starts one clock after the watchdog reset request (<<fig-wdt-expire>>).
+The two figures use a tick of 4 clocks (simulation); the chip tick is 2^16^ clocks.
+
+[[fig-wdt-kick]]
+.Watchdog kick: the counter reloads and the early warning clears (simulation with a 4-clock tick)
+wavedrom::{wave}/wdt-kick.json[target=wdt-kick,format=svg,pdfwidth={wave-scale}]
+
+[[fig-wdt-expire]]
+.Watchdog expiry and reset pulse, LOAD = 4 (part of the countdown and pulse values 13-4 not shown; simulation with a 4-clock tick)
+wavedrom::{wave}/wdt-expire.json[target=wdt-expire,format=svg,pdfwidth={wave-scale}]
+
+The watchdog reset resets all cores, all peripherals and the watchdog itself.
+After it, the watchdog is off and LOCK is 0.
+It does not reset the debug module, the JTAG TAP or RSTCAUSE.
+
+CAUTION: Set LOCK only in tested code. While LOCK = 1, only a kick, a reset or a timeout changes the watchdog.
+
+=== Procedures
+
+==== Start the watchdog
+
+. Write the timeout in ticks to WDT_LOAD.
+. Write 0x5A00_0001 to WDT_CTRL (EN). Use 0x5A00_0005 for EN and IRQ_EN, or 0x5A00_0003 for EN and LOCK.
+. Write 0xA5C3 to WDT_KICK before the counter reaches 0.
+
+[[lst-wdt]]
+.Start the watchdog with a 1 s timeout and kick it
+[source%unbreakable,riscv]
+----
+#define SYSCTL 0x4000F000
+        li      s0, SYSCTL
+        li      t0, 763         # 763 x 65536 clocks = 1.0 s at 50 MHz
+        sw      t0, 0x24(s0)    # WDT_LOAD: the timeout
+        li      t0, 0x5A000001
+        sw      t0, 0x20(s0)    # WDT_CTRL: key 0x5A in [31:24], EN = 1
+        li      s1, 0xA5C3      # the kick key
+loop:   # ... work, shorter than the timeout ...
+        sw      s1, 0x28(s0)    # WDT_KICK: reload the counter
+        j       loop
+----
+
+==== Find the reset cause
+
+. Read RSTCAUSE.
+. If bit 0 = 1, the watchdog reset the chip.
+. If bit 1 = 1, the debugger reset the chip.
+. If both bits are 0, the last reset was a pad reset.
+. Write the value back to RSTCAUSE to clear the bits.
+
+==== Debugging with the watchdog on
+
+The counter stops while any hart is halted.
+Thus a debugger halt does not cause a watchdog reset.
+A `ndmreset` from the debugger resets the watchdog to off.

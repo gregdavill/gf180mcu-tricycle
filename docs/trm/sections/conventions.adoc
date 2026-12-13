@@ -1,0 +1,44 @@
+[[sec-conventions]]
+== Conventions
+
+=== Numbers and addresses
+
+* Hexadecimal numbers start with `0x`. An underscore separates groups of four digits, for example 0x4000_F000.
+* Binary numbers start with `0b`.
+* A bit field is written [high:low]. Bit 0 is the least significant bit.
+* An offset is a byte offset from the base address of the peripheral.
+* All registers are 32 bits wide unless the table says differently.
+* The data order is little endian.
+
+=== Access types
+
+[[tab-access]]
+.Register access types
+[cols="1,6",options="header"]
+|===
+|Type |Meaning
+
+|RW |Read and write.
+|RO |Read only. A write has no effect.
+|WO |Write only. A read returns 0.
+|W1C |A write of 1 clears the bit. A write of 0 has no effect.
+|W1S |A write of 1 sets the bit. A write of 0 has no effect.
+|WS |Write starts an operation. The bit reads as 0, or as the value in the description.
+|RS |A read returns the old value and sets the bit (test-and-set).
+|-  |Reserved. Reads 0. Write 0.
+|===
+
+"Reset" is the value after the chip reset.
+"-" in the reset column means that the bit has no reset (the value is not known).
+
+=== Register access width
+
+The SBUS carries a full 32-bit word and four byte selects for each access.
+Some peripherals use the byte selects. Others do not.
+Each register table says which access widths to use.
+If a table does not say, use word accesses (`lw`, `sw`).
+
+[[sec-trm-figures]]
+=== Figures
+
+include::../../common/figures.adoc[]

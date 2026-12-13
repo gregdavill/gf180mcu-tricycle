@@ -1,0 +1,222 @@
+[[sec-trm-dma]]
+== DMA
+
+=== Overview
+
+The DMA register window is in <<tab-memory-map>>.
+It has two channels. Each channel copies bytes, half-words or 32-bit words from a source address to a destination address.
+The DMA is a bus master next to the three cores. It uses the same windows and the same access rules.
+A channel can wait for a trigger from the UART, the SPI master or the I2C master before each transfer.
+Definitions for C and assembler: `fw/lib/dma.h`.
+<<fig-dma-block>> shows the structure.
+
+[[fig-dma-block]]
+.DMA block diagram
+image::{dia}/dma-block.drawio.svg[DMA block diagram,pdfwidth={diagram-scale}]
+
+=== Registers
+
+include::../../common/regs/dma.adoc[]
+
+=== Operation
+
+Before each transfer, the DMA selects a channel with EN = 1 and its trigger high.
+When both channels are ready, they take turns, one transfer each.
+A channel with COUNT = 0 does not wait for its trigger: it sets DONE and clears EN.
+
+For each transfer, the DMA reads SRC, then writes DST, with accesses of CTRL.SIZE.
+SRC and DST must be in 0x4000_0000-0x4000_FFFF or in 0x8000_0000-0x8FFF_FFFF, and not in the DMA window (0x4000_D000-0x4000_DFFF).
+They must be aligned to the size.
+Otherwise the channel sets ERR and stops before the access. A misaligned address also sets ALGN.
+
+A bus error (<<sec-bus-errors>>) on the read or on the write stops the channel. STATUS.ERR = 1, CTRL.EN = 0.
+SRC increments when the read frame goes out. DST and COUNT change when the write frame goes out.
+Thus the registers after an error are:
+
+[[tab-dma-err]]
+.DMA registers after an error
+[cols="3,1,4,4",options="header"]
+|===
+|Error |ERRW |Failed address |COUNT
+
+|SRC misaligned (ALGN = 1) |0 |SRC |Transfers not done.
+|DST misaligned (ALGN = 1), SRC valid |1 |DST |Transfers not done.
+|SRC not valid |0 |SRC |Transfers not done.
+|DST not valid (SRC valid) |1 |DST |Transfers not done.
+|No target in the source window |0 |SRC |Transfers not done.
+|Error response on the read |0 |SRC - size (SINC = 1) or SRC |Transfers not done.
+|No target in the destination window |1 |DST |Transfers not done.
+|Error response on the write |1 |DST - size (DINC = 1) or DST |Transfers not done, minus 1: COUNT has decremented for the failed transfer.
+|===
+
+SRC, DST and COUNT do not change after an error before a frame (misaligned, not valid or no target).
+
+[[sec-trm-dma-size]]
+=== Transfer size
+
+CTRL.SIZE sets the size of each transfer: 4 bytes (0), 1 byte (1) or 2 bytes (2).
+
+* SRC and DST can be at any byte offset that the size allows. A copy from SRC = 0x4000_1003 to DST = 0x4000_1101 moves byte 3 of the source word to byte 1 of the destination word.
+* SINC and DINC add the size. With SINC = 0 or DINC = 0 the address stays the same, for a peripheral data register.
+* COUNT is the number of transfers. A copy of n bytes with SIZE = 1 has COUNT = n.
+* A half-word address must be even, a word address a multiple of 4. Otherwise the channel stops with ERR = 1 and ALGN = 1 before any access. ERRW = 1 if DST is the misaligned address.
+* A byte transfer takes the same time as a word transfer. Use words for aligned buffers.
+
+The bus access has the byte selects of the transfer.
+The target decides what they do (<<tab-trm-dma-targets>>).
+
+[[tab-trm-dma-targets]]
+.Byte selects at the DMA targets
+[cols="3,2,6",options="header"]
+|===
+|Target |Sub-word DMA |Notes
+
+|GRAM |Yes |A write changes only the selected bytes. A read returns the word.
+|COREMEM |Yes |One SRAM cycle for each selected byte.
+|MAILBOX |Yes |MSG registers.
+|UART DATA |Byte |DATA [7:0] is byte 0: SIZE = 1 with DST or SRC = DATA, DINC or SINC = 0.
+|SPI DATA |Byte |A write with byte 0 selected starts a transfer. SIZE = 1 to DATA.
+|I2C CMD |Half-word |A half-word to CMD (bytes 0-1) is a whole command ([12:0]). A byte write changes DATA only: the command bits stay as last written.
+|GPIO A/B |Yes |A write updates the pins of the selected bytes only.
+|PSRAM window |Yes |The PSM0 bridge sends only the selected bytes (write type 1-4). A read is a word.
+|Flash window |Read only |The bridge reads words. The flash program drops writes.
+|TIMER0, SYSCTL, PSM registers |No |They ignore the byte selects. Use SIZE = 0.
+|Boot ROM |Read |Reads return the word, any SIZE.
+|===
+
+
+=== Copy time
+
+[[tab-dma-time]]
+.Copy time for each word, 50 MHz clock, no other bus traffic
+[cols="4,2",options="header"]
+|===
+|Copy |Clocks
+
+|GRAM to GRAM (DMA), any size |117
+|GRAM to GRAM (SERV loop: `lw`, `sw`, two `addi`, `bne`) |421
+|GRAM to PSRAM (DMA) |139
+|PSRAM to GRAM (DMA) |163
+|===
+
+<<fig-dma-read>>, <<fig-dma-turn>> and <<fig-dma-write>> show one word from GRAM to GRAM, paced by TRIG = 2, and the end of the channel (DONE, interrupt).
+The word takes 109 clocks from the trigger to the end of the write response.
+The table values are measured on the chip over 64 words and include the start and the end of the copy.
+
+[[fig-dma-read]]
+.DMA word copy, part 1: trigger (`trig[2]`, UART TXE), grant and read frame (simulated, `docs/wave/dma_tb.sv`)
+wavedrom::{wave}/dma-read.json[target=dma-read,format=svg,pdfwidth={wave-scale}]
+
+[[fig-dma-turn]]
+.DMA word copy, part 2: read response, grant and start of the write frame (simulated, `docs/wave/dma_tb.sv`)
+wavedrom::{wave}/dma-turn.json[target=dma-turn,format=svg,pdfwidth={wave-scale}]
+
+[[fig-dma-write]]
+.DMA word copy, part 3: write frame, write response and the end of the channel (simulated, `docs/wave/dma_tb.sv`)
+wavedrom::{wave}/dma-write.json[target=dma-write,format=svg,pdfwidth={wave-scale}]
+
+The DMA and the cores share the bus windows.
+A core that accesses the same window as a running channel waits for at most one DMA access, and the channel waits for at most four other accesses.
+
+=== Interrupts
+
+[[tab-dma-irq]]
+.DMA interrupts (CLIC source numbers: <<tab-irq-sources>>)
+[cols="2,3,5",options="header"]
+|===
+|Source |Condition |Clear
+
+|Channel 0 |Channel 0: IE = 1 and (DONE = 1 or ERR = 1) |Write 1 to STATUS bits 1 and 2, or start the channel again.
+|Channel 1 |As channel 0, for channel 1. |As channel 0.
+|===
+
+=== Procedures
+
+==== Copy a block
+
+. Read STATUS until BUSY = 0.
+. Write SRC, DST and COUNT.
+. Write CTRL: EN = 1, SINC, DINC, TRIG = 0, and IE if necessary.
+. Read STATUS until BUSY = 0 (or wait for the DMA interrupt).
+. Check STATUS.ERR.
+
+[[lst-dma-bytes]]
+.Copy 5 bytes from an odd GRAM address (SIZE byte; use `DMA_CTRL_SIZE_HALF` for half-words)
+[source%unbreakable,riscv]
+----
+#include "dma.h"
+        li      a0, DMA_CH(0)
+        li      t0, GRAM_BASE + 0x203
+        sw      t0, DMA_SRC(a0)         # SRC: any byte address (SIZE byte)
+        li      t0, GRAM_BASE + 0x301
+        sw      t0, DMA_DST(a0)         # DST: any byte address
+        li      t0, 5
+        sw      t0, DMA_COUNT(a0)       # COUNT: 5 transfers of 1 byte
+        li      t0, DMA_CTRL_EN | DMA_CTRL_SINC | DMA_CTRL_DINC | DMA_CTRL_SIZE_BYTE
+        sw      t0, DMA_CTRL(a0)        # start; neighbouring bytes stay untouched
+wait:   lw      t0, DMA_STATUS(a0)
+        andi    t1, t0, DMA_STATUS_BUSY
+        bnez    t1, wait                # wait for the end
+        li      t1, DMA_STATUS_DONE
+        sw      t1, DMA_STATUS(a0)      # write 1 to DONE to clear it
+----
+
+==== Send a buffer on the UART
+
+. Set up the UART (<<sec-trm-uart>>).
+. Write SRC = the byte buffer (any address), DST = 0x4000_A000, COUNT = the number of bytes.
+. Write CTRL = 0x93 (EN, SINC, TRIG = 2, SIZE = 1).
+
+[[lst-dma-uart]]
+.Send 4 bytes on the UART, paced by the UART TX empty trigger (the UART is set up)
+[source%unbreakable,riscv]
+----
+#include "dma.h"
+        li      a1, GRAM_BASE + 0x100
+        li      t0, 0x0A0D4B4F  # "OK\r\n" as a little-endian word
+        sw      t0, 0(a1)       # the buffer, in the GRAM
+        li      a0, DMA_CH(1)   # channel 1 registers
+        sw      a1, DMA_SRC(a0) # SRC: the buffer
+        li      t0, UART_BASE
+        sw      t0, DMA_DST(a0) # DST: UART DATA (DINC stays 0)
+        li      t0, 4
+        sw      t0, DMA_COUNT(a0)       # COUNT: 4 bytes
+        li      t0, 0x93        # EN | SINC | TRIG 2 (UART TXE) | SIZE byte
+        sw      t0, DMA_CTRL(a0)        # start: one byte each time TXE is 1
+wait:   lw      t0, DMA_STATUS(a0)
+        andi    t0, t0, DMA_STATUS_BUSY
+        bnez    t0, wait        # the last byte is in the UART when BUSY clears
+----
+
+==== Receive bytes from the UART
+
+. Set up the UART.
+. Write SRC = 0x4000_A000, DST = the byte buffer, COUNT = the number of bytes.
+. Write CTRL = 0x8D (EN, DINC, TRIG = 1, SIZE = 1).
+
+==== Stop a channel
+
+. Write CTRL with EN = 0.
+. Read STATUS until BUSY = 0.
+. Read COUNT for the transfers not done.
+
+[[lst-dma-copy]]
+.Copy 64 words from GRAM to the PSRAM with channel 0
+[source%unbreakable,riscv]
+----
+#include "dma.h"
+        li      a0, DMA_CH(0)           # channel 0 registers
+        li      t0, GRAM_BASE
+        sw      t0, DMA_SRC(a0)         # SRC: the GRAM
+        li      t0, PSRAM_BASE          # set up PSM0 and its bridge first
+        sw      t0, DMA_DST(a0)         # DST: the PSRAM window
+        li      t0, 64
+        sw      t0, DMA_COUNT(a0)       # COUNT: 64 words
+        li      t0, DMA_CTRL_EN | DMA_CTRL_SINC | DMA_CTRL_DINC
+        sw      t0, DMA_CTRL(a0)        # CTRL: start, both addresses count up
+wait:   lw      t0, DMA_STATUS(a0)
+        andi    t1, t0, DMA_STATUS_BUSY
+        bnez    t1, wait                # poll until the channel ends
+        andi    t0, t0, DMA_STATUS_ERR
+        bnez    t0, error               # ERR: bad address or error response
+----

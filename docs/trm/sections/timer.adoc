@@ -1,0 +1,203 @@
+[[sec-trm-timer]]
+== Timer (TIMER0)
+
+=== Overview
+
+The TIMER0 register window is in <<tab-memory-map>>.
+It has four 16-bit channels, an 8-bit prescaler and a 32-bit timebase.
+Each channel is a down counter with reload (TOP) and compare (CMP).
+A channel can make a PWM output, a periodic interrupt, a one-shot delay or an input capture.
+The timebase (TIME) counts every clock and has a compare register (TIMECMP) with an interrupt.
+
+=== Registers
+
+include::../../common/regs/timer.adoc[]
+
+=== Operation
+
+At each tick, each running channel does one step:
+
+* If CNT = 0: CNT becomes TOP and STATUS.WRAP__c__ is set. A one-shot channel stops.
+* Else: CNT becomes CNT - 1.
+
+Thus:
+
+* Period = (TOP + 1) ticks.
+* One tick = 16 x (PRESCALE + 1) clocks.
+* At 50 MHz with PRESCALE = 0, one tick is 320 ns.
+
+The PWM output is (CNT < CMP), inverted if INVERT = 1.
+The output is high for the last CMP ticks of each period.
+CMP = 0 gives a low output. CMP > TOP gives a high output.
+<<fig-timer-pwm>> shows a channel with TOP = 3 and CMP = 2: a period of 4 ticks, high for 2 ticks.
+The first step occurs at the first pass start after the CTRL_SET write.
+
+[[fig-timer-pwm]]
+.TIMER0 PWM: TOP = 3, CMP = 2, PRESCALE = 0 (one clock column is one pass of 16 clocks; CNT0 is the value at the start of the pass)
+wavedrom::{wave}/timer-pwm.json[target=timer-pwm,format=svg,pdfwidth={wave-scale}]
+
+The interrupt line of channel c is (WRAP__c__ OR CAP__c__).
+It is a level. Clear it through STATUS.
+
+==== Shared use of CTRL
+
+A CTRL write changes all four RUN bits.
+When two cores use different channels, a read-modify-write of CTRL can undo the change of the other core.
+Use CTRL_SET and CTRL_CLR instead. They change only the channels written as 1.
+If a one-shot channel stops in the same clock as a CTRL_SET or CTRL_CLR write for another channel, the one-shot channel stays stopped.
+A CTRL_SET write for the same channel restarts it.
+
+==== Timebase
+
+TIME counts every clock from the chip reset.
+It does not stop in debug mode.
+It wraps after 2^32^ clocks (about 86 s at 50 MHz).
+
+STATUS.TCMP is set at the end of the clock in which TIME is equal to TIMECMP (<<fig-timer-time>>).
+The comparison is for equality only.
+If software writes a TIMECMP value that TIME has already passed, the flag sets only after TIME wraps.
+STATUS.TCMP drives a CLIC source (<<tab-irq-sources>>).
+Clear it with a write to TIMECMP or a write of 1 to STATUS bit 8.
+
+[[fig-timer-time]]
+.TIMER0 timebase: TIME reaches TIMECMP
+wavedrom::{wave}/timer-time.json[target=timer-time,format=svg,pdfwidth={wave-scale}]
+
+==== Access to CNT, TOP and CMP
+
+A read of CNT, TOP or CMP returns the value of one tick.
+A write takes effect at the next tick boundary.
+The access takes 16 to 32 clocks more than a normal register access: it waits for the next pass start, then takes one pass (<<fig-timer-ring>>).
+
+[[fig-timer-ring]]
+.TIMER0 ring access: a write to CNT1 (ring bits 3-13 not shown)
+wavedrom::{wave}/timer-ring.json[target=timer-ring,format=svg,pdfwidth={wave-scale}]
+
+==== Capture timing
+
+The timer samples its input once in each clock and detects the edge two clocks later (<<fig-timer-capture>>).
+The capture occurs at the next pass start: STATUS.CAP sets, and CMP has the captured CNT value one pass later.
+Thus the capture is exact to one tick.
+
+[[fig-timer-capture]]
+.TIMER0 input capture on channel 2 (bits 5-14 of the capture pass not shown)
+wavedrom::{wave}/timer-capture.json[target=timer-capture,format=svg,pdfwidth={wave-scale}]
+
+=== Pins and interrupts
+
+[[tab-timer-pins]]
+.TIMER0 pins (GPIO A ALT = 1)
+[cols="2,3",options="header"]
+|===
+|GPIO A pin |Function
+
+|A10 + c |PWM output of channel c (c = 0-3)
+|A14 + c |Complement of the PWM output of channel c
+|A18 + n |Timer input n (n = 0-7), selected by CFG.INSEL
+|===
+
+The channel interrupts and STATUS.TCMP are in <<tab-irq-sources>>.
+
+=== Procedures
+
+==== Make a PWM output
+
+. Write 0 to CFG__c__.
+. Write the period - 1 to TOP__c__.
+. Write the high time (in ticks) to CMP__c__.
+. Write 0 to CNT__c__.
+. Write the prescaler to PRESCALE.
+. Set GPIO A ALT bit 10 + c.
+. Write 1 << c to CTRL_SET.
+
+[[lst-timer-pwm]]
+.PWM on GPIO A10: period 160 clocks, high 48 clocks
+[source%unbreakable,riscv]
+----
+        li      a0, 0x40009000  # TIMER0
+        li      t0, 9
+        sw      t0, 0x18(a0)    # TOP0 = 9: period 10 ticks = 160 clocks
+        li      t0, 3
+        sw      t0, 0x1c(a0)    # CMP0 = 3: high for 3 ticks = 48 clocks
+        li      t0, 9
+        sw      t0, 0x14(a0)    # CNT0 = 9: start of a period
+        li      t0, 1
+        sw      t0, 0x88(a0)    # CTRL_SET: run channel 0
+        li      a1, 0x40003000  # GPIO A
+        li      t0, 0x400
+        sw      t0, 0x8c(a1)    # ALT_SET: A10 (channel 0 output) only
+----
+
+
+==== Make a periodic interrupt
+
+. Write TOP__c__ and PRESCALE for the period.
+. Write 0 to CNT__c__.
+. Write 1 to STATUS bit c to clear an old flag.
+. Enable the CLIC source of channel c (<<tab-irq-sources>>).
+. Write 1 << c to CTRL_SET.
+. In the handler, write 1 to STATUS bit c.
+
+==== Measure a pulse with capture
+
+. Set GPIO A ALT for the input pin (A18-A25).
+. Write TOP__c__ = 0xFFFF and CNT__c__ = 0xFFFF.
+. Write CFG__c__ with CAPEN = 1, CAPFALL and INSEL.
+. Write 1 << c to CTRL_SET.
+. Wait for STATUS.CAP__c__ = 1 (poll or interrupt).
+. Read CMP__c__. Write 1 to STATUS bit 4 + c.
+
+The counter counts down. The time between two captures is the first value minus the second value, modulo TOP + 1.
+
+[[lst-timer-capture]]
+.Measure the period of a signal on A21 (two rising edges, channel 0)
+[source%unbreakable,riscv]
+----
+        li      a0, 0x40009000  # TIMER0
+        li      t0, 0xFFFF
+        sw      t0, 0x18(a0)    # TOP0 = 0xFFFF: the full 16-bit range
+        sw      t0, 0x14(a0)    # CNT0 = 0xFFFF
+        li      t0, 0x304
+        sw      t0, 0x10(a0)    # CFG0: CAPEN, rising edge, INSEL 3 = A21
+        li      a1, 0x40003000  # GPIO A
+        li      t0, 1 << 21
+        sw      t0, 0x8c(a1)    # ALT_SET: A21 is timer input 3
+        li      t0, 1
+        sw      t0, 0x88(a0)    # CTRL_SET: channel 0 counts down
+        li      a2, 2           # two captures
+cap:    lw      t0, 0x04(a0)    # STATUS
+        andi    t0, t0, 0x10    # CAP0: an edge copied CNT0 into CMP0?
+        beqz    t0, cap
+        mv      t3, t1          # t3 = the previous capture
+        lw      t1, 0x1c(a0)    # CMP0: CNT0 at the edge
+        li      t0, 0x10
+        sw      t0, 0x04(a0)    # STATUS: clear CAP0
+        addi    a2, a2, -1
+        bnez    a2, cap
+        sub     t2, t3, t1      # first minus second: ticks between the edges
+        slli    t2, t2, 16
+        srli    t2, t2, 16      # modulo 2^16 (one tick is 16 clocks at PRESCALE 0)
+----
+
+==== Make a timeout with the timebase
+
+. Read TIME.
+. Add the delay in clocks (less than 2^31^).
+. Write the sum to TIMECMP. This also clears STATUS.TCMP.
+. Enable the TIMECMP CLIC source, or poll STATUS bit 8.
+. In the handler, write 1 to STATUS bit 8, or write the next value to TIMECMP.
+
+[[lst-timer-tcmp]]
+.Wait 1000 clocks with the timebase
+[source%unbreakable,riscv]
+----
+        li      a0, 0x40009000  # TIMER0
+        lw      t0, 0x80(a0)    # TIME: the timebase now
+        addi    t0, t0, 1000    # 1000 clocks later
+        sw      t0, 0x84(a0)    # TIMECMP: set the target; clears STATUS.TCMP
+1:      lw      t0, 0x04(a0)    # STATUS
+        andi    t0, t0, 0x100   # TCMP: TIME reached TIMECMP?
+        beqz    t0, 1b          # no: poll again
+----
+
+NOTE: A loop that polls STATUS takes about 100 clocks for each pass. The flag stays set, so the loop does not miss it.

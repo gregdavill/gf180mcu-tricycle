@@ -1,0 +1,29 @@
+[[sec-trm-limits]]
+== Programming constraints
+
+[cols="1,4,7",options="header"]
+|===
+|# |Item |Effect on software
+
+|1 |Partial CSR decoding |CSR addresses below 0x800 that are not in <<tab-csrs>> can select an implemented CSR. Use only the CSRs in <<tab-csrs>>.
+|2 |No counters |`cycle`, `time` and `instret` read 0. Use TIMER0 TIME.
+|3 |No atomic instructions |Use the MAILBOX semaphores for mutual exclusion.
+|4 |368 bytes of SRAM for each core |Code, data and stack share the program area (<<tab-memory-map>>). Larger code can run from GRAM, the flash or the PSRAM, but slower.
+|5 |No M extension |M instructions trap (mcause 2). The ROM handler emulates them in thousands of clocks and needs 64 bytes below `sp`. Build for `rv32ic` with the ROM or `fw/lib/muldiv.S` routines for speed.
+|6 |Few illegal instructions trap |Only M instructions cause mcause 2. Other unsupported instructions have an undefined effect.
+|7 |`wfi` is a no-operation |A core that waits for an interrupt must execute a loop.
+|8 |MBIST only over JTAG |Software cannot test the memories.
+|9 |PSRAM set-up |Software must load and start PSM0 and its bridge. Set IN_DLY and CS_MAX for the device and the clock.
+|10 |Flash writes |Memory writes to the flash window are discarded. Use the ROM flash routines (`rom_flash_erase`, `rom_flash_program`, <<sec-rom-flash>>) or bridge commands.
+|11 |Long bridge waits |A bridge access can wait up to TIMEOUT clocks (<<sec-trm-bridge>>). The core cannot be held or reset by SYSCTL during the wait. Keep TIMEOUT short.
+|12 |Write-only pad registers |GPIO PU, PD, SLEW and SCHMIT read 0 and have no SET or CLR aliases. Keep a copy in software.
+|13 |Image length |The boot ROM does not check the image length. `mkflash.py` does.
+|14 |Stack size |`fw/link/sram.ld` stops a program that is larger than the SRAM, but it does not check the stack (<<lst-ld-sram>>).
+|15 |Watchdog LOCK |After LOCK = 1, only a reset stops the watchdog.
+|16 |UART without FIFOs |One byte in each direction. Read RX within one byte time, or the next byte sets OVR (<<sec-trm-uart>>). A DMA channel with trigger 1 can read RX.
+|17 |SPI: 8-bit transfers only |One byte for each DATA write. For longer transactions, hold CS# low with CTRL.CS.
+|18 |SPI at 25 MHz |DIV = 0 limits the pad, slave and board delays (<<tab-spi-div>>). Use DIV = 1 or more otherwise.
+|19 |I2C: single master, external pull-ups |The I2C master does not wait for a busy bus. It has no timeout for clock stretching. SCL and SDA need external pull-up resistors.
+|20 |DMA: word copies only |SRC and DST are word addresses. Each word is one read and one write access. Byte-wide peripherals (UART, SPI) use bits [7:0] of each word.
+|21 |DMA: no PSM FIFO trigger |The DMA has no trigger from the PSM FIFOs. Use the PSM memory bridges (PSRAM, flash windows) as DMA sources and destinations.
+|===

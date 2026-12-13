@@ -1,0 +1,160 @@
+[[sec-cores]]
+== Programmer's model of the cores
+
+=== Overview
+
+The chip has three SERV cores (harts 0, 1 and 2).
+SERV is a bit-serial RISC-V CPU. It processes one bit of data in each clock.
+All three cores run machine mode only.
+Each core has a private 512-byte SRAM for code, data and registers.
+
+=== Instruction set
+
+[[tab-isa]]
+.Instruction set
+[cols="2,2,6",options="header"]
+|===
+|Extension |Present |Notes
+
+|RV32I |Yes |Base integer instruction set, 32 registers.
+|C |Yes |Compressed instructions. Instruction addresses need only 2-byte alignment.
+|Zicsr |Yes |CSR instructions, for the CSRs in <<tab-csrs>> only.
+|M |No |No multiply or divide. An M instruction causes an illegal-instruction trap (mcause 2). The ROM trap handler emulates it (<<sec-rom-m>>), or use software routines.
+|A |No |No atomic instructions (no LR/SC, no AMO).
+|F, D |No |No floating point.
+|Zifencei |No |`fence.i` is not needed: the core has no instruction cache.
+|===
+
+`misa` reads 0x4000_0104 (MXL = 1, I and C).
+
+Use the GCC options `-march=rv32ic -mabi=ilp32` (with GCC 12 or later, `-march=rv32ic_zicsr` for code that uses CSR instructions).
+With `rv32imc`, the compiler makes `mul` and `div` instructions. These trap, and the ROM trap handler emulates them slowly (<<sec-rom-m>>).
+
+=== Registers
+
+The core has the 32 integer registers x0-x31. x0 always reads as zero.
+The registers are in the top of the core SRAM, at 0x170-0x1FF (<<tab-rf-layout>>).
+They have no reset.
+Thus a program must write each register before it reads it.
+
+include::../../common/regs/cores.adoc[]
+
+[[sec-csr-alias]]
+==== CSR address decoding
+
+All CSR addresses 0x800-0xFFF are read only and have no side effects.
+They read 0, except `mhartid`.
+Thus the counters (`cycle` 0xC00, `time` 0xC01, `instret` 0xC02) read 0. The chip has no CSR counters. Use TIMER0 TIME for time (<<sec-trm-timer>>).
+
+For addresses below 0x800, the core decodes only some address bits.
+An access to a CSR address that is not in <<tab-csrs>> can select one of the CSRs above.
+Do not access CSRs that are not in <<tab-csrs>>.
+
+=== Traps
+
+[[tab-mcause]]
+.Trap causes
+[cols="2,4,4",options="header"]
+|===
+|mcause |Cause |mtval
+
+|0x0000_0001 |Instruction access fault: a fetch from an address with no target, from the CLIC region, or an SBUS error response (<<sec-bus-errors>>). |PC of the instruction (`mepc` = `mtval`).
+|0x0000_0002 |Illegal instruction: an M-extension instruction (`mul`, `mulh`, `mulhsu`, `mulhu`, `div`, `divu`, `rem`, `remu`). |PC of the instruction.
+|0x0000_0003 |Breakpoint (`ebreak`, `c.ebreak`) when no debugger catches it. |-
+|0x0000_0004 |Load address misaligned. |Address.
+|0x0000_0005 |Load access fault: no target at the address, or an SBUS error response. |Address.
+|0x0000_0006 |Store address misaligned. |Address.
+|0x0000_0007 |Store access fault: no target at the address, or an SBUS error response. |Address.
+|0x0000_000B |Environment call (`ecall`) from machine mode. |-
+|0x8000_0007 |Interrupt from the CLIC (all interrupt sources use this cause). |-
+|===
+
+Only the M-extension opcodes cause an illegal-instruction trap.
+The effect of other instructions that are not in RV32IC or Zicsr is not defined.
+`wfi` executes as a no-operation. It does not wait.
+
+If the first half of a misaligned 32-bit instruction is fetched from an address that faults, the core takes mcause 1 with the PC of that instruction.
+`dcsr.ebreakm` does not catch an instruction access fault or an illegal instruction.
+
+When the core takes a trap:
+
+. It writes the PC of the instruction to `mepc`, the cause to `mcause` and (for faults) the address to `mtval`.
+. It copies `mstatus.MIE` into MPIE and clears MIE.
+. It jumps to `mtvec`.
+
+`mret` restores MIE from MPIE and jumps to `mepc`.
+For an `ecall` or `ebreak` trap, add 4 (or 2 for `c.ebreak`) to `mepc` before `mret`.
+To skip an M-extension instruction (for example, to emulate it), add 4 to `mepc`.
+
+=== Interrupts
+
+The core has one interrupt line from its CLIC (<<sec-clic>>).
+The core takes the interrupt when all these conditions are true:
+
+* the CLIC line goes from 0 to 1, or it is 1 when the enables become 1,
+* `mie.MTIE` (bit 7) = 1,
+* `mstatus.MIE` (bit 3) = 1,
+* the hart is not in debug mode.
+
+SERV detects a rising edge of (line AND MTIE AND MIE).
+The trap clears MIE. `mret` sets MIE again.
+If the line is still high after `mret`, the core takes the interrupt again.
+`mip`.MTIP (bit 7) shows the level of the line, also while MTIE = 0.
+
+=== Memory
+
+* Data accesses can be bytes, half-words or words. They must be naturally aligned. A misaligned access causes a trap (mcause 4 or 6).
+* Instruction fetches come from the local SRAM or over the SBUS: the boot ROM, GRAM, the flash and the PSRAM (<<tab-fetch-latency>>).
+* The local SRAM and its aliases are in <<tab-memory-map>>.
+* The SRAM is byte wide. A word access is four byte accesses.
+* A peripheral access goes over the SBUS. A register read takes about 47 clocks, plus the peripheral time (<<sec-memory-map>>).
+
+SERV processes one bit in each clock: most instructions take about 32 to 40 clocks, plus the memory access time.
+From the SRAM, an instruction takes about 40 clocks.
+From the SBUS, the fetch time adds to this: about 100 clocks for each instruction from GRAM, about 180 from the flash.
+The core fetches one 32-bit word for each instruction, also for a compressed instruction.
+A 32-bit instruction at an address that is not 4-byte aligned needs two fetches.
+
+=== Differences between the cores
+
+[[tab-trm-core-diff]]
+.Core differences
+[cols="3,3,3",options="header"]
+|===
+|Item |Core 0 |Cores 1 and 2
+
+|Reset PC |0x4000_0000 (boot ROM) |0x4000_0000 (boot ROM)
+|`mhartid` |0 |1, 2
+|After reset |Runs the boot ROM: loads the images, then releases the cores |Held in reset until the boot ROM (or software) releases it, then jumps to MSG__n__
+|SYSCTL RUN bit |1 after reset. Software can hold the core |0 after reset. Software can hold the core
+|Loaded by |Boot ROM (its own SRAM, direct) |Boot ROM through COREMEM
+|MAILBOX doorbell |Source of core 0 |Sources of cores 1 and 2 (<<tab-irq-sources>>)
+|===
+
+Software reads its core number from `mhartid`.
+One image can run on all cores.
+
+[[lst-core-dispatch]]
+.One image on all cores: each core picks its own stack and task
+[source%unbreakable,riscv]
+----
+_start: csrr    t0, mhartid     # 0, 1 or 2
+        li      sp, 0x170       # stack top in this core's own SRAM
+        beqz    t0, core0       # core 0: the main task
+        addi    t0, t0, -1
+        beqz    t0, core1       # core 1: worker task
+core2:  j       core2           # core 2: worker task, here only a loop
+core1:  j       core1
+core0:  j       core0
+----
+
+=== Start-up requirements
+
+A program that starts in the SRAM must:
+
+. Set the stack pointer below 0x170, for example `li sp, 0x170`.
+. Write every register before it reads it.
+. Set `mtvec` before it enables interrupts.
+. Keep the code, the data and the stack in 0x000-0x16F (368 bytes).
+
+A program that runs from GRAM, the flash or the PSRAM can use the whole SRAM below 0x170 for data and the stack.

@@ -1,0 +1,469 @@
+[[sec-trm-mbist]]
+== Memory built-in self-test (MBIST)
+
+=== Overview
+
+Each of the 13 SRAM macros and the boot ROM has an MBIST harness: 14 harnesses in total.
+The harnesses are on one IEEE 1500 serial chain behind the JTAG TAP (<<fig-mbist-system>>).
+The harness IP is `src/mbist` (gf180-sram-mbist commit 365a3f4, with the local changes that `src/mbist/README.md` lists).
+
+MBIST is available only through JTAG: the cJTAG pads (TCKC, TMSC), the cJTAG bridge and the TAP (<<sec-trm-debug>>).
+Software on the cores cannot start MBIST or read its results.
+The engines run on the core clock ({fclk}), so the test is at speed.
+The TAP instruction MBIST_CLK exists, but its output `tck_sel` is not connected: the test cannot run on TCK.
+
+CAUTION: MBIST holds the affected cores and PSMs in reset and overwrites the SRAM contents. Reset the chip after MBIST.
+
+[[fig-mbist-system]]
+.MBIST at chip level: the cJTAG pads and the TAP drive one IEEE 1500 chain of 14 harnesses
+image::{dia}/mbist-system.drawio.svg[MBIST system,pdfwidth={diagram-scale}]
+
+The TAP drives the wrapper serial port (WSP) of every harness in parallel.
+WSI and WSO go in series through the harnesses, from TDI to TDO.
+Each harness is next to its memory and uses the core clock.
+
+=== Chain
+
+[[tab-trm-mbist-chain]]
+.Wrapper order (position 0 is next to TDI)
+[cols="1,4,4,2,2,2",options="header"]
+|===
+|Pos. = ID |Memory |Macro |ROW_LSB |MB_CTRL bits |MB_STATUS bits
+
+|0 |Core 0 SRAM |R1W8T_Block_512x8 |2 |13 |28
+|1 |Core 1 SRAM |R1W8T_Block_512x8 |2 |13 |28
+|2 |Core 2 SRAM |R1W8T_Block_512x8 |2 |13 |28
+|3 |Boot ROM |ROM_2048x8 |- |25 |35
+|4 |PSM0 IMEM |R1W8T_Block_128x32_m2 |1 |13 |50
+|5 |PSM0 TX FIFO |R1W8T_Block_128x32_m1 |0 |13 |50
+|6 |PSM0 RX FIFO |R1W8T_Block_128x32_m1 |0 |13 |50
+|7 |PSM1 IMEM |R1W8T_Block_128x32_m2 |1 |13 |50
+|8 |PSM1 TX FIFO |R1W8T_Block_128x32_m1 |0 |13 |50
+|9 |PSM1 RX FIFO |R1W8T_Block_128x32_m1 |0 |13 |50
+|10 |GRAM g_mem[0] |R1W8T_Block_512x8 |2 |13 |28
+|11 |GRAM g_mem[1] |R1W8T_Block_512x8 |2 |13 |28
+|12 |GRAM g_mem[2] |R1W8T_Block_512x8 |2 |13 |28
+|13 |GRAM g_mem[3] |R1W8T_Block_512x8 |2 |13 |28
+|===
+
+The instance ID (MB_INFO.INST_ID) of each wrapper is equal to its position.
+
+The DR vector of a scan is the concatenation {#0, #1, ..., #13}: position 13 is in the least significant bits.
+Thus the bits shifted in first go to position 13, and the bits shifted out first come from position 13.
+A wrapper with WIR = WS_BYPASS adds 1 bit to a DR scan.
+
+[[tab-trm-mbist-scan-len]]
+.Scan lengths of the full chain
+[cols="3,2,6",options="header"]
+|===
+|Scan |Bits |Composition
+
+|WIR (IR = MBIST_WIR) |42 |14 x 3
+|MB_CTRL, all selected |194 |13 x 13 + 25
+|MB_STATUS, all selected |531 |7 x 28 + 6 x 50 + 35
+|MB_INFO, all selected |280 |14 x 20
+|One wrapper selected, 13 bypassed |n + 13 |n = length of the selected register
+|===
+
+=== Harnesses
+
+==== SRAM harness
+
+<<fig-mbist-harness>> shows an SRAM harness (`mbist_r1w_wrap`: `mbist_r1w` and its SRAM block `sram_r1w`).
+The harness has two clock domains:
+
+* TCK (WRCK): the IEEE 1500 registers (`mbist_1500`).
+* clk (the core clock): the engine (`mbist_engine`), the input muxes, the port 2 read register `q2_r` and both ports of the SRAM macro.
+
+All signals between the domains go through the CDC cells in the middle column (<<sec-trm-mbist-cdc>>).
+
+[[fig-mbist-harness]]
+.SRAM harness (`mbist_r1w`) with its SRAM macro
+image::{dia}/mbist-harness.drawio.svg[SRAM harness,pdfwidth={diagram-scale}]
+
+The SRAM macros have a clock enable for each port.
+A clock edge with `ce = 0` is not an access: the macro gates its port clock internally and `q1` / `q2` hold.
+
+* In functional mode (`en_s` = 0) the muxes connect the functional user to the macro.
+* In MBIST mode (`en_s` = 1) the engine drives both ports. The engine sets `ce` = 1 only in the ACC state, so each op is exactly one access. The macro sees no access while the engine waits, compares or is halted. An extra access would hide a read-destructive fault.
+* `mbist_mode` = `en_s`. While it is 1, the harness ignores the functional inputs and the user is held (<<tab-trm-mbist-effect>>).
+
+Port 1 (read and write) shows the word of the last access on `q1` until the next access.
+Port 2 (read only) drives `q2` from the falling clock edge after the read edge.
+The harness registers `q2` into `q2_r` on the next rising edge, so the compare is a full-cycle path.
+`q2_r` has a clock enable (`en_s`), not a clock gate, so functional port 2 reads do not change it.
+This is a local change in `src/mbist`: the upstream harness gates the `q2_r` clock.
+With `P2_CLK_MUX = 0`, port 2 also uses the core clock, so the harness has no clock switch and no clock gate.
+
+==== ROM harness
+
+The boot ROM harness (`mbist_rom_wrap`, <<fig-mbist-rom-harness>>) has the same 1500 registers and CDC cells.
+Its engine (`mbist_rom_engine`) reads an address range and compresses the data into a 32-bit signature.
+
+[[fig-mbist-rom-harness]]
+.Boot ROM harness (`mbist_rom`) with the ROM_2048x8 macro
+image::{dia}/mbist-rom-harness.drawio.svg[ROM harness,pdfwidth={diagram-scale}]
+
+* `CLK_GATE = 0`: the ROM clock is the core clock. The macro gates its clock internally from `ce`.
+* `EXP_LOAD = 0`: MB_EXP is the constant EXP_SIG = {rom-exp-sig} (the signature of the boot image).
+* FAIL = DONE & (SIG != EXP). The compare uses SIG only when DONE is 1, when SIG is static.
+* `mbist_mode` (`rom_mbist` in `chip_core`) holds all cores in reset, because all cores fetch from the boot ROM.
+
+[[sec-trm-mbist-cdc]]
+=== Clocks and clock domain crossings
+
+* WRCK = TCK. The 1500 registers capture and shift on the rising edge of TCK and update on the falling edge.
+* WRSTN is low in Test-Logic-Reset and while `trst_n` is low. The cJTAG bridge holds `trst_n` low from the chip reset until it goes online, and after a reset escape. Thus the harnesses come up in functional mode.
+* The engines use the core clock. TCK is much slower (<<sec-trm-debug>>).
+
+[[fig-mbist-start-cdc]]
+.START handshake between TCK and clk
+image::{dia}/mbist-start-cdc.drawio.svg[START handshake,pdfwidth={diagram-scale}]
+
+[[tab-trm-mbist-cdc]]
+.Clock domain crossings in each harness
+[cols="3,2,6",options="header"]
+|===
+|Signal |Direction |Method
+
+|WRSTN to the engine reset |TCK to clk |`mbist_rst_sync`: asynchronous assert, release after 2 clk edges.
+|MB_CTRL.EN |TCK to clk |`mbist_sync`, 2 flops (`en_s`).
+|START |TCK to clk |`start_tgl` toggles at each MB_CTRL update with START = 1. `mbist_req_sync` synchronises it (2 flops), makes a one-cycle `start` pulse when it accepts the request, and toggles `ack_tgl`. With EN = 0 it acknowledges and drops the request.
+|START acknowledge |clk to TCK |`mbist_sync` on TCK, 2 flops. `pending` = `start_tgl` XOR `ack`: it reads as BUSY and holds READY low.
+|Other MB_CTRL fields |TCK to clk |Quasi-static: written in the same update as START, used only after the toggle has passed the synchroniser.
+|MB_STATUS |clk to TCK |Captured directly into the shift register in Capture-DR. The fields are static when READY is 1.
+|===
+
+<<fig-mbist-start-cdc>> shows the handshake.
+<<fig-mbist-wave-start-cdc>> shows it in simulation for chain position 13.
+In this figure TCK is three clk periods. On the chip TCK is 15 or more clk periods.
+
+[[fig-mbist-wave-start-cdc]]
+.MB_CTRL update with EN = START = 1 and its crossing into clk (simulated, `docs/wave/mbist_tb.sv`)
+wavedrom::{wave}/mbist-start-cdc.json[target=mbist-start-cdc,format=svg,pdfwidth={wave-scale}]
+
+From the falling TCK edge in Update-DR:
+
+. `en_s` and the synchronised request rise after 2 clk edges.
+. `start` is 1 for one cycle. The engine goes to INIT and `ack_tgl` follows the request.
+. The first SRAM access (ACC, `ce` = 1) is two cycles after `start`.
+. `pending` clears 2 TCK rising edges after `ack_tgl` changes.
+
+Rules for the host:
+
+* Change RESUME, SOF, CHK, ALG, BGSEL, BGCOL, BGROW, UD, LO and HI only in the scan that sets START, or while the engine is not busy. Clearing EN is always safe.
+* Read MB_STATUS only after the WIR capture shows READY = 1. While the engine runs, the multi-bit fields can be incoherent.
+
+=== IEEE 1500 interface
+
+[[tab-trm-mbist-wsp]]
+.Wrapper serial port
+[cols="2,4,5",options="header"]
+|===
+|Signal |Driven by (`src/jtag/jtag_tap.sv`) |Function
+
+|WRCK |TCK |Clock of the 1500 registers.
+|WRSTN |Low in Test-Logic-Reset or while `trst_n` is low |Asynchronous reset.
+|SelectWIR |IR = MBIST_WIR (0x08) |DR scans go through the WIRs.
+|CaptureWR |Capture-DR, IR = MBIST_WIR or MBIST_WDR (0x09) |Capture on the rising edge.
+|ShiftWR |Shift-DR, same IRs |Shift on the rising edge.
+|UpdateWR |Update-DR, same IRs |Update on the falling edge.
+|WSI, WSO |TDI; WSO of position 13 |Serial data, least significant bit first. TDO changes on the falling edge.
+|===
+
+[[fig-mbist-wrapper-regs]]
+.Register structure of `mbist_1500`
+image::{dia}/mbist-wrapper-regs.drawio.svg[Wrapper registers,pdfwidth={diagram-scale}]
+
+<<fig-mbist-wrapper-regs>> shows the registers of one wrapper:
+
+* The WIR has a 3-bit shift stage and an update stage that loads on the falling edge of TCK. The WIR is WS_BYPASS after reset.
+* WBY is the 1-bit bypass register.
+* MB_CTRL, MB_STATUS, MB_INFO and (ROM) MB_EXP share one shift register. WSI enters at the top bit of the selected register, so a scan of a wrapper has the length of the selected register.
+* Only MB_CTRL has an update (shadow) stage. The START bit is not stored: it toggles `start_tgl`.
+
+The wrapper is IEEE 1500 style, not compliant: there is no wrapper boundary register (no WS_EXTEST, no WS_INTEST) and no parallel port.
+
+=== Registers
+
+include::../../common/regs/mbist.adoc[]
+
+=== SRAM march engine
+
+[[fig-mbist-engine]]
+.SRAM engine datapath (`mbist_engine`)
+image::{dia}/mbist-engine.drawio.svg[Engine,pdfwidth={diagram-scale}]
+
+The engine is not pipelined: it does one op at a time (<<fig-mbist-engine>>).
+The counters ELEM, OP and ADDR always give the op in progress, so a stop leaves them on the failing op.
+The SRAM address is ADDR.
+The background generator gives the write data and the expected read data.
+
+[[fig-mbist-fsm]]
+.SRAM engine state machine
+image::{dia}/mbist-fsm.drawio.svg[Engine FSM,pdfwidth={diagram-scale}]
+
+[[tab-trm-mbist-fsm]]
+.Engine states
+[cols="1,6",options="header"]
+|===
+|State |Action
+
+|IDLE |Waits for START. No access.
+|INIT |Reads element ELEM from the algorithm ROM. NOPS = 0 ends the algorithm (DONE). Else sets ADDR to 0 (up) or the last address (down), and OP to 0.
+|ACC |Drives address and data with `ce` = 1: the clock edge at the end of the cycle is the access. A write is then complete, and the engine goes to the next op.
+|WAIT |Reads with CHK[1] = 1 only: one cycle for `q2_r`. No access.
+|CMP |Compares `q1` and/or `q2_r` with the expected data. No access.
+|HALT |Stopped on a failure (SOF = 1). The counters show the failing op. No access.
+|DONE |The algorithm is complete.
+|===
+
+"Next op" is the next op of the element; after the last op, the next address; after the last address, INIT for the next element.
+EN = 0 sends the engine to IDLE from any state.
+
+[[fig-mbist-wave-engine-ops]]
+.March C- with SOF and CHK = 3 on the core 0 SRAM, bit 0 of address 1 stuck at 1 (simulated). The end of element 0, then element 1 U(r0,w1) stops at its first failing read.
+wavedrom::{wave}/mbist-engine-ops.json[target=mbist-engine-ops,format=svg,pdfwidth={wave-scale}]
+
+<<fig-mbist-wave-engine-ops>> shows the access timing:
+
+* A write takes one cycle (ACC).
+* A read that compares port 1 only takes two cycles (ACC, CMP). The engine compares `q1` at the end of CMP, one full cycle after the read edge.
+* A read that compares port 2 takes three cycles (ACC, WAIT, CMP). The macro drives `q2` from the falling edge after the read edge. `q2_r` takes it on the next rising edge, and the engine compares it at the end of CMP.
+* In the example, the read of address 1 returns 0x01 instead of 0x00. The engine sets FAIL, loads FAIL_BITS with 0x01 and halts with ELEM = 1, OP = 0, ADDR = 1.
+
+[[tab-trm-mbist-alg]]
+.SRAM algorithms (N = number of words)
+[cols="2,6,1,2,2",options="header"]
+|===
+|ALG |Elements |Ops |Cycles, CHK = 1 |Cycles, CHK = 2 or 3
+
+|0 March C- |B(w0); U(r0,w1); U(r1,w0); D(r0,w1); D(r1,w0); B(r0) |10N |15N + 7 |20N + 7
+|1 March SS |B(w0); U(r0,r0,w0,r0,w1); U(r1,r1,w1,r1,w0); D(r0,r0,w0,r0,w1); D(r1,r1,w1,r1,w0); B(r0) |22N |35N + 7 |48N + 7
+|2 Write |B(w0) |N |N + 2 |N + 2
+|3 Read |B(r0) |N |2N + 2 |3N + 2
+|===
+
+U: addresses up. D: addresses down. B: either order (the engine goes up).
+w0 writes the background, w1 its inverse. r0 and r1 read and compare with the background or its inverse.
+The cycle counts are from the `start` pulse to DONE.
+March C- finds stuck-at, address decoder, transition and coupling (inversion, idempotent) faults.
+March SS also finds deceptive read-destructive faults.
+Write followed by Read with the same background is a retention test: wait as long as necessary between the two runs, with EN = 1.
+MBIST always writes whole words, so the byte write enables are not tested.
+
+[[sec-trm-mbist-bg]]
+==== Data backgrounds
+
+----
+pattern(a) = BGV ^ {W{ (BGCOL & a[0]) ^ (BGROW & a[ROW_LSB]) }}
+BGV[i]     = (BGSEL == 0) ? 0 : bit (BGSEL - 1) of i
+data       = pattern(a) ^ {W{op value}}        (w0, r0: 0;  w1, r1: 1)
+----
+
+BGSEL = 1 to log2(W) gives the log2(W) + 1 standard backgrounds (3 + 1 for 8-bit words, 5 + 1 for 32-bit words), which find coupling between any two bits of a word.
+BGCOL and BGROW give column stripes, row stripes and (both) a checkerboard.
+ROW_LSB is the address bit that selects the row (log2 of the column mux of the macro, <<tab-trm-mbist-chain>>).
+The physical meaning of BGCOL and BGROW depends on the bit order in the macro layout, which is not verified.
+
+=== ROM signature engine
+
+[[fig-mbist-rom-engine]]
+.ROM engine (`mbist_rom_engine`): state machine and datapath
+image::{dia}/mbist-rom-engine.drawio.svg[ROM engine,pdfwidth={diagram-scale}]
+
+The ROM engine (<<fig-mbist-rom-engine>>) reads each address from LO to HI, one read per clock cycle.
+With UD = 1 it then reads HI again and goes down to LO.
+A 32-bit multiple-input signature register (MISR) compresses the data:
+
+----
+SIG' = {SIG[30:0], 0} ^ (SIG[31] ? 0x04C1_1DB7 : 0) ^ {24'b0, q}
+----
+
+START loads SIG with 0xFFFF_FFFF.
+The data of a read enters the MISR at the end of the next cycle (`vld`).
+A run takes (1 + UD) x N + 2 cycles from the `start` pulse, N = HI - LO + 1.
+The full two-pass test takes 4,098 cycles.
+
+[[fig-mbist-wave-rom-engine]]
+.Two-pass run over LO = 2, HI = 5 on the boot ROM (simulated). HI is read twice at the turn, so the run has 8 reads.
+wavedrom::{wave}/mbist-rom-engine.json[target=mbist-rom-engine,format=svg,pdfwidth={wave-scale}]
+
+In <<fig-mbist-wave-rom-engine>>, the ROM macro changes `m_q` after the rising edge of each read (the ROM_2048x8 model).
+`vld` marks the cycles in which `m_q` holds a word that enters the MISR at the next edge.
+DONE is 1 two clock edges after the last read edge.
+
+The MISR finds every error in one word.
+An error pattern over several words is missed with a probability of about 2^-32^, but one error pair can cancel in a single pass: bit b of word t and bit b + 1 of word t + 1.
+The second pass (UD = 1) finds this pair, because in the down pass the two errors are in a different relation.
+
+=== JTAG sequences
+
+The timing diagrams in this section are sampled from a simulation of the 14-wrapper chain behind `jtag_tap` (`docs/wave/mbist_tb.sv`), without the cJTAG bridge.
+TMS and TDI change on the falling edge of TCK, and the TAP samples them on the rising edge.
+TDO changes on the falling edge and is driven only in Shift-IR and Shift-DR.
+"#n.b" is bit b of the wrapper at position n.
+
+[[tab-trm-mbist-seq]]
+.Scan summary
+[cols="3,2,4,2",options="header"]
+|===
+|Step |IR |DR scan |Bits (all selected)
+
+|Select registers |MBIST_WIR |One WIR code for each wrapper |42
+|Configure and start |MBIST_WDR |MB_CTRL for each selected wrapper, 1 bit for each bypassed wrapper |194
+|Poll |MBIST_WIR |WIR scan; READY in each capture |42
+|Read results |MBIST_WDR |MB_STATUS for each selected wrapper |531
+|Exit |MBIST_WDR |MB_CTRL with EN = 0 (or Test-Logic-Reset) |194
+|===
+
+==== Entry
+
+After reset, the IR holds IDCODE, every WIR holds WS_BYPASS and every MB_CTRL has EN = 0.
+
+. Activate the cJTAG bridge (<<sec-trm-debug>>). The TAP leaves Test-Logic-Reset to Run-Test/Idle. WRSTN rises on the next falling edge of TCK.
+. Shift MBIST_WIR (0x08) into the IR. SelectWIR rises on the falling edge in Update-IR.
+. Scan the WIR chain: 3 bits for each wrapper. TDO gives the captured {READY, 0, 1} of each wrapper. The new codes take effect on the falling edge in Update-DR.
+
+<<fig-mbist-wave-ir>> shows steps 1 and 2. <<fig-mbist-wave-entry>> shows step 3.
+
+[[fig-mbist-wave-ir]]
+.From Test-Logic-Reset to IR = MBIST_WIR
+wavedrom::{wave}/mbist-jtag-ir.json[target=mbist-jtag-ir,format=svg,pdfwidth={wave-scale}]
+
+[[fig-mbist-wave-entry]]
+.WIR scan: WIR = MB_CTRL in all 14 wrappers (WIR bits 3-39 cut)
+wavedrom::{wave}/mbist-jtag-entry.json[target=mbist-jtag-entry,format=svg,pdfwidth={wave-scale}]
+
+==== Configure and start
+
+. Shift MBIST_WDR (0x09) into the IR.
+. Scan MB_CTRL with EN = 1 and START = 1, and the other fields. TDO gives the captured MB_CTRL (START reads as BUSY).
+. On the falling edge in Update-DR, the shadow registers load and `start_tgl` toggles (<<fig-mbist-wave-start-cdc>>).
+
+[[fig-mbist-wave-ctrl]]
+.MB_CTRL scan of all 14 wrappers: SRAMs 0x033 (March C-, CHK = 3, EN, START), ROM 0x01FF_C007. The first 13 bits go to position 13 (bits 6-191 cut).
+wavedrom::{wave}/mbist-jtag-ctrl.json[target=mbist-jtag-ctrl,format=svg,pdfwidth={wave-scale}]
+
+The shadow register reads back 0x031, because the START bit is not stored.
+TCK does not need to run while the engines run.
+
+==== Poll
+
+Scan the WIR chain again (IR = MBIST_WIR).
+Bit 2 of the capture of each wrapper is READY.
+If a selected wrapper has READY = 0, scan the same WIR codes again later.
+The scan that sees READY = 1 in all selected wrappers can load MB_STATUS into the WIRs (<<fig-mbist-wave-poll>>).
+
+[[fig-mbist-wave-poll]]
+.Poll: capture {READY = 1, 0, 1} and load WIR = MB_STATUS (WIR bits 3-38 cut)
+wavedrom::{wave}/mbist-jtag-poll.json[target=mbist-jtag-poll,format=svg,pdfwidth={wave-scale}]
+
+==== Read the results
+
+Shift MBIST_WDR into the IR and scan MB_STATUS.
+Capture-DR copies the status of each wrapper into its shift register.
+The bits shifted in are ignored.
+
+[[fig-mbist-wave-status]]
+.MB_STATUS scan of all wrappers after March C-: position 13 first, DONE = 1, ELEM = 6 (bits 8-529 cut)
+wavedrom::{wave}/mbist-jtag-status.json[target=mbist-jtag-status,format=svg,pdfwidth={wave-scale}]
+
+==== Exit
+
+Normal exit: load WIR = MB_CTRL and scan MB_CTRL with EN = 0 (<<fig-mbist-wave-exit-en>>).
+`en_s` falls two clk edges after the update.
+The engine goes to IDLE and `mbist_mode` falls: the memory is back in functional mode.
+
+[[fig-mbist-wave-exit-en]]
+.Exit by EN = 0 (position 13)
+wavedrom::{wave}/mbist-exit-en.json[target=mbist-exit-en,format=svg,pdfwidth={wave-scale}]
+
+Reset exit: five TCK cycles with TMS = 1 (or a cJTAG reset escape) put the TAP in Test-Logic-Reset (<<fig-mbist-wave-exit-tlr>>).
+WRSTN falls on the next falling edge of TCK.
+This sets every WIR to WS_BYPASS and every MB_CTRL to its reset value (EN = 0), and resets every engine at once.
+It also stops a run.
+
+[[fig-mbist-wave-exit-tlr]]
+.Exit by Test-Logic-Reset during March C- (position 13)
+wavedrom::{wave}/mbist-exit-tlr.json[target=mbist-exit-tlr,format=svg,pdfwidth={wave-scale}]
+
+=== Procedure: run MBIST on all memories
+
+Use this procedure:
+
+. Activate the cJTAG bridge. Go to Run-Test/Idle.
+. Optional: scan MB_INFO (3) into all 14 WIRs, then scan MBIST_WDR (280 bits). Make sure that the instance IDs are 13 down to 0 in the order shifted out.
+. Load IR = MBIST_WIR. Scan MB_CTRL (1) into all 14 WIRs (42 bits).
+. Load IR = MBIST_WDR. Scan the MB_CTRL values (194 bits): SRAM 0x033 (EN = 1, START = 1, CHK = 3, ALG = 0), boot ROM 0x01FF_C007 (EN = 1, START = 1, UD = 1, LO = 0, HI = 2047).
+. Load IR = MBIST_WIR. Scan MB_CTRL into all 14 WIRs again and read the captured values.
+. If bit 2 of a captured value is 0, wait and do step 5 again. March C- on a 512 x 8 SRAM takes 205 µs.
+. Scan MB_STATUS (2) into all 14 WIRs. Load IR = MBIST_WDR. Scan 531 bits to read the status of all wrappers.
+. Make sure that each SRAM wrapper has DONE = 1 and FAIL = 0, and that the ROM wrapper has DONE = 1, FAIL = 0 and SIG = {rom-exp-sig}.
+. Load IR = MBIST_WIR. Scan MB_CTRL into all WIRs. Load IR = MBIST_WDR. Scan EN = 0 into all wrappers (SRAM 0x030, ROM 0x01FF_C004).
+. Reset the chip (`rst_n` or the debugger `ndmreset`).
+
+To test one memory, put WS_BYPASS into the other WIRs.
+A bypassed wrapper keeps its MB_CTRL: a wrapper that has finished stays in MBIST mode until its MB_CTRL is written again or the TAP is reset.
+
+The cocotb test `test_mbist` does these steps through the TAP (RTL simulation).
+In `docs/wave/mbist_tb.sv` (TCK 60 ns), all wrappers are READY 3,730 TCK cycles after the MB_CTRL scan, and the MB_STATUS scan shows FAIL = 0 for all 13 SRAMs and SIG = {rom-exp-sig}.
+
+=== Diagnosis
+
+Locate every SRAM failure::
+. Start with SOF = 1. When READY = 1, read MB_STATUS. If HALTED = 1, record ELEM, OP, ADDR and FAIL_BITS.
+. Write START = 1, RESUME = 1, SOF = 1 with the same ALG, CHK and background. Poll again. Do this until DONE = 1.
+
+Read out an SRAM::
+The harness has no data path to JTAG.
+Run ALG = 3 (read background) with SOF = 1 and RESUME.
+Each stop gives an address and (data XOR expected) in FAIL_BITS.
+Addresses with no stop hold the background.
+
+SRAM retention::
+Run ALG = 2 (write), wait for the retention time, then run ALG = 3 (read) with the same background.
+Keep EN = 1 between the two runs, so that the functional user cannot write the SRAM.
+
+Locate a ROM failure::
+The MISR is linear, and the host knows the ROM image.
+Run the engine on part of the range: if SIG is correct for a range, the range has no error.
+A binary search finds the failing words.
+A run with LO = HI = a and UD = 0 does one MISR step from the seed: data(a) = SIG XOR M(0xFFFF_FFFF), where M is one MISR step with zero data.
+This reads out one ROM word.
+
+For a partial range, the host calculates the expected signature:
+
+. sig = 0xFFFF_FFFF.
+. For each address a from LO to HI, then (if UD = 1) from HI down to LO: sig = ((sig << 1) mod 2^32^) XOR (0x04C1_1DB7 if bit 31 of sig was 1) XOR data(a).
+
+data(a) is the ROM byte at address a. Bytes above the boot image are 0.
+
+=== Run time
+
+[[tab-trm-mbist-time]]
+.Engine run times at {fclk} (simulated cycle counts)
+[cols="3,2,2,2",options="header"]
+|===
+|Memory, test |Formula |Cycles |Time
+
+|512 x 8 SRAM, March C-, CHK = 3 |20N + 7 |10,247 |205 µs
+|128 x 32 SRAM, March C-, CHK = 3 |20N + 7 |2,567 |51 µs
+|512 x 8 SRAM, March SS, CHK = 3 |48N + 7 |24,583 |492 µs
+|Boot ROM, two passes |2N + 2 |4,098 |82 µs
+|===
+
+All harnesses run in parallel, so the longest run (205 µs for March C-) sets the test time.
+The JTAG scans of the procedure take about 1,150 TCK cycles: about 350 µs at the maximum TCK rate (<<sec-trm-debug>>).
+
+[[tab-trm-mbist-effect]]
+.Effect of MBIST mode (MB_CTRL.EN = 1) on the functional logic
+[cols="3,7",options="header"]
+|===
+|Memory in MBIST mode |Effect
+
+|Core SRAM |That core is held in reset, after its current bus access ends.
+|Boot ROM |All cores are held in reset, after their current bus accesses end.
+|PSM IMEM or FIFO |The PSM is held in reset. An access to its register window ends at once with an access fault. Its bridge is not held: bridge accesses time out and end with an access fault.
+|GRAM macro |GRAM accesses complete. Writes are lost. Reads return the last harness value.
+|===

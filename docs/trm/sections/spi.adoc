@@ -1,0 +1,134 @@
+[[sec-trm-spi]]
+== SPI master
+
+=== Overview
+
+The SPI master register window is in <<tab-memory-map>>.
+It sends and receives 8-bit transfers, MSB first, in SPI modes 0-3.
+The SPI pins are in <<tab-pin-functions>> (ALT = 1).
+It has one chip select. Software controls it, or the master drives it for each transfer (AUTOCS).
+<<fig-spi-block>> shows the structure.
+
+[[fig-spi-block]]
+.SPI master block diagram
+image::{dia}/spi.drawio.svg[SPI master block diagram,pdfwidth={diagram-scale}]
+
+=== Registers
+
+include::../../common/regs/spi.adoc[]
+
+[[tab-spi-modes]]
+.SPI modes
+[cols="1,1,1,5",options="header"]
+|===
+|Mode |CPOL |CPHA |Sample edge
+
+|0 |0 |0 |Rising
+|1 |0 |1 |Falling
+|2 |1 |0 |Falling
+|3 |1 |1 |Rising
+|===
+
+<<fig-spi-modes>> shows a transfer in each mode.
+With CPHA = 0, MOSI has bit 7 before the first SCK edge. With CPHA = 1, MOSI changes on each leading edge.
+With AUTOCS, CS# is low from half an SCK period before the first edge until 1 to 3 clocks more than half an SCK period after the last edge.
+
+[[fig-spi-modes]]
+.SPI modes 0 to 3 with AUTOCS and DIV = 0 (SCK = clk / 2): 0xA5 out, 0x3C in; the middle edges are cut. `cs_n`, `sck` and `mosi` at the block outputs, MISO at the pin (sampled from RTL simulation, `docs/wave/spi_tb.sv`)
+wavedrom::{wave}/spi-modes.json[target=spi-modes,format=svg,pdfwidth={wave-scale}]
+
+=== SCK frequency
+
+[[tab-spi-div]]
+.DIV values at 50 MHz
+[cols="2,2,4",options="header"]
+|===
+|DIV |SCK |Notes
+
+|0 |25 MHz |Only if pad delays + slave output delay + board delay < 40 ns.
+|1 |12.5 MHz |Budget for the delays: 80 ns.
+|4 |5 MHz |
+|0x18 |1 MHz |Reset value.
+|0xFF |97.7 kHz |Lowest.
+|===
+
+The slave output data must arrive at the MISO pin within one SCK period after the sample edge, less the pad delays.
+The master captures each bit two clocks after the next launch edge, to allow for the I/O cell flops (<<fig-spi-xfer>>).
+
+[[fig-spi-xfer]]
+.SPI transfer in mode 0 with AUTOCS: 0xA5 out, 0x3C in, DIV = 1; the middle edges are cut. The slave has an 8 ns output delay (sampled from RTL simulation, `docs/wave/spi_tb.sv`)
+wavedrom::{wave}/spi-xfer.json[target=spi-xfer,format=svg,pdfwidth={wave-scale}]
+
+=== Interrupts
+
+[[tab-spi-irq]]
+.SPI interrupt (CLIC source number: <<tab-irq-sources>>)
+[cols="2,3,5",options="header"]
+|===
+|Source |Condition |Clear
+
+|SPI |IE = 1 and DONE = 1 |Write 1 to STAT bit 1, or start a transfer.
+|===
+
+=== Procedures
+
+==== Set up the SPI master
+
+. Write DIV.
+. Write CTRL: CPOL and CPHA for the mode of the slave, and AUTOCS = 1 or CS = 0.
+. Write 0x3C00_0000 to GPIO A ALT_SET (A26-A29).
+
+Write CTRL before ALT_SET, so that SCK is at its idle level when the pin changes to an output.
+Before ALT is set, the pins are GPIO inputs. Add an external pull-up on CS# if the slave must stay deselected.
+
+==== Transfer a byte
+
+. Read STAT until BUSY = 0.
+. Write the byte to DATA.
+. Read STAT until BUSY = 0 (or wait for the SPI interrupt).
+. Read DATA for the received byte.
+
+==== Transfer several bytes in one transaction
+
+. Write CTRL with CS = 1 and AUTOCS = 0. CS# changes to low.
+. Transfer each byte.
+. Write CTRL with CS = 0. CS# changes to high.
+
+==== Transfer bytes with the DMA
+
+Use DMA trigger 3 (SPI idle).
+
+* Send only: one channel, SRC = the bytes (one byte in bits [7:0] of each word), SINC = 1, DST = 0x4000_B000, DINC = 0, TRIG = 3.
+* Receive: a send channel as above, and a second channel with SRC = 0x4000_B000, SINC = 0, DST = the buffer, DINC = 1, TRIG = 3, and COUNT one more than the send channel.
+  Start the receive channel first. The channels take turns, so the receive channel reads DATA after each transfer. Its first word is not valid.
+
+[[lst-spi-xfer]]
+.Read the JEDEC ID of an SPI flash (command 0x9F, three bytes)
+[source%unbreakable,riscv]
+----
+#define GPIOA 0x40003000
+#define SPI   0x4000B000
+        li      a0, SPI
+        li      t0, 1
+        sw      t0, 0x0c(a0)    # DIV 1: SCK = 50 MHz / (2 x 2) = 12.5 MHz
+        li      t0, 0x04
+        sw      t0, 0x08(a0)    # CTRL: mode 0, CS = 1 holds CS# low for all bytes
+        li      t1, GPIOA
+        li      t0, 0x3c000000
+        sw      t0, 0x8c(t1)    # ALT_SET: A26-A29 (after CTRL, so SCK idles low)
+        li      a1, 0x9f        # first byte: the command; then three dummy bytes
+        li      a2, 4           # four transfers
+        li      a3, 0           # a3 collects the ID
+xfer:   sw      a1, 0x00(a0)    # DATA: start a transfer
+wait:   lw      t0, 0x04(a0)    # STAT
+        andi    t0, t0, 1       # BUSY
+        bnez    t0, wait        # wait for the last bit to be captured
+        lw      t0, 0x00(a0)    # DATA: the byte received in this transfer
+        slli    a3, a3, 8
+        or      a3, a3, t0      # shift it into a3
+        li      a1, 0           # dummy byte for the next transfers
+        addi    a2, a2, -1
+        bnez    a2, xfer
+        sw      zero, 0x08(a0)  # CTRL: CS# high
+        # a3[23:0]: manufacturer, type, capacity (the first byte is the dummy reply)
+----

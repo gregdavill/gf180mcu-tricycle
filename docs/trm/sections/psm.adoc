@@ -1,0 +1,433 @@
+[[sec-trm-psm]]
+== Programmable state machines (PSM0, PSM1)
+
+=== Overview
+
+A PSM is a small programmable I/O engine for pin protocols.
+It runs a program from its own instruction memory and moves data between its FIFOs and its pins.
+This chapter gives the complete programming model.
+
+Each PSM contains:
+
+* IMEM: 128 instruction words of 32 bits.
+* A program counter (PC) of 7 bits.
+* Two scratch registers X and Y of 16 bits.
+* The output shift register (OSR, 32 bits) with the output count OCNT (0-32).
+* The input shift register (ISR, 32 bits) with the input count ICNT (0-32).
+* A TX FIFO of 128 words (to the PSM) and an RX FIFO of 128 words (from the PSM).
+* Eight IRQ flags (IRQF[7:0]).
+* Its pins, each with an output value and a direction bit (pindir).
+* Four side-set lanes. Each lane drives one pin in parallel with each instruction.
+
+<<fig-psm-block>> shows the blocks of one PSM (`src/psm/psm.sv`, instantiated in `src/psm/psm_mem.sv`).
+The register block (`psm_regs`) is behind its own SBUS port with a bounded wait.
+The IMEM and the two FIFOs are 128 x 32 SRAM macros.
+STREAM.TX_SRC selects the source of the TX FIFO: the bus (TXF) or the memory bridge.
+STREAM.RX_SNK selects the sink of the RX FIFO in the same way.
+The state machine (`psm_core`) fetches from IMEM port 2, pulls from TX into the OSR and pushes the ISR into RX.
+Its pin outputs go to the io_cell registers. The io_cell input flops feed its pin inputs.
+The three macros are on the IEEE 1500 MBIST chain. While one of them is in MBIST mode, a flop holds the PSM in reset.
+
+[[fig-psm-block]]
+.PSM block diagram
+image::{dia}/psm-block.drawio.svg[PSM block diagram,pdfwidth={diagram-scale}]
+
+[[tab-psm-inst]]
+.PSM instances
+[cols="2,3,3,2,4",options="header"]
+|===
+|Instance |Registers |Pins (pin n) |DBG regs |Normal use
+
+|PSM0 |0x4000_5000 |16: pad 30 + n (<<tab-pin-functions>>) |Yes |Quad SPI PSRAM, through the PSM0 bridge
+|PSM1 |0x4000_7000 |8: pad 2 + n (<<tab-pin-functions>>) |No (read 0) |SPI boot flash, through the PSM1 bridge
+|===
+
+A PSM pin drives its pad only when the GPIO ALT bit of the pad is 1.
+After reset, ALT is 1 for the boot flash pins of PSM1 (<<tab-pin-functions>>).
+A pin number in a PSM register or instruction counts modulo the number of pins (16 or 8).
+
+=== Timing model
+
+The PSM runs on the core clock.
+CLKCTRL.DIV sets the tick length: one tick is DIV clock cycles (DIV = 0 means 1).
+
+* An instruction takes one step of (1 + DLY) ticks. DLY is the delay field of the instruction (0-15).
+* A SHIFT instruction takes N steps of (1 + DLY) ticks each.
+* A WAIT instruction takes one clock cycle after its condition is true, then DLY ticks.
+* An instruction that cannot continue (for example a PULL from an empty TX FIFO) stalls. The step starts when the stall ends.
+* A jump through `mov pc` in a one-cycle step adds one stall cycle.
+
+A step of L clock cycles has 2L half cycles.
+The first half of the step (L half cycles) and the second half (L half cycles) can have different pin values.
+With L = 1 the first half is the high phase of the clock and the second half is the low phase.
+Thus a PSM can make a clock at the core clock frequency on a side-set lane.
+
+<<fig-psm-exec>> shows the program of <<lst-psm-exec>> in PSM1-like hardware (8 pins), sampled from RTL simulation.
+DIV = 1, so each step without delay is one clock cycle.
+
+* A TXF write pushes one word into TX. The TX level is 1 one cycle later. The PULL, which waits at PC 0, takes the word two cycles after the push.
+* The WAIT stalls until RDY is 1 at the synchroniser output (two flops after the pad).
+* The SHIFT makes 8 steps. In each step the OSR sends its MSB on MOSI and the ISR takes MISO (SYNC_BYP = 1 for MISO). Side-set lane `sck` makes one SCK pulse in each step, and lane `cs` holds CS# low.
+* The PUSH waits one cycle for the last IN sample. Then it writes the ISR (0xA5) to RX. Its DLY = 1 adds one cycle.
+* The JMP sets CS# high again. The next PULL stalls because TX is empty.
+* Software then reads the word with an RXF read (not shown).
+
+The gaps hide part of the WAIT stall and four of the SHIFT steps.
+
+A pin changes one cycle after the decision of the state machine, because the io_cell registers the pin outputs.
+PC (STATUS.PC) is the address of the next instruction. It changes when the last step of an instruction begins.
+STALLED shows a stall decision of the cycle before.
+
+[[lst-psm-exec]]
+.Program of the timing example (`docs/wave/psm_demo.s`)
+[source,psm]
+----
+include::../../wave/psm_demo.s[lines=5..]
+----
+
+[[fig-psm-exec]]
+.PSM program execution: TXF write, PULL, WAIT, SHIFT with side-set, PUSH (simulated, `docs/wave/psm_tb.sv`)
+wavedrom::{wave}/psm-exec.json[target=psm-exec,format=svg,pdfwidth={wave-scale}]
+
+=== Pins
+
+==== Outputs
+
+Each pin has two output values (first half R, second half F) and a direction bit.
+pindir = 1 enables the output driver. pindir = 0 makes the pin an input.
+
+The instructions write pin groups that PINCTRL defines:
+
+[cols="2,3,5",options="header"]
+|===
+|Group |PINCTRL fields |Written by
+
+|OUT |OUT_BASE, OUT_COUNT |`shift out pins` (w pins from OUT_BASE), `mov pins`, `mov pindirs` (OUT_COUNT pins from OUT_BASE)
+|SET |SET_BASE, SET_COUNT |`set pins`, `set pindirs` (SET_COUNT pins from SET_BASE)
+|IN |IN_BASE |`shift in pins`, `mov ..., pins` (the pins rotated right by IN_BASE: bit 0 = pin IN_BASE)
+|===
+
+`set pins` and `mov pins` write the same value to both halves.
+`shift out pins ddr` writes different values to the two halves.
+
+==== Side-set lanes
+
+SIDECTRL defines four lanes. Lane n drives pin LANE_PIN[n] when LANE_EN[n] = 1.
+An enabled lane always drives its pin (the output driver is on), independent of pindir.
+
+Each instruction has three side-set bits for each lane: {EN, R, F}.
+If EN = 1, the lane takes the value R in the first half and F in the second half of each step of the instruction.
+If EN = 0, the lane keeps its last values.
+The usual values are:
+
+[cols="2,1,1,5",options="header"]
+|===
+|Assembler value |R |F |Use
+
+|`0` |0 |0 |Low.
+|`1` |1 |1 |High.
+|`CLK` |0 |1 |One clock pulse in each step, rising edge in the middle (SPI mode 0 SCK).
+|`NCLK` |1 |0 |Inverted clock pulse.
+|===
+
+During a stall, and while CTRL.EN = 0 (the PSM is stopped), a lane with R /= F goes to its idle level (LANE_IDLE[n]). A lane with R = F keeps its level.
+After a restart, each lane is at its idle level.
+For WAIT with LATE = 1, the side-set takes effect when the condition becomes true, not when the WAIT starts.
+
+==== Open drain
+
+PIN_OD bit n = 1 makes pin n open drain: a 0 drives the pin low, a 1 releases it (output driver off).
+This also applies to lane pins.
+
+==== Inputs
+
+Each input passes through the pad input flop and a second synchroniser flop.
+SYNC_BYP bit n = 1 removes the second flop for pin n (one clock less latency).
+Use the bypass for pins that the PSM samples in a fixed relation to its own clock output, for example SPI data.
+
+`shift in pins` samples at a fixed point in the step: the middle of the step plus IN_DLY half cycles (SHIFTCTRL.IN_DLY, 0-3).
+With `ddr`, a second sample comes at the end of the step plus IN_DLY half cycles.
+Increase IN_DLY to compensate for the pad and device delay of a read path.
+
+WAIT, JMP PIN and RSTCTRL use the absolute pin number (no IN_BASE rotation).
+
+=== Registers
+
+include::../../common/regs/psm.adoc[]
+
+An access to this window that the PSM does not acknowledge in 4095 clocks ends with an access fault (load: mcause 5, store: mcause 7).
+It has no effect: a TXF write pushes nothing, and an RXF read pops nothing.
+It sets STATUS.TIMEOUT.
+
+=== Instruction set
+
+==== Encoding
+
+[[tab-psm-isa]]
+.Instruction word: [31:28] OP, [27:24] DLY, [23:12] SIDE, [11:0] ARGS
+[cols="1,2,6",options="header"]
+|===
+|OP |Name |ARGS
+
+|0 |JMP |[11:8] COND, [7] 0, [6:0] ADDR
+|1 |WAIT |[11] POL, [10:9] SRC (0 pin, 1 edge, 2 irq), [8] CLR, [7] LATE, [6:5] 0, [4:0] IDX
+|2 |SHIFT |[11] OE, [10] IE, [9:8] W, [7] DDR, [6:5] AUX, [4:0] N
+|3 |FIFO |[11] DIR (0 PUSH, 1 PULL), [10] IF, [9] BLK, [8:0] 0
+|4 |MOV |[11:9] DST, [8:7] OP, [6:4] SRC, [3:0] 0
+|5 |SET |[11:10] DST, [9:0] DATA
+|6 |IRQ |[11:10] MODE (0 set, 1 clear, 2 wait), [9:3] 0, [2:0] IDX
+|7-15 |- |Illegal (see below).
+|===
+
+SIDE: lane n uses bits [14 + 3n:12 + 3n] = {EN, R, F}.
+DLY: 0-15 extra ticks for each step.
+
+Sequencing: after an instruction, PC = PC + 1, except that PC = WRAP_BOT after the instruction at WRAP_TOP.
+A jump goes to its target.
+At a restart, PC = START.
+
+An opcode 7-15 halts the PSM: EN goes to 0, STATUS.HALT_ILL and FLAGS.ILLEGAL are set.
+A restart (RESTART, or EN 0 to 1) clears HALT_ILL.
+
+==== JMP
+
+`jmp [cond] target`: if the condition is true, PC = ADDR. Else continue in sequence.
+
+[cols="1,2,6",options="header"]
+|===
+|COND |Assembler |Condition
+
+|0 |(none) |Always.
+|1 |`!x` |X = 0.
+|2 |`x--` |X /= 0. X is decremented after the test, also when X = 0.
+|3 |`!y` |Y = 0.
+|4 |`y--` |Y /= 0. Y is decremented after the test.
+|5 |`x!=y` |X /= Y.
+|6 |`pin` |Pin JMP_PIN is 1.
+|7 |`!pin` |Pin JMP_PIN is 0.
+|8 |`!osre` |OSR not empty: OCNT < PULL_THR.
+|9 |`txe` |TX FIFO empty.
+|10 |`!txe` |TX FIFO not empty.
+|11 |`rxf` |RX FIFO full.
+|12-15 |- |Illegal: sets FLAGS.ILLEGAL; the jump is not taken.
+|===
+
+The decrement is modulo 2^16^.
+
+==== WAIT
+
+`wait POL pin|edge|irq IDX [clr] [late]`: stall until the condition is true.
+
+* `pin`: until pin IDX = POL.
+* `edge`: until pin IDX has been /= POL and is then = POL (an edge to POL). If the pin is already at POL when the WAIT starts, it first waits for the other level.
+* `irq`: until IRQF[IDX] = POL (IDX 0-7). With CLR = 1, the flag is cleared when the condition is true.
+* LATE = 1 (`late`): the side-set of the WAIT takes effect when the condition is true.
+
+==== SHIFT
+
+`shift out|in|out+in DST wW [ddr] [xN|xY]`
+
+* OE = 1 (`out`): each step takes w bits from the OSR and writes them to the destination AUX: 0 `pins` (w pins from OUT_BASE), 1 `pindirs` (w pindirs from OUT_BASE), 2 `x` (X = the bits), 3 `null` (discard). OCNT increases by w (maximum 32).
+* IE = 1 (`in`): each step shifts w bits into the ISR from AUX: 0 `pins` (pins from IN_BASE), 2 `x` (low bits of X), 3 `null` (zeros). AUX 1 is not defined for IN. ICNT increases by w (maximum 32).
+* OE = IE = 1 (`out+in`): both in the same step. AUX must be 0 (pins).
+* W: 0 = 1 bit, 1 = 2 bits, 2 = 4 bits, 3 = WIDE bits (8, 16 or 32, SHIFTCTRL.WIDE). Assembler: `w1`, `w2`, `w4`, `w8`, `w16`, `w32`. One program can use only one of `w8`, `w16`, `w32`.
+* DDR = 1 (`ddr`): two chunks for each step. OUT: the first w bits drive the first half of the step, the next w bits the second half. IN: a second sample at the end of the step.
+* N: number of steps, 1-31 (`x1` to `x31`, default `x1`). N = 0 (`xY`): Y + 1 steps.
+
+Before each OUT step with AUTOPULL = 1 and OCNT >= PULL_THR, the OSR is loaded from TX and OCNT = 0.
+If TX is empty, FLAGS.TX_UNDERRUN is set and the PSM stalls. With TX_NOSTALL = 1, it loads 0 and continues.
+
+After each IN sample with AUTOPUSH = 1 and ICNT >= PUSH_THR, the ISR goes to RX, and ISR = 0, ICNT = 0.
+If RX is full, FLAGS.RX_OVERRUN is set and the word waits (the next SHIFT stalls). With RX_NOSTALL = 1, the word is discarded.
+
+The side-set of a SHIFT repeats in each step. Thus `shift out pins w1 x8 side(sck=CLK)` sends 8 bits with 8 clock pulses.
+
+==== FIFO: PUSH and PULL
+
+`push [if] [noblock]`
+
+* Writes the ISR to RX, then ISR = 0 and ICNT = 0.
+* IF = 1 (`if`): only if ICNT > 0. Else nothing happens.
+* BLK = 1 (default): stall while RX is full. BLK = 0 (`noblock`): if RX is full, the word is lost and FLAGS.PUSH_DROP is set.
+* A PUSH waits for IN samples that are not yet in the ISR.
+
+`pull [if] [noblock]`
+
+* Loads the OSR from TX, then OCNT = 0.
+* IF = 1 (`if`): only if OCNT >= PULL_THR (the OSR is empty). Else nothing happens.
+* BLK = 1 (default): stall while TX is empty. BLK = 0 (`noblock`): if TX is empty, the OSR gets X and FLAGS.PULL_EMPTY is set.
+
+==== MOV
+
+`mov DST, [~|::|bswap] SRC`: DST = OP(SRC).
+
+[cols="1,3,1,4",options="header"]
+|===
+|DST |Destination |SRC |Source
+
+|0 |`pins`: OUT_COUNT pins from OUT_BASE |0 |`pins`: all pins, rotated right by IN_BASE
+|1 |`pindirs`: OUT_COUNT pindirs from OUT_BASE |1 |`x`
+|2 |`x` (low 16 bits) |2 |`y`
+|3 |`y` (low 16 bits) |3 |`null`: 0
+|4 |`isr`, and ICNT = 0 |4 |`isr`
+|5 |`osr`, and OCNT = 0 (the OSR is full) |5 |`osr`
+|6 |`pc`: jump to the value modulo 128 |6 |`status`: [15:8] RX level, [7:0] TX level
+|7 |Illegal: sets FLAGS.ILLEGAL |7 |`irqf`
+|===
+
+OP: 0 none, 1 `~` (invert all 32 bits), 2 `::` (bit reverse 32 bits), 3 `bswap` (byte swap).
+A MOV with ISR as source or destination waits for IN samples that are not yet in the ISR.
+`nop` is `mov y, y`.
+
+==== SET
+
+`set DST, VALUE`: VALUE is 0-1023.
+
+* DST 0 `pins`: the SET_COUNT pins from SET_BASE take VALUE bits [SET_COUNT-1:0] (both halves).
+* DST 1 `pindirs`: the SET_COUNT pindirs from SET_BASE.
+* DST 2 `x`, 3 `y`: X or Y = VALUE.
+
+==== IRQ
+
+`irq set|clear|wait N` (N = 0-7):
+
+* `set`: IRQF[N] = 1.
+* `clear`: IRQF[N] = 0.
+* `wait`: IRQF[N] = 1, then stall until IRQF[N] = 0 (cleared by software, or by another instruction).
+
+IRQF[0] and IRQF[1] can cause CPU interrupts (<<sec-psm-irq>>).
+
+[[sec-psm-fifo]]
+=== FIFOs and stream ports
+
+TX_SRC and RX_SNK in STREAM (0x05C) select the owner of each FIFO:
+
+* 0: the CPU. It writes TX through TXF and reads RX through RXF. A write to a full TX or a read from an empty RX waits. After 4095 clocks it ends with an access fault and sets STATUS.TIMEOUT. Check STATUS.TX_USED or STATUS.RX_AVAIL first if the PSM can be slow.
+* 1: the memory bridge of the PSM (<<sec-trm-bridge>>).
+
+STREAM resets to 0x3: the bridge owns both FIFOs.
+Software that uses TXF or RXF writes STREAM = 0 first.
+STREAM is locked (L) while the PSM runs: stop the PSM (CTRL = 0) before you change it.
+A STREAM write that changes the owner of a FIFO empties that FIFO, so that no owner gets words of the other one.
+Let the bridge finish its accesses first, or disable it (bridge CTRL.EN = 0): a request that it wrote to TX is lost.
+
+STATUS.TX_USED and STATUS.RX_AVAIL give the levels (0-128).
+TX_DREQ = (TX_USED \<= TX_THR). RX_DREQ = (RX_AVAIL >= RX_THR). They can cause interrupts.
+
+[[sec-psm-irq]]
+=== Interrupts
+
+Each PSM has two interrupt lines to the CLIC.
+Line k is high while (INTE cause bits for line k) AND (causes) is not zero.
+
+[cols="1,6",options="header"]
+|===
+|Cause bit |Cause
+
+|0 |IRQF[0]
+|1 |IRQF[1]
+|2 |TX_DREQ
+|3 |RX_DREQ
+|4 |Any FLAGS bit
+|===
+
+[cols="2,2,2",options="header"]
+|===
+|Line |Causes
+
+|Line 0 |INTE[4:0]
+|Line 1 |INTE[12:8]
+|===
+
+The CLIC sources of the lines are in <<tab-irq-sources>>.
+Clear the cause (IRQF, FLAGS, or the FIFO level) to clear the line.
+
+[[sec-psm-control]]
+=== Control: enable, restart, step, EXEC, pin restart
+
+* Restart (RESTART, EN from 0 to 1, or a pin restart): PC = START, OSR empty (OCNT = 32), ISR empty (ICNT = 0), lanes at their idle levels, a waiting autopush word is discarded. X, Y, pin values, pindirs, IRQF and the FIFOs do not change.
+* EN = 0: the PSM stops at once. The pins keep their values.
+* STEP (EN = 0): one clock cycle of execution. An instruction of several cycles needs several STEPs.
+* EXEC with EN = 0: the PSM executes the word once, without timing. PC changes only for a JMP or `mov pc`. Use it to set X, Y, pins or pindirs before a start, for example `set pindirs`.
+* EXEC with EN = 1: the word executes instead of the next instruction. Then the program continues at its PC (or at the target of a jump).
+* Pin restart: with RST_EN = 1, the PSM is held in restart while pin RST_PIN = RST_POL. With RST_PUSH = 1, a partly filled ISR goes to RX when the restart begins.
+
+=== Assembler
+
+The assembler is `src/psm/tools/psm/asm.py`:
+
+[source,shell]
+----
+PYTHONPATH=src/psm/tools python3 -m psm.asm prog.s -o prog.hex
+----
+
+It writes one hex word for each line (load word n to IMEM 0x400 + 4n).
+It prints the program size, the wrap range and the WIDE value that the program needs.
+
+Source line format: `label: op args side(lane=V, ...) [dly] ; comment`
+
+[cols="3,6",options="header"]
+|===
+|Directive |Function
+
+|`.lane NAME N` |Name side-set lane N (use the name in `side(...)`).
+|`.define NAME VALUE` |A constant.
+|`.wrap_target` |WRAP_BOT = the next instruction (default 0).
+|`.wrap` |WRAP_TOP = the previous instruction (default the last).
+|===
+
+Numbers are decimal, `0x` hex or `0b` binary. `_` separators are permitted.
+A program has at most 128 instructions.
+
+=== Example: SPI byte transmitter
+
+[[lst-psm-spi]]
+.Send each TX word as 4 bytes, MSB first, SPI mode 0
+[source%unbreakable,psm]
+----
+.lane sck 0
+.lane cs 1
+start:  pull                    side(cs=1, sck=0)   ; wait for a word, CS# high, SCK low
+        shift out pins w1 x16   side(cs=0, sck=CLK) ; 16 bits, CS# low, one SCK pulse each
+        shift out pins w1 x16   side(sck=CLK)       ; 16 more bits, CS# stays low
+        jmp start               side(sck=0)         ; end of the frame; SCK stays low
+----
+
+The last `jmp` has its own side-set value: an instruction without a value for a lane keeps the last one, so without `sck=0` the lane would give a 33rd SCK pulse during the jump.
+
+Configuration for this example: OUT_BASE = data pin, SHIFTCTRL.OUT_LEFT = 1, LANE_PIN[0] = SCK pin, LANE_PIN[1] = CS# pin, LANE_EN = 0b11, LANE_IDLE = 0b10, pindir = 1 for the data pin (EXEC `set pindirs` or `mov pindirs`).
+
+=== Procedure: load and start a PSM
+
+. Write 0 to CTRL (EN = 0).
+. Write the program words to IMEM (offset 0x400 + 4n).
+. Write CLKCTRL, EXECCTRL (WRAP_BOT, WRAP_TOP, START), SHIFTCTRL, PINCTRL, SIDECTRL, PIN_OD, SYNC_BYP and RSTCTRL.
+. Write FIFOCTRL and INTE if you use DREQ or interrupts.
+. If necessary, write EXEC words to set X, Y, pins or pindirs.
+. Set the GPIO ALT bits of the PSM pins.
+. If the CPU uses TXF or RXF, write 0 to STREAM. (A PSM that serves a bridge keeps the reset value 0x3.)
+. Write 1 to CTRL (EN = 1).
+
+==== PSRAM configuration of PSM0
+
+[[tab-psm0-psram]]
+.PSM0 configuration for the PSRAM program fw/psm/psram.s
+[cols="3,3,6",options="header"]
+|===
+|Register |Value |Meaning
+
+|EXECCTRL |0x0010_7F00 |WRAP_BOT 0, WRAP_TOP 127, START 16 (the `start` label).
+|SHIFTCTRL |0x0100_0003 |OUT_LEFT, IN_LEFT, IN_DLY = 1, WIDE 8. Adjust IN_DLY for the board.
+|PINCTRL |0x0031_0862 |OUT_BASE 2, OUT_COUNT 4, IN_BASE 2, SET_BASE 2, SET_COUNT 4.
+|SIDECTRL |0x0230_0001 |Lane 0 = pin 1 (SCK, idle 0), lane 1 = pin 0 (CS#, idle 1).
+|SYNC_BYP |0x3C |Bypass on pins 2-5 (IO0-IO3).
+|STREAM |0x3 |TX_SRC, RX_SNK: the reset value. No write is necessary.
+|CTRL |0x1 |EN.
+|GPIO A ALT |0xC000_00FC |PSM1 flash pins and PSM0 pins 0-1 (A30, A31).
+|GPIO B ALT |0x0000_000F |PSM0 pins 2-5 (B0-B3).
+|Bridge CTRL (0x4000_6000) |0xB |EN, SEQ_EN, PAGE = 2 (1 KB).
+|===
+
+The boot ROM loads only the flash program into PSM1. Software must load the PSRAM program into PSM0.
+
+include::psm-examples.adoc[]

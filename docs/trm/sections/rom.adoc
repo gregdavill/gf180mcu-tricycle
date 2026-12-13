@@ -1,0 +1,365 @@
+[[sec-rom-services]]
+== ROM services
+
+The boot ROM also holds a small run-time library that all cores can call, and a trap handler that emulates the M extension.
+The library code is in `fw/boot/rom_rt.S`; the multiply and divide routines are `fw/lib/muldiv.S`.
+The routines use no RAM of their own: only the stack of the calling core.
+
+=== Jump table
+
+Call the routines through the jump table at ROM offset 0x7A0.
+The entry addresses stay the same in later ROM versions; the code behind them can move.
+
+[[tab-rom-header]]
+.ROM header and data
+[cols="2,2,6",options="header"]
+|===
+|Address |Size |Content
+
+|0x4000_078C |20 B |`rom_flash_default`: the default flash device descriptor (<<tab-rom-flash-dev>>).
+|0x4000_07A0 |4 B |Magic 0x4D4F_5254 ("TROM").
+|0x4000_07A4 |4 B |[31:16] version (1), [15:0] number of entries (20).
+|0x4000_07A8 |4 B each |Entries: one `j` instruction each, in the order of <<tab-rom-entries>>.
+|===
+
+Check the magic and the version before you use the table, for example in a program that can also run with a ROM without services.
+Later versions only add entries after the last one.
+
+[[tab-rom-entries]]
+.Jump table entries (`fw/lib/rom.h`)
+[cols="2,4,8",options="header"]
+|===
+|Address |Entry |Function
+
+|0x4000_07A8 |`rom_trap_m` |M-extension emulation, for a chained trap handler (<<sec-rom-m>>). Not a function.
+|0x4000_07AC |`__mulsi3` |a0 × a1 (<<tab-muldiv>>).
+|0x4000_07B0 |`__divsi3` |a0 / a1, signed.
+|0x4000_07B4 |`__udivsi3` |a0 / a1, unsigned.
+|0x4000_07B8 |`__modsi3` |a0 % a1, signed.
+|0x4000_07BC |`__umodsi3` |a0 % a1, unsigned.
+|0x4000_07C0 |`memcpy(dst, src, n)` |Copies n bytes, one byte at a time. Returns dst.
+|0x4000_07C4 |`memset(dst, c, n)` |Fills n bytes. Returns dst.
+|0x4000_07C8 |`rom_flash_init()` |Loads the flash program into PSM1 and configures PSM1 and its bridge, as the boot does (<<sec-trm-boot>>).
+|0x4000_07CC |`rom_flash_cmd(...)` |One SPI flash transaction (<<sec-rom-flash>>).
+|0x4000_07D0 |`rom_flash_read_id(d)` |The 3-byte JEDEC ID, first byte in [23:16].
+|0x4000_07D4 |`rom_flash_read_status(d)` |The status byte.
+|0x4000_07D8 |`rom_flash_wait_busy(d)` |Waits until the flash is not busy. 0 or `ROM_ETIMEOUT`.
+|0x4000_07DC |`rom_flash_erase(d, addr, size_log2)` |Erases one block. 0, `ROM_EARG` or `ROM_ETIMEOUT`.
+|0x4000_07E0 |`rom_flash_program(d, addr, src, len)` |Programs len bytes, page by page. 0 or `ROM_ETIMEOUT`.
+|0x4000_07E4 |`rom_uart_init(div)` |Sets A0 and A1 to the UART (GPIO A ALT), and DIV if div is not 0.
+|0x4000_07E8 |`rom_putc(c)` |Waits for STAT.TXE, then sends c.
+|0x4000_07EC |`rom_getc()` |Waits for a received byte and returns it.
+|0x4000_07F0 |`rom_getc_nb()` |Returns the received byte, or -1 if there is none.
+|0x4000_07F4 |`rom_puts(s)` |Sends the string s (no newline is added).
+|===
+
+All entries except `rom_trap_m` use the standard ilp32 calling convention: arguments in a0-a7, the result in a0, and a0-a7, t0-t6 and ra are not preserved.
+The multiply and divide routines change only a0-a4, t1 and t2 (see <<sec-muldiv>> for their results with a zero divisor).
+Use the entries from code in the SRAM, GRAM, the flash or the PSRAM, but call the flash entries that write only from code outside the flash (<<sec-rom-flash>>).
+
+=== Use the ROM services in a program
+
+. Include `fw/lib/rom.h` (add `-I fw/lib`). It includes `fw/lib/soc_map.h`, which defines the base address of each peripheral and memory window (`GRAM_BASE`, `UART_BASE`, `FLASH_BASE` and so on, as in <<tab-memory-map>>).
+. Add `fw/link/rom_syms.ld` to the link, after the main linker script.
+  It defines each entry name with `PROVIDE`, so a definition in the program has priority.
+. Do not link `fw/lib/muldiv.S`: GCC then calls the ROM routines for multiply and divide, and also for `memcpy` and `memset`.
+
+[source,shell]
+----
+riscv64-unknown-elf-gcc -march=rv32ic -mabi=ilp32 -Os -fomit-frame-pointer \
+    -ffreestanding -nostdlib -ffunction-sections -fdata-sections \
+    -Wl,--gc-sections -I fw/lib -T fw/link/sram.ld -o prog.elf \
+    fw/link/crt0.S main.c fw/link/rom_syms.ld
+----
+
+[[lst-rom-c]]
+.Print the flash ID on the UART with the ROM services, in C
+[source%unbreakable,c]
+----
+#include <stdint.h>
+#include "rom.h"                /* the entries, with fw/link/rom_syms.ld */
+
+int main(void)
+{
+    static const char hex[] = "0123456789ABCDEF";
+    rom_uart_init(0);           /* A0/A1 to the UART, keep the reset DIV (115200) */
+    rom_puts("flash ID ");      /* waits for TXE for each character */
+    int id = rom_flash_read_id(0);      /* 0: default device, 3 bytes in [23:0] */
+    for (int s = 20; s >= 0; s -= 4)
+        rom_putc(hex[(id >> s) & 15]);  /* one hex digit, most significant first */
+    rom_putc('\n');
+    for (;;) { }
+}
+----
+
+A program in assembly can call an entry by its address, after a check of the magic word.
+
+[[lst-rom-asm]]
+.Send one character through the jump table in assembly
+[source%unbreakable,riscv]
+----
+#include "rom.h"
+        li      t0, ROM_HEADER
+        lw      t1, 0(t0)       # first word of the table
+        li      t2, ROM_MAGIC   # the magic "TROM"
+        bne     t1, t2, no_rom  # a ROM without services
+        li      a0, 0           # rom_uart_init(0): ALT on A0/A1, keep DIV
+        li      t0, ROM_BASE + 0x7E4
+        jalr    t0              # call the entry (ra = return address)
+        li      a0, 'K'         # rom_putc('K')
+        li      t0, ROM_BASE + 0x7E8
+        jalr    t0              # waits for TXE, then sends the character
+no_rom: j       no_rom
+----
+
+[[lst-rom-syms]]
+.Symbol file (`fw/link/rom_syms.ld`)
+[source]
+----
+include::../../../fw/link/rom_syms.ld[lines=5..-1]
+----
+
+`make boot-rom` writes `fw/link/rom_syms.ld` from the ROM build, and checks that `rom.h` declares each entry.
+`make check-rom` rebuilds the ROM and fails if `src/core/boot_rom.hex` or `rom_syms.ld` differs from the build.
+
+A call to the ROM from code in the SRAM, GRAM, the flash or the PSRAM is `lui` + `jalr` (8 bytes): the ROM is out of `jal` range.
+Each ROM instruction is a bus fetch of about 60 clocks, so the ROM routines run about as fast as code in the flash and slower than code in the SRAM (<<tab-fetch-latency>>).
+
+[[sec-rom-m]]
+=== M-extension emulation
+
+The boot sets `mtvec` of every core to the ROM trap handler, and leaves it there when it starts a program.
+The handler emulates the M extension: a program can be built for `rv32imc` and run on the cores.
+
+When the core takes an illegal-instruction trap (mcause 2) for an OP instruction with funct7 = 1 (`mul`, `mulh`, `mulhsu`, `mulhu`, `div`, `divu`, `rem`, `remu`), the handler:
+
+. Reads the instruction at `mepc` (two halfword loads: the instruction can be 2-byte aligned), from the SRAM, GRAM, the flash or the PSRAM.
+. Reads rs1 and rs2, and computes the result with the ROM multiply and divide routines and a 64-bit multiply for `mulh`, `mulhsu` and `mulhu`.
+. Writes rd (not x0), adds 4 to `mepc` and executes `mret`.
+
+The results are those of the M extension, also for a zero divisor (quotient all ones, remainder the dividend) and for the most negative number divided by -1 (quotient the dividend, remainder 0).
+Interrupts stay disabled during the handler (`mstatus.MIE` is 0 in a trap).
+
+Any other trap (another mcause, or mcause 2 for an instruction that is not an M instruction) goes to the park routine: the core holds itself (SYSCTL RUN_CLR). A later release starts it at MAILBOX MSG__n__ (<<sec-trm-boot>>).
+
+.Emulation cost
+[cols="3,2,2",options="header"]
+|===
+|Instruction (operands) |Code in the SRAM |Code in the flash
+
+|`mul` (12345 × -6789) |47,330 clocks |55,381 clocks
+|`mulh` (12345 × -6789) |74,651 clocks |87,875 clocks
+|`div` (-6789 / 12345) |53,377 clocks |59,620 clocks
+|`remu` (-6789 % 12345) |55,104 clocks |62,656 clocks
+|===
+
+The cost is measured in RTL simulation (`test_rom_m_emul`) as TIME before and after the instruction, minus the time of two TIME reads.
+The SRAM column is core 2 with the other cores idle; the flash column is core 1 executing in place, while core 0 can still be running its own emulated instructions (its ROM fetches then add to the time).
+That is about 1 ms at 50 MHz for each instruction.
+It is mostly ROM fetches: compare a call of `__mulsi3` from C (one call, no trap). Use `rv32ic` and the ROM routines (or `fw/lib/muldiv.S` in the SRAM) for code that multiplies or divides often.
+
+==== Stack and registers
+
+The handler saves the registers that it uses (ra, t0-t2, s0, a0-a5) in a 64-byte frame below `sp` (sp - 64 to sp - 1). It does not move `sp`.
+Thus `sp` must point to RAM with 64 free bytes below it when an M instruction executes, also in a leaf function that does not use its stack.
+With `fw/link/sram.ld`, keep 64 bytes of stack free for the handler, in addition to the stack the program needs.
+
+The handler reads and writes the other registers in the register file in the core SRAM (<<sec-cores>>, <<sec-csr-alias>>).
+It uses `mscratch`: a program that uses `mscratch` must not execute M instructions.
+
+==== Chain from a program trap handler
+
+A program that sets its own `mtvec` can still use the emulation: its handler starts with the three instructions below (12 bytes, no compressed instructions), and continues at offset 12 for the traps that are not M instructions.
+
+.Trap handler entry that chains to the ROM emulator
+[source%unbreakable,riscv]
+----
+        .align  2
+        .option push
+        .option norvc
+my_trap:
+        csrw    mscratch, t0            # the ROM handler expects t0 here
+        lui     t0, %hi(rom_trap_m)
+        jalr    x0, %lo(rom_trap_m)(t0) # jump to the emulator, no return here
+        .option pop
+        # mtvec + 12: not an M instruction
+        csrr    t0, mscratch            # t0 back; all other registers as at the trap
+        ...                             # the program's own handling
+----
+
+`rom_trap_m` emulates an M instruction and returns with `mret` to the instruction after it.
+For any other trap it restores all registers except t0 (which stays in `mscratch`) and jumps to (`mtvec` & ~3) + 12.
+A handler for interrupts (mcause bit 31 set) can also check mcause first and go to `rom_trap_m` only for mcause 2.
+
+[[sec-rom-flash]]
+=== SPI flash erase and program
+
+The flash routines send SPI commands to the flash through the PSM1 bridge command registers (<<sec-trm-bridge>>), with the flash program that the boot loads (`fw/psm/flash.s`).
+That program serves both the flash memory window and the commands, so the routines do not change PSM1 or its configuration, and no restore is needed.
+If a program has loaded another program into PSM1, call `rom_flash_init()` first: it loads the flash program and configuration again, and clears the bridge TIMEOUT flag.
+
+All commands are single-lane (IO0 out, IO1 in), mode 0.
+
+==== Rules
+
+* Do not execute code from the flash while `rom_flash_erase` or `rom_flash_program` runs: the flash cannot be read while it erases or programs.
+  Call them from code in the SRAM, GRAM or the PSRAM. The routines themselves run from the ROM, and the stack must be in the SRAM, GRAM or the PSRAM.
+* Other cores must not read or execute from the flash window during an erase or a program operation.
+  The routines take MAILBOX semaphore 7 (`ROM_FLASH_SEM`) for the operation, and wait if another core has it.
+  This only keeps two cores from writing at the same time; it does not stop the fetches of a core that runs from the flash.
+  Before you erase or program, hold the other cores that run from the flash (SYSCTL RUN_CLR), or move them to code in the SRAM. Do not use semaphore 7 for other purposes.
+* `rom_flash_read_id`, `rom_flash_read_status` and `rom_flash_cmd` with a read command can run from code in the flash: the ROM code does not fetch from the flash between the start and the end of the command.
+* The data for `rom_flash_program` can be in the SRAM, GRAM or the PSRAM, but not in the flash.
+* Reads through the flash window after `rom_flash_program` or `rom_flash_erase` return the new contents: the bridge has no cache.
+
+==== Generic command
+
+.Prototype of the generic flash command
+[source%unbreakable,c]
+----
+uint32_t rom_flash_cmd(unsigned op, uint32_t addr, unsigned addr_bytes,
+                       const void *tx, uint32_t tx_len, unsigned rx_len,
+                       unsigned mode, unsigned cfg);
+----
+
+One transaction, with CS low from the first to the last bit:
+
+. The opcode (8 bits).
+. `addr_bytes` (0 to 4) bytes of `addr`, the most significant first.
+. The mode byte `mode`, if `cfg` bit 8 (`ROM_FLASH_MODE`) is 1.
+. `cfg` [7:0] dummy clocks (IO0 low).
+. `tx_len` bytes from `tx`.
+. `rx_len` bytes in (0 to 4). The result has them right-aligned: the first byte in the highest byte.
+
+The routine does not check `rx_len`. Values above 4 give undefined results.
+For longer reads, read through the flash memory window.
+
+.Generic flash commands: WREN, read SFDP, write status 2
+[source%unbreakable,c]
+----
+rom_flash_cmd(0x06, 0, 0, 0, 0, 0, 0, 0);               /* WREN */
+uint32_t sfdp = rom_flash_cmd(0x5A, 0, 3, 0, 0, 4, 0, 8); /* SFDP signature: 0x53464450 */
+uint8_t sr2[1] = {0x02};
+rom_flash_cmd(0x31, 0, 0, sr2, 1, 0, 0, 0);             /* write status 2: QE (W25Q) */
+----
+
+==== Device descriptor
+
+The helpers read all device parameters from a descriptor (`struct rom_flash_dev` in `rom.h`).
+Pass 0 for the default descriptor `rom_flash_default` in the ROM, for 25-series flash with 3-byte addresses (W25Q, MX25L, IS25LP, GD25Q and similar).
+
+[[tab-rom-flash-dev]]
+.Flash device descriptor
+[cols="1,2,1,6",options="header"]
+|===
+|Offset |Field |Default |Meaning
+
+|0 |`wren` |0x06 |Write enable, before each erase and page program.
+|1 |`rdsr` |0x05 |Read status register (1 byte).
+|2 |`busy_mask` |0x01 |Status bits for busy.
+|3 |`busy_val` |0x01 |Busy while (status & busy_mask) = busy_val.
+|4 |`pp` |0x02 |Page program.
+|5 |`page_log2` |8 |Page size: 2^page_log2^ bytes. A program command does not cross a page boundary.
+|6 |`addr_bytes` |3 |Address bytes of erase and page program (3 or 4).
+|7 |`rdid` |0x9F |Read ID (3 bytes).
+|8-10 |`erase_log2[3]` |12, 15, 16 |Erase sizes: 2^n^ bytes (4 KB, 32 KB, 64 KB). Unused: 0.
+|11-13 |`erase_op[3]` |0x20, 0x52, 0xD8 |The erase opcode for each size.
+|14-15 |- |0 |Reserved.
+|16 |`poll_limit` |0x4000 |Status reads before `rom_flash_wait_busy` gives `ROM_ETIMEOUT`.
+|===
+
+Example: a 32 MB flash with 4-byte address commands (for example the MX25L25645G or the W25Q256JV).
+The 4-byte commands do not change the address mode of the flash, so the flash window still reads the first 16 MB with 3-byte READ commands.
+
+.Erase 64 KB of a 32 MB flash with 4-byte commands
+[source%unbreakable,c]
+----
+static const struct rom_flash_dev big = {
+    .wren = 0x06, .rdsr = 0x05, .busy_mask = 1, .busy_val = 1,
+    .pp = 0x12, .page_log2 = 8, .addr_bytes = 4, .rdid = 0x9F,   /* PP4B */
+    .erase_log2 = {12, 15, 16}, .erase_op = {0x21, 0x5C, 0xDC},  /* 4-byte erase */
+    .poll_limit = 0x4000,
+};
+rom_flash_erase(&big, 0x01000000, 16);  /* 64 KB at 16 MB */
+----
+
+A flash with another page size (for example 512 bytes) needs only `page_log2 = 9`.
+For a flash that needs an enter-4-byte-mode command, send it and the exit command with `rom_flash_cmd` around the operation, because the flash window uses 3-byte addresses.
+Send device set-up commands, such as unlock (global block unlock 0x98 after WREN) or quad enable, with `rom_flash_cmd`.
+
+==== Helpers
+
+`rom_flash_erase(d, addr, size_log2)`::
+Erases the block of 2^size_log2^ bytes at `addr`. `size_log2` must be one of `d->erase_log2`, and `addr` must be a multiple of the size; otherwise the routine returns `ROM_EARG` and sends nothing.
+It takes semaphore 7, sends WREN, the erase command with the address, waits until the flash is not busy and releases the semaphore.
+
+`rom_flash_program(d, addr, src, len)`::
+Programs `len` bytes from `src` at `addr`.
+It splits the data at page boundaries. For each part it takes semaphore 7, sends WREN and the page program command with the data, waits and releases the semaphore.
+It stops at the first error. Programming only changes bits from 1 to 0: erase first.
+
+`rom_flash_wait_busy(d)`::
+Reads the status until it is not busy, at most `poll_limit` times.
+
+There is no verify routine. Compare the data through the flash window, for example with a loop in C.
+
+.Error codes (`rom.h`)
+[cols="2,1,6",options="header"]
+|===
+|Name |Value |Meaning
+
+|`ROM_ETIMEOUT` |-1 |The flash was still busy after `poll_limit` status reads.
+|`ROM_EARG` |-2 |Bad argument: an erase address that is not aligned, or an erase size that is not in the descriptor.
+|===
+
+==== Timing
+
+The routines send each command bit with a few ROM instructions, so they are slow.
+Measured in RTL simulation (`test_rom_services`), with the three cores all executing from the ROM at the same time (each ROM fetch then waits for the others):
+
+[cols="4,3",options="header"]
+|===
+|Item |Time
+
+|Bits sent to the flash |about 2,500 clocks for each bit (50 µs at 50 MHz)
+|One RDSR transaction on the pins (CS# low) |37 clocks
+|`rom_flash_erase`, 4 KB (WREN, erase, one status read; flash busy time 50 µs in the model) |about 3.3 ms
+|`rom_flash_program`, 64 bytes over two pages |about 35 ms
+|Default timeout: 0x4000 status reads |several seconds at 50 MHz
+|W25Q128JV page program (typ. / max.) |0.4 ms / 3 ms
+|W25Q128JV 4 KB erase (typ. / max.) |45 ms / 400 ms
+|W25Q128JV 64 KB erase (typ. / max.) |150 ms / 2000 ms
+|===
+
+With fewer cores in the ROM, the routines run faster (each ROM fetch is about 60 clocks without contention).
+A page program of 256 bytes sends about 2,100 bits: about 0.1 s with three cores in the ROM.
+For a large flash image, the routine time is larger than the flash program time; plan seconds for each 64 KB.
+The flash model of the cocotb tests uses shorter busy times than the real device (10 µs page program, 50 µs 4 KB erase, 100 µs 32 or 64 KB erase).
+If the flash needs more status reads than `poll_limit` (for example a chip erase with a descriptor copy), raise `poll_limit` in the descriptor.
+
+=== ROM contents
+
+<<fig-rom-layout>> shows the ROM contents and the jump table. <<tab-rom-contents>> gives the sizes.
+
+[[fig-rom-layout]]
+.Boot ROM contents (offsets from 0x4000_0000)
+image::{dia}/rom-layout.drawio.svg[ROM layout,pdfwidth={diagram-scale}]
+
+[[tab-rom-contents]]
+.Boot ROM contents
+
+[cols="3,2,2",options="header"]
+|===
+|Part |Offsets |Bytes
+
+|Boot (with `rom_flash_init` and the flash PSM program) |0x000-0x283 |644
+|Trap entry and M emulation (with the 64-bit multiply, 72 bytes) |0x284-0x447 |452
+|`memcpy`, `memset` |0x448-0x46F |40
+|SPI flash routines |0x470-0x67F |528
+|UART routines |0x680-0x6E5 |102
+|Multiply and divide (`fw/lib/muldiv.S`) |0x6E6-0x763 |126
+|Free |0x764-0x78B |40
+|`rom_flash_default` |0x78C-0x79F |20
+|Header and jump table (20 entries) |0x7A0-0x7F7 |88
+|Free (3 more entries) |0x7F8-0x7FF |8
+|===
