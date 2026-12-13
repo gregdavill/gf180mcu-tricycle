@@ -1,0 +1,171 @@
+/*
+ * ROM_2048x8_ff_n40C_3v60: Liberty timing model of the GF180MCU via1 NOR mask ROM macro ROM_2048x8
+ * (2048 words x 8 bits, one read port on clk, registered output (self-timed capture)).
+ * Generated 2026-10-15 by make_rom.py from the same hash-cached simulations as the datasheet
+ * (ROM_2048x8_datasheet.pdf); do not edit.
+ *
+ * VALID FOR ANY CONTENTS: every number comes from netlists with worst-case images (not from a
+ * user image), so a via patch (rom_patch.py) needs no new characterisation:
+ *    tim: timing: columns 0 and 15 programmed in every row but one (heaviest bit lines, a 1 under the most leakage, every read flips every output)
+ *    worst: sense checks: a 1 held for 1 ms under the most leakage, a lone 0 in an all-1 column
+ *    zeros: standby current: every bit programmed
+ *
+ * Corner: ff-40 = ff models, VDD 3.6 V, Tj -40 C (the name follows the
+ * gf180mcu_fd_sc_mcu7t5v0 corner names; the simulation temperature is -40 C).
+ * Base netlist: ROM_2048x8_base.spi sha256 aa06eb8659951b59a9837b755f8c15cbc7dca345856fcc5cdfd8d19b927b2cd7; generator c4m-flexmem fc6471a20fdc (2026-10-14).
+ *
+ * Characterisation: ngspice transient of the generator's SCHEMATIC netlist with estimated wire
+ * loads only (no extracted parasitics; a layout check found real wire loads 2-3x the estimates
+ * and delays about 1/3 longer -- add margin). Inputs and clock with 0.1 ns 0-100 % ramps (0.08 ns
+ * in this library's slew convention), every output loaded with 10 fF. Delays 50 % to 50 %.
+ * Every included simulation checked every read. Scalar values at this reference condition.
+ *
+ * Arcs:
+ *  - clk: min_period at 50 % duty; min_pulse_width_high / low searched separately (high: also
+ *    the lone 0 in an all-1 column), 0.05 ns grid, rounded up.
+ *    Self-timed q capture: min_pulse_width_high at least the latest capture after the rising
+ *    edge (0.05 ns grid) plus 0.1 ns, min_period at least high + low.
+ *  - a, ce: setup_rising / hold_rising to clk (0.025 ns search grid, rounded up to 0.01 ns).
+ *    ce gates clk inside the macro (latch + AND): a cycle with ce = 0 does not read and q holds.
+ *  - q: rising_edge arc from clk (no output register): the read of cycle n (address at rising
+ *    edge n) is captured self-timed in the clk high phase of cycle n (a replica read bit
+ *    line clocks the capture flip-flops) and holds until the next read. The arc needs the
+ *    capture in the high phase: min_pulse_width_high of clk covers the latest capture (a
+ *    shorter high phase is captured at the falling edge, outside this model).
+ *  - Liberty has one delay per arc: this file is the LATE (latest q valid, t_CQ: setup/max analysis) model.
+ *    In OpenSTA: read_liberty -max ROM_2048x8_<corner>.lib ; read_liberty -min ROM_2048x8_<corner>_early.lib
+ *  - Output transitions (30-70 %, /0.5 derate as the std-cell libraries), maximum over all bits.
+ *  - Input pin capacitance: charge from a 0.1 ns-ramp source over the edge / VDD (worst bit).
+ *  - cell_leakage_power: DC steady state, clock parked low, every input low, every bit programmed.
+ */
+library (ROM_2048x8_ff_n40C_3v60) {
+  delay_model : table_lookup;
+  library_features(report_delay_calculation, report_power_calculation);
+  time_unit : 1ns;
+  voltage_unit : 1V;
+  current_unit : 1mA;
+  capacitive_load_unit(1, pf);
+  pulling_resistance_unit : 1ohm;
+  leakage_power_unit : 1uW;
+  input_threshold_pct_fall : 50;
+  input_threshold_pct_rise : 50;
+  output_threshold_pct_fall : 50;
+  output_threshold_pct_rise : 50;
+  slew_derate_from_library : 0.5;
+  slew_lower_threshold_pct_fall : 30;
+  slew_lower_threshold_pct_rise : 30;
+  slew_upper_threshold_pct_fall : 70;
+  slew_upper_threshold_pct_rise : 70;
+  default_fanout_load : 1.0;
+  nom_process : 1;
+  nom_temperature : -40;
+  nom_voltage : 3.6;
+  voltage_map(VDD, 3.6);
+  voltage_map(VSS, 0);
+  operating_conditions(ROM_2048x8_ff_n40C_3v60) {
+    process : 1;
+    temperature : -40;
+    voltage : 3.6;
+  }
+  default_operating_conditions : ROM_2048x8_ff_n40C_3v60;
+  type (bus11) {
+    base_type : array;
+    data_type : bit;
+    bit_width : 11;
+    bit_from : 10;
+    bit_to : 0;
+    downto : true;
+  }
+  type (bus8) {
+    base_type : array;
+    data_type : bit;
+    bit_width : 8;
+    bit_from : 7;
+    bit_to : 0;
+    downto : true;
+  }
+  cell (ROM_2048x8) {
+    area : 72281.0816;
+    dont_touch : true;
+    dont_use : true;
+    interface_timing : true;
+    is_macro_cell : true;
+    cell_leakage_power : 0.004923;
+    pg_pin (vdd) {
+      voltage_name : VDD;
+      pg_type : primary_power;
+    }
+    pg_pin (vss) {
+      voltage_name : VSS;
+      pg_type : primary_ground;
+    }
+    bus (a) {
+      bus_type : bus11;
+      direction : input;
+      capacitance : 0.00337;
+      rise_capacitance : 0.00337;
+      fall_capacitance : 0.00336;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {
+        related_pin : "clk";
+        timing_type : setup_rising;
+        rise_constraint(scalar) { values("-0.1400"); }
+        fall_constraint(scalar) { values("-0.1400"); }
+      }
+      timing () {
+        related_pin : "clk";
+        timing_type : hold_rising;
+        rise_constraint(scalar) { values("0.2500"); }
+        fall_constraint(scalar) { values("0.2500"); }
+      }
+    }
+    pin (ce) {
+      direction : input;
+      capacitance : 0.00255;
+      rise_capacitance : 0.00255;
+      fall_capacitance : 0.00254;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {
+        related_pin : "clk";
+        timing_type : setup_rising;
+        rise_constraint(scalar) { values("0.1900"); }
+        fall_constraint(scalar) { values("0.1900"); }
+      }
+      timing () {
+        related_pin : "clk";
+        timing_type : hold_rising;
+        rise_constraint(scalar) { values("-0.0500"); }
+        fall_constraint(scalar) { values("-0.0500"); }
+      }
+    }
+    pin (clk) {
+      direction : input;
+      capacitance : 0.00685;
+      rise_capacitance : 0.00685;
+      fall_capacitance : 0.00683;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      clock : true;
+      min_period : 4.4000;
+      min_pulse_width_high : 2.5000;
+      min_pulse_width_low : 1.9000;
+    }
+    bus (q) {
+      bus_type : bus8;
+      direction : output;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {  /* latest q valid after clk rise (t_CQ) */
+        related_pin : "clk";
+        timing_type : rising_edge;
+        timing_sense : non_unate;
+        cell_rise(scalar) { values("2.5960"); }
+        rise_transition(scalar) { values("0.0751"); }
+        cell_fall(scalar) { values("2.5960"); }
+        fall_transition(scalar) { values("0.0629"); }
+      }
+    }
+  }
+}

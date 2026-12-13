@@ -1,0 +1,16 @@
+VERSION 5.7 ;
+  NOWIREEXTENSIONATPIN ON ;
+  DIVIDERCHAR "/" ;
+  BUSBITCHARS "[]" ;
+MACRO gf180mcu_gsd__logo
+  CLASS BLOCK ;
+  FOREIGN gf180mcu_gsd__logo ;
+  ORIGIN 0.000 0.000 ;
+  SIZE 139.5 BY 118.5 ;
+  OBS
+      LAYER Metal5 ;
+        RECT 0.0 0.0 139.5 118.5 ;
+  END
+END gf180mcu_gsd__logo
+END LIBRARY
+

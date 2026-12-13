@@ -1,0 +1,437 @@
+/*
+ * R1W8T_Block_128x32_m2_ff_n40C_3v60_early: Liberty timing model of the GF180MCU 1R1W SRAM macro R1W8T_Block_128x32_m2
+ * (128 words x 32 bits; port 1 read/write on clk1, port 2 read only on clk2).
+ * Generated 2026-10-14 by datasheet/make_datasheet.py from the same hash-cached simulations as the
+ * datasheet (R1W8T_Block_128x32_m2_datasheet.pdf); do not edit.
+ *
+ * Corner: ff-40 = ff models, VDD 3.6 V, Tj -40 C (the name follows the
+ * gf180mcu_fd_sc_mcu7t5v0 corner names; the simulation temperature is -40 C).
+ * Netlist: R1W8T_Block_128x32_m2.spi sha256 5d23d9a6c1309d61062de397db0d68ec5087692d8070c5bf8e717dcfd0b9036e; generator c4m-flexmem fc6471a20fdc (2026-10-14).
+ * Timing netlist: the reduced critical-path netlist of R1W8T_Block_128x32_m2.spi (reduce_r1w.py, sha256
+ * 2f890fcad88de8ab...): the periphery and the cells of rows 0,1,2,4,30,33,61,62,63 of 64; the other
+ * cells are equivalent bit line / word line loads storing 0.
+ *
+ * Characterisation: ngspice transient of the generator's SCHEMATIC netlist with estimated wire
+ * loads only (no extracted parasitics; a layout check on the ROM found real wire loads 2-3x the
+ * estimates and delays about 1/3 longer -- add margin). Reference condition: inputs and clocks
+ * with 0.1 ns 0-100 % ramps (0.08 ns in this library's slew convention), every output loaded
+ * with 10 fF. Delays measured 50 % to 50 %. Every included simulation checked every read.
+ * Clock-to-output: NLDM tables, clock slew x output load (index_1 = clock pin transition,
+ *   index_2 = load in pF), from one transient per clock slew with the five loads on
+ *   different output bits (other inputs keep 0.1 ns ramps). Minimum over bits and read patterns.
+ *   q1: grid at (0.08 ns, 10 fF) = 1.595 ns, directed run = 1.133 ns, delay tables shifted by -0.462 ns
+ *   q2: grid at (0.08 ns, 10 fF) = 1.901 ns, directed run = 1.903 ns, delay tables shifted by +0.000 ns
+ * Setup/hold: tables over data slew (index_1) x clock slew (index_2). The value at
+ *   (0.08, 0.08) is the measured setup/hold; other entries add the change of the delay
+ *   from the data pin to the first node inside its input flip-flop and subtract the change
+ *   of the delay from the clock pin to the flop's internal clock (rise_constraint uses the
+ *   rising data edge, fall_constraint the falling one), from a separate probe run.
+ *   Entries away from (0.08, 0.08) include a 0.05 ns margin: direct setup/hold searches
+ *   at TT (slow data or slow clock, see the datasheet) agree with the model within 0.05 ns.
+ *   Rounded up to 0.01 ns.
+ * Clock enables ce1/ce2: scalar setup/hold at the reference condition (no slew tables).
+ *
+ * Arcs:
+ *  - clk1/clk2: min_period at 50 % duty; min_pulse_width_high/low = min_period/2 on the 0.1 ns
+ *    grid plus 0.1 ns (derived, not searched separately).
+ *    clk2 (self-timed q2 capture): min_pulse_width_high at least the latest capture after the
+ *    rising edge on the 0.1 ns grid plus 0.1 ns, min_period at least high + low.
+ *  - a1, d1, we1: setup_rising / hold_rising to clk1 (0.05 ns search grid, conservative side).
+ *  - a2: setup_rising / hold_rising to clk2.
+ *  - ce1 / ce2 (clock enables, if present): setup_rising / hold_rising to clk1 / clk2. The macro
+ *    gates its port clock with a latch + AND (latch transparent while the clock is low), so a
+ *    cycle with ce = 0 does nothing and q holds; no clock-gating check is needed outside.
+ *  - q1: rising_edge arc from clk1. q1 is not a flip-flop output: it comes from the port 1
+ *    sense latch, which resolves during clk1 high. This file (EARLY) gives the earliest change of q1 after the rising edge: until then the previous read data is still valid (output hold).
+ *  - q2: rising_edge arc from clk2, like q1: the read data is captured self-timed in the
+ *    clk2 high phase (a replica read bit line clocks the capture flip-flops) and holds until
+ *    the next read; no output register. The arc needs the capture in the high phase:
+ *    min_pulse_width_high of clk2 covers the latest capture (a shorter high phase is
+ *    captured at the falling edge, outside this model). This file (EARLY): earliest change of q2 (output hold).
+ *  - Liberty allows one delay per arc, so the earliest-change and latest-valid models are in
+ *    two files per corner: R1W8T_Block_128x32_m2_<corner>.lib (late, t_CQ: setup/max analysis) and
+ *    R1W8T_Block_128x32_m2_<corner>_early.lib (early, t_OH: hold/min analysis). In OpenSTA:
+ *      read_liberty -max R1W8T_Block_128x32_m2_<corner>.lib ; read_liberty -min R1W8T_Block_128x32_m2_<corner>_early.lib
+ *    Reading only the late file makes hold checks downstream of q1/q2 optimistic by
+ *    t_CQ - t_OH (q1: 0.48 ns, q2: 0.02 ns at this corner).
+ *  - Output transitions (30-70 %, /0.5 derate as the std-cell libraries) from a separate
+ *    10 ns-cycle run at the same 0.1 ns clock ramp / 10 fF load; minimum over all bits.
+ *  - Read during write of the same word (port 2 reading the word port 1 writes in an
+ *    overlapping cycle) is undefined and not modelled.
+ *  - Input pin capacitance: charge from a 0.1 ns-ramp source over the edge / VDD (worst bit).
+ *  - cell_leakage_power: DC steady state with both clocks PARKED LOW and all inputs low, after a
+ *    warm-up (gmin 1e-15). Parked high draws more (see the datasheet DC table).
+ */
+library (R1W8T_Block_128x32_m2_ff_n40C_3v60_early) {
+  delay_model : table_lookup;
+  library_features(report_delay_calculation, report_power_calculation);
+  time_unit : 1ns;
+  voltage_unit : 1V;
+  current_unit : 1mA;
+  capacitive_load_unit(1, pf);
+  pulling_resistance_unit : 1ohm;
+  leakage_power_unit : 1uW;
+  input_threshold_pct_fall : 50;
+  input_threshold_pct_rise : 50;
+  output_threshold_pct_fall : 50;
+  output_threshold_pct_rise : 50;
+  slew_derate_from_library : 0.5;
+  slew_lower_threshold_pct_fall : 30;
+  slew_lower_threshold_pct_rise : 30;
+  slew_upper_threshold_pct_fall : 70;
+  slew_upper_threshold_pct_rise : 70;
+  default_fanout_load : 1.0;
+  nom_process : 1;
+  nom_temperature : -40;
+  nom_voltage : 3.6;
+  voltage_map(VDD, 3.6);
+  voltage_map(VSS, 0);
+  operating_conditions(R1W8T_Block_128x32_m2_ff_n40C_3v60_early) {
+    process : 1;
+    temperature : -40;
+    voltage : 3.6;
+  }
+  default_operating_conditions : R1W8T_Block_128x32_m2_ff_n40C_3v60_early;
+  lu_table_template(delay_5x5) {
+    variable_1 : input_net_transition;
+    variable_2 : total_output_net_capacitance;
+    index_1("0.05, 0.15, 0.4, 0.8, 1.5");
+    index_2("0.005, 0.01, 0.03, 0.08, 0.2");
+  }
+  lu_table_template(constraint_3x3) {
+    variable_1 : constrained_pin_transition;
+    variable_2 : related_pin_transition;
+    index_1("0.08, 0.5, 1.5");
+    index_2("0.08, 0.5, 1.5");
+  }
+  type (bus7) {
+    base_type : array;
+    data_type : bit;
+    bit_width : 7;
+    bit_from : 6;
+    bit_to : 0;
+    downto : true;
+  }
+  type (bus32) {
+    base_type : array;
+    data_type : bit;
+    bit_width : 32;
+    bit_from : 31;
+    bit_to : 0;
+    downto : true;
+  }
+  type (bus4) {
+    base_type : array;
+    data_type : bit;
+    bit_width : 4;
+    bit_from : 3;
+    bit_to : 0;
+    downto : true;
+  }
+  cell (R1W8T_Block_128x32_m2) {
+    area : 94391.0682;
+    dont_touch : true;
+    dont_use : true;
+    interface_timing : true;
+    is_macro_cell : true;
+    cell_leakage_power : 0.006002;
+    pg_pin (vdd) {
+      voltage_name : VDD;
+      pg_type : primary_power;
+    }
+    pg_pin (vss) {
+      voltage_name : VSS;
+      pg_type : primary_ground;
+    }
+    bus (a1) {
+      bus_type : bus7;
+      direction : input;
+      capacitance : 0.00392;
+      rise_capacitance : 0.00392;
+      fall_capacitance : 0.00387;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {
+        related_pin : "clk1";
+        timing_type : setup_rising;
+        rise_constraint(constraint_3x3) {
+          values("-0.1000, -0.0400, -0.0300", \
+            "-0.0600, -0.0500, -0.0400", \
+            "-0.1100, -0.1000, -0.0900");
+        }
+        fall_constraint(constraint_3x3) {
+          values("-0.1000, -0.0400, -0.0300", \
+            "0.0100, 0.0200, 0.0300", \
+            "0.1300, 0.1400, 0.1500");
+        }
+      }
+      timing () {
+        related_pin : "clk1";
+        timing_type : hold_rising;
+        rise_constraint(constraint_3x3) {
+          values("0.1500, 0.2000, 0.1900", \
+            "0.2200, 0.2100, 0.2000", \
+            "0.2700, 0.2600, 0.2500");
+        }
+        fall_constraint(constraint_3x3) {
+          values("0.1500, 0.2000, 0.1900", \
+            "0.1500, 0.1400, 0.1300", \
+            "0.0300, 0.0200, 0.0100");
+        }
+      }
+    }
+    bus (d1) {
+      bus_type : bus32;
+      direction : input;
+      capacitance : 0.00303;
+      rise_capacitance : 0.00301;
+      fall_capacitance : 0.00303;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {
+        related_pin : "clk1";
+        timing_type : setup_rising;
+        rise_constraint(constraint_3x3) {
+          values("-0.1500, -0.1000, -0.0800", \
+            "-0.1400, -0.1400, -0.1200", \
+            "-0.2600, -0.2600, -0.2400");
+        }
+        fall_constraint(constraint_3x3) {
+          values("-0.1500, -0.1000, -0.0800", \
+            "-0.0100, -0.0100, 0.0000", \
+            "0.1700, 0.1700, 0.1800");
+        }
+      }
+      timing () {
+        related_pin : "clk1";
+        timing_type : hold_rising;
+        rise_constraint(constraint_3x3) {
+          values("0.2500, 0.3100, 0.2900", \
+            "0.3500, 0.3500, 0.3300", \
+            "0.4700, 0.4700, 0.4500");
+        }
+        fall_constraint(constraint_3x3) {
+          values("0.2500, 0.3100, 0.2900", \
+            "0.2200, 0.2200, 0.2100", \
+            "0.0400, 0.0400, 0.0300");
+        }
+      }
+    }
+    bus (we1) {
+      bus_type : bus4;
+      direction : input;
+      capacitance : 0.00303;
+      rise_capacitance : 0.00301;
+      fall_capacitance : 0.00303;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {
+        related_pin : "clk1";
+        timing_type : setup_rising;
+        rise_constraint(constraint_3x3) {
+          values("-0.1500, -0.1000, -0.0800", \
+            "-0.1400, -0.1400, -0.1200", \
+            "-0.2600, -0.2600, -0.2400");
+        }
+        fall_constraint(constraint_3x3) {
+          values("-0.1500, -0.1000, -0.0800", \
+            "-0.0100, -0.0100, 0.0000", \
+            "0.1700, 0.1700, 0.1800");
+        }
+      }
+      timing () {
+        related_pin : "clk1";
+        timing_type : hold_rising;
+        rise_constraint(constraint_3x3) {
+          values("0.2500, 0.3100, 0.2900", \
+            "0.3500, 0.3500, 0.3300", \
+            "0.4700, 0.4700, 0.4500");
+        }
+        fall_constraint(constraint_3x3) {
+          values("0.2500, 0.3100, 0.2900", \
+            "0.2200, 0.2200, 0.2100", \
+            "0.0400, 0.0400, 0.0300");
+        }
+      }
+    }
+    pin (ce1) {
+      direction : input;
+      capacitance : 0.00300;
+      rise_capacitance : 0.00298;
+      fall_capacitance : 0.00300;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {
+        related_pin : "clk1";
+        timing_type : setup_rising;
+        rise_constraint(scalar) { values("0.2000"); }
+        fall_constraint(scalar) { values("0.2000"); }
+      }
+      timing () {
+        related_pin : "clk1";
+        timing_type : hold_rising;
+        rise_constraint(scalar) { values("-0.0500"); }
+        fall_constraint(scalar) { values("-0.0500"); }
+      }
+    }
+    pin (clk1) {
+      direction : input;
+      capacitance : 0.00815;
+      rise_capacitance : 0.00793;
+      fall_capacitance : 0.00815;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      clock : true;
+      min_period : 2.0000;
+      min_pulse_width_high : 1.1000;
+      min_pulse_width_low : 1.1000;
+    }
+    bus (q1) {
+      bus_type : bus32;
+      direction : output;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {  /* earliest q1 change after clk1 rise (output hold, t_OH1) */
+        related_pin : "clk1";
+        timing_type : rising_edge;
+        timing_sense : non_unate;
+        cell_rise(delay_5x5) {
+          values("1.1077, 1.1295, 1.2112, 1.3711, 1.6935", \
+            "1.1186, 1.1412, 1.2201, 1.3819, 1.7032", \
+            "1.1171, 1.1403, 1.2189, 1.3806, 1.7021", \
+            "1.1116, 1.1342, 1.2129, 1.3753, 1.6960", \
+            "1.0878, 1.1101, 1.1890, 1.3504, 1.6717");
+        }
+        rise_transition(delay_5x5) {
+          values("0.1853, 0.2055, 0.2769, 0.4309, 0.7956", \
+            "0.1846, 0.2048, 0.2772, 0.4308, 0.7968", \
+            "0.1867, 0.2081, 0.2775, 0.4308, 0.7968", \
+            "0.1859, 0.2085, 0.2781, 0.4304, 0.7967", \
+            "0.1855, 0.2053, 0.2769, 0.4306, 0.7969");
+        }
+        cell_fall(delay_5x5) {
+          values("1.1274, 1.1403, 1.1892, 1.3049, 1.5790", \
+            "1.1384, 1.1515, 1.1999, 1.3157, 1.5903", \
+            "1.1374, 1.1506, 1.1988, 1.3147, 1.5877", \
+            "1.1310, 1.1439, 1.1922, 1.3081, 1.5828", \
+            "1.1075, 1.1205, 1.1690, 1.2848, 1.5596");
+        }
+        fall_transition(delay_5x5) {
+          values("0.0920, 0.1076, 0.1780, 0.3763, 0.8498", \
+            "0.0955, 0.1086, 0.1780, 0.3768, 0.8497", \
+            "0.0930, 0.1117, 0.1787, 0.3768, 0.8508", \
+            "0.0931, 0.1104, 0.1791, 0.3768, 0.8511", \
+            "0.0928, 0.1078, 0.1777, 0.3768, 0.8514");
+        }
+      }
+    }
+    bus (a2) {
+      bus_type : bus7;
+      direction : input;
+      capacitance : 0.00392;
+      rise_capacitance : 0.00392;
+      fall_capacitance : 0.00387;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {
+        related_pin : "clk2";
+        timing_type : setup_rising;
+        rise_constraint(constraint_3x3) {
+          values("-0.1000, -0.0400, -0.0300", \
+            "-0.0600, -0.0500, -0.0400", \
+            "-0.1100, -0.1100, -0.0900");
+        }
+        fall_constraint(constraint_3x3) {
+          values("-0.1000, -0.0400, -0.0300", \
+            "0.0100, 0.0200, 0.0300", \
+            "0.1300, 0.1300, 0.1500");
+        }
+      }
+      timing () {
+        related_pin : "clk2";
+        timing_type : hold_rising;
+        rise_constraint(constraint_3x3) {
+          values("0.2500, 0.3000, 0.2900", \
+            "0.3200, 0.3100, 0.3000", \
+            "0.3700, 0.3700, 0.3500");
+        }
+        fall_constraint(constraint_3x3) {
+          values("0.2500, 0.3000, 0.2900", \
+            "0.2500, 0.2400, 0.2300", \
+            "0.1300, 0.1300, 0.1100");
+        }
+      }
+    }
+    pin (ce2) {
+      direction : input;
+      capacitance : 0.00300;
+      rise_capacitance : 0.00298;
+      fall_capacitance : 0.00300;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {
+        related_pin : "clk2";
+        timing_type : setup_rising;
+        rise_constraint(scalar) { values("0.2000"); }
+        fall_constraint(scalar) { values("0.2000"); }
+      }
+      timing () {
+        related_pin : "clk2";
+        timing_type : hold_rising;
+        rise_constraint(scalar) { values("-0.0500"); }
+        fall_constraint(scalar) { values("-0.0500"); }
+      }
+    }
+    pin (clk2) {
+      direction : input;
+      capacitance : 0.00828;
+      rise_capacitance : 0.00792;
+      fall_capacitance : 0.00828;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      clock : true;
+      min_period : 3.3000;
+      min_pulse_width_high : 1.9000;
+      min_pulse_width_low : 1.4000;
+    }
+    bus (q2) {
+      bus_type : bus32;
+      direction : output;
+      related_power_pin : "vdd";
+      related_ground_pin : "vss";
+      timing () {  /* earliest q2 change after clk2 rise (output hold, t_OH2) */
+        related_pin : "clk2";
+        timing_type : rising_edge;
+        timing_sense : non_unate;
+        cell_rise(delay_5x5) {
+          values("1.8861, 1.8987, 1.9462, 2.0731, 2.3516", \
+            "1.9054, 1.9180, 1.9654, 2.0934, 2.3708", \
+            "1.9037, 1.9163, 1.9637, 2.0847, 2.3691", \
+            "1.8974, 1.9101, 1.9575, 2.0792, 2.3628", \
+            "1.8751, 1.8877, 1.9351, 2.0601, 2.3405");
+        }
+        rise_transition(delay_5x5) {
+          values("0.0502, 0.0675, 0.1502, 0.3700, 0.8948", \
+            "0.0504, 0.0673, 0.1503, 0.3701, 0.8949", \
+            "0.0505, 0.0673, 0.1503, 0.3701, 0.8949", \
+            "0.0502, 0.0674, 0.1497, 0.3706, 0.8946", \
+            "0.0499, 0.0673, 0.1493, 0.3709, 0.8948");
+        }
+        cell_fall(delay_5x5) {
+          values("1.8864, 1.8960, 1.9277, 1.9945, 2.1587", \
+            "1.9042, 1.9138, 1.9452, 2.0120, 2.1760", \
+            "1.9024, 1.9120, 1.9434, 2.0102, 2.1702", \
+            "1.8956, 1.9053, 1.9367, 2.0035, 2.1623", \
+            "1.8737, 1.8833, 1.9147, 1.9816, 2.1432");
+        }
+        fall_transition(delay_5x5) {
+          values("0.0406, 0.0486, 0.0878, 0.1898, 0.4624", \
+            "0.0408, 0.0494, 0.0880, 0.1899, 0.4624", \
+            "0.0408, 0.0494, 0.0880, 0.1899, 0.4627", \
+            "0.0410, 0.0498, 0.0878, 0.1900, 0.4606", \
+            "0.0398, 0.0494, 0.0880, 0.1899, 0.4612");
+        }
+      }
+    }
+  }
+}

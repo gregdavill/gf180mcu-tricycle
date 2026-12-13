@@ -1,0 +1,38 @@
+{
+ "name": "ROM_2048x8",
+ "words": 2048,
+ "bits": 8,
+ "colmux": 16,
+ "rows": 128,
+ "cols": 128,
+ "array_cell": "ROM_2048x8_array",
+ "pair_cell": "BitPair_NN",
+ "via_layer": [
+  35,
+  0
+ ],
+ "dbu": 0.001,
+ "col_pitch_dbu": 1570,
+ "pair_vias": [
+  [
+   655,
+   360,
+   915,
+   620
+  ],
+  [
+   655,
+   2660,
+   915,
+   2920
+  ]
+ ],
+ "pair_subckts": {
+  "NN": ".subckt BitPair_NN vss wl[0] wl[1] rbl\nMm0 vss wl[0] d0 vss nfet_03v3 l=2.8e-07 w=3.6e-07\nMm1 vss wl[1] d1 vss nfet_03v3 l=2.8e-07 w=3.6e-07\n.ends BitPair_NN\n",
+  "PN": ".subckt BitPair_PN vss wl[0] wl[1] rbl\nMm0 vss wl[0] rbl vss nfet_03v3 l=2.8e-07 w=3.6e-07\nMm1 vss wl[1] d1 vss nfet_03v3 l=2.8e-07 w=3.6e-07\n.ends BitPair_PN\n",
+  "NP": ".subckt BitPair_NP vss wl[0] wl[1] rbl\nMm0 vss wl[0] d0 vss nfet_03v3 l=2.8e-07 w=3.6e-07\nMm1 vss wl[1] rbl vss nfet_03v3 l=2.8e-07 w=3.6e-07\n.ends BitPair_NP\n",
+  "PP": ".subckt BitPair_PP vss wl[0] wl[1] rbl\nMm0 vss wl[0] rbl vss nfet_03v3 l=2.8e-07 w=3.6e-07\nMm1 vss wl[1] rbl vss nfet_03v3 l=2.8e-07 w=3.6e-07\n.ends BitPair_PP\n"
+ },
+ "base_gds": "ROM_2048x8_base.gds",
+ "base_spi": "ROM_2048x8_base.spi"
+}
