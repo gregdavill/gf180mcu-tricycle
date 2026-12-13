@@ -28,6 +28,12 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' || !(startsWith(github.ref_name, 'version-') || github.ref_name == 'main' || github.ref_name == 'dev') }}
 
 jobs:
+  lint-comments:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comment ratchet
+        run: python3 scripts/lint_comments.py check
   prepare:
     runs-on: ubuntu-latest
     steps:

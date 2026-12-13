@@ -1,0 +1,21 @@
+{
+  "exclude": [
+    "ip/*",
+    "src/servile/*",
+    "src/core/boot_rom.sv",
+    "librelane/iob_placement.yaml",
+    "docs/*.adoc",
+    "*.json",
+    ".github/actions/build_nix/action.yml",
+    ".github/actions/setup_nix/action.yml",
+    ".github/workflows/ci.yml",
+    "librelane/config_padring.yaml",
+    "librelane/macros/macros_3v3.yaml",
+    "librelane/macros/macros_5v.yaml",
+    "librelane/pdn/pdn_3v3_sram.tcl",
+    "librelane/pdn/pdn_5v_sram.tcl",
+    "librelane/slots/slot_0p5x0p5.yaml",
+    "scripts/padring.py"
+  ],
+  "baseline": {}
+}
