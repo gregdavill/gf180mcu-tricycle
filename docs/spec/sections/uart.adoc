@@ -1,0 +1,110 @@
+[[sec-uart]]
+== UART
+
+=== Architecture
+
+The UART (`src/uart/uart.sv`) is an SBUS target (<<tab-sbus-assign>>).
+It sends and receives 8N1 frames: one start bit, eight data bits (LSB first), no parity, one stop bit.
+It has one TX holding byte and one RX byte. It has no FIFOs.
+A fractional divider sets the baud rate.
+
+The UART is bit-serial, like SYSCTL.
+Write data bits go into their register bits as the frame arrives.
+
+<<fig-uart-block>> shows the structure.
+The TX path has the holding byte, a shift register and a control block that drives `txd`.
+The RX path has a two-flop synchroniser, a control block that finds the start bit, a shift register and the RX data byte.
+Each direction has its own bit timer. The two timers use the same DIV register.
+
+[[fig-uart-block]]
+.UART block diagram
+image::{dia}/uart.drawio.svg[UART block diagram,pdfwidth={diagram-scale}]
+
+=== Interfaces
+
+[[tab-uart-if]]
+.UART interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS port |in/out |Data width 16 bits.
+|`txd` |out |TX line, idle high. GPIO ALT pin (<<tab-pin-functions>>).
+|`rxd` |in |RX line. GPIO ALT pin (<<tab-pin-functions>>). While that pin is not in ALT mode, `rxd` is 1 (idle).
+|`irq_rx` |out |CTRL.RXIE AND (RXV OR OVR). CLIC source in <<tab-irq-sources>>.
+|`irq_tx` |out |CTRL.TXIE AND TXE. CLIC source in <<tab-irq-sources>>.
+|`rxv` |out |STAT.RXV. DMA trigger 1.
+|`txe` |out |STAT.TXE. DMA trigger 2.
+|===
+
+=== Registers
+
+include::../../common/regs/uart.adoc[]
+
+=== Behaviour
+
+==== Baud rate
+
+DIV is the bit period in 1/16 clock (12.4 fixed point).
+Each direction has a counter that loads DIV[15:4] and counts down to 1.
+At each bit boundary, a 4-bit accumulator adds DIV[3:0].
+Its carry makes that bit one clock longer.
+Thus the average bit is DIV / 16 clocks.
+DIV must be 0x0020 or more (2 clocks for each bit).
+The reset value 0x1B20 (434 clocks) gives 115200 baud at 50 MHz (error +0.006 %).
+
+The counter loads DIV[15:4] at the start of a bit and counts down to 1.
+At 1, the bit ends (`tick`), unless the accumulator carry adds one more clock.
+<<fig-uart-tx>> shows this with DIV = 0x0028: DIV[15:4] = 2 and DIV[3:0] = 8.
+The bits are alternately 2 and 3 clocks long, 2.5 clocks on average.
+
+==== Transmit
+
+A write to DATA puts the byte into the holding register and clears TXE.
+The UART accepts the write only when TXE = 1. A write while TXE = 0 is lost.
+When the transmitter is idle, it takes the holding byte and sets TXE again.
+Thus software can write a second byte while the first byte is sent.
+TXBUSY is 1 while a byte is sent or waits in the holding register.
+
+<<fig-uart-tx>> shows a frame.
+TXE is 0 for one clock: in the next clock the transmitter loads the shift register from the holding byte and starts the start bit.
+At each `tick`, the shift register moves one bit to the right and shifts in a 1.
+`txd` gets bit 0 of the shift register: the data bits LSB first, and then the stop bit (a 1).
+After the stop bit, TXBUSY changes to 0.
+
+[[fig-uart-tx]]
+.UART transmit: DATA = 0x35 with DIV = 0x0028 (2.5 clocks a bit); bits D1 to D5 are cut (sampled from RTL simulation, `docs/wave/uart_tb.sv`)
+wavedrom::{wave}/uart-tx.json[target=uart-tx,format=svg,pdfwidth={wave-scale}]
+
+==== Receive
+
+The RX line goes through a synchroniser.
+A falling edge starts a half-bit count.
+At the middle of the start bit, the line must still be low. If it is high, the receiver goes back to idle.
+The receiver then samples each data bit and the stop bit at the middle of the bit.
+A byte with a low stop bit is discarded.
+
+<<fig-uart-rx>> shows a received frame.
+`rx_in` is `rxd` after the two synchroniser flops.
+When the receiver is idle and `rx_in` is low, the bit counter loads DIV[15:5] (half a bit).
+The first `tick` is at the middle of the start bit (st).
+The next ticks sample D0 to D7 into the shift register (LSB first) and then the stop bit (sp).
+At the stop bit, the byte goes into DATA and RXV changes to 1.
+
+[[fig-uart-rx]]
+.UART receive: 0xA6 with DIV = 0x0020 (2 clocks a bit, the least); the samples of D1 to D5 are cut (sampled from RTL simulation, `docs/wave/uart_tb.sv`)
+wavedrom::{wave}/uart-rx.json[target=uart-rx,format=svg,pdfwidth={wave-scale}]
+
+A received byte sets RXV.
+A read of DATA returns the byte and clears RXV. A read from the system bus access of the debug module does not clear RXV.
+A byte that arrives while RXV = 1 is lost, and OVR is set.
+
+=== Clocks and resets
+
+The UART uses the core clock.
+The chip reset sets the registers to their reset values (<<tab-uart-map>>).
+
+=== Test
+
+* `make test-uart`: the UART behind an SBUS port (`tb/uart_tb.sv`).
+* cocotb `test_uart`: TX with a fractional divisor, RX with the RX interrupt, and echo.

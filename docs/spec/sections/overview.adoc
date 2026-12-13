@@ -1,0 +1,77 @@
+[[sec-overview]]
+== Overview
+
+=== Purpose
+
+{chip} is a small multi-core RISC-V microcontroller chip.
+It uses the {pdk} process at 3.3 V.
+It is built from the {template}, in slot {slot}.
+
+=== Features
+
+* Three SERV bit-serial RISC-V cores (RV32IC with Zicsr), each with a private 512-byte SRAM for code, data and the register file.
+  The cores can also execute code from the boot ROM, GRAM, the flash and the PSRAM.
+* A 2 KB mask boot ROM, shared by all cores.
+* 2 KB of global RAM (GRAM) for data and code that the cores share.
+* A bit-serial peripheral bus (SBUS) with a round-robin crossbar. Every access ends in a bounded time, with data or with an error.
+* One CLIC-inspired interrupt controller in each core, with 32 level-sensitive sources (not CLIC firmware compatible).
+* 52 GPIO pins in two ports, with alternate functions and pin interrupts (level or edge).
+* One timer with four 16-bit channels (PWM, periodic events, one-shot, input capture) and a 32-bit timebase.
+* One UART (8N1, fractional baud divider).
+* One SPI master (modes 0-3, up to 25 MHz).
+* One I2C master (100 kHz and 400 kHz, clock stretching, bus-busy detection and timeout).
+* A DMA with two channels: byte, half-word and word transfers, paced by the UART, the SPI or the I2C master.
+* A MAILBOX for the cores: a message word and a doorbell interrupt for each core, and eight semaphores.
+* System control: core run control, a watchdog timer, a reset-cause register and a load window into the SRAM of a held core.
+* Two programmable state machines (PSM) for pin protocols, with memory bridges for a quad SPI PSRAM and the SPI boot flash.
+* RISC-V debug (Debug Specification 1.0) with system bus access, through a two-pin cJTAG port.
+* MBIST for all SRAM and ROM macros, through an IEEE 1500 chain on the JTAG TAP.
+* A registered, DDR-capable I/O cell at each GPIO pad.
+* Core clock: 50 MHz design target.
+
+=== Block diagram
+
+<<fig-overview-block>> shows the blocks of the chip and their connections.
+Three core wrappers, each with a SERV core, its private SRAM, its CLIC and its SBUS master, the DMA and the system bus access of the debug module are the five masters of the SBUS crossbar.
+The crossbar connects each master to the target windows: the boot ROM, GRAM, COREMEM, the peripherals, the PSMs and their memory bridges, the MAILBOX and SYSCTL.
+The number before each target is its SBUS window (<<tab-sbus-assign>>).
+The pins of the peripherals go through one registered I/O cell for each GPIO pad.
+The debugger connects through the two cJTAG pads, the JTAG TAP and the debug module.
+The TAP also drives the IEEE 1500 chain of the memory harnesses (MBIST).
+
+[[fig-overview-block]]
+.Chip block diagram
+image::{dia}/overview.drawio.svg[Chip block diagram,pdfwidth={diagram-scale}]
+
+=== Address map
+
+All cores see the same address map, except for the local regions.
+The SRAM and the CLIC are local to each core.
+
+include::../../common/memory-map.adoc[]
+
+include::../../common/rf-layout.adoc[]
+
+=== Interrupt sources
+
+include::../../common/irq-sources.adoc[]
+
+=== Configuration parameters
+
+[[tab-top-params]]
+.Top-level parameters (src/chip_core.sv)
+[cols="3,2,7",options="header"]
+|===
+|Parameter |Value |Function
+
+|`NUM_PROC_CORES` |3 |Number of SERV cores. A Verilog define can override it. The macro configuration lists three core SRAMs.
+|`memsize` |512 |Bytes of SRAM in each core.
+|`WITH_TIMER` |1 |TIMER0 is present.
+|`NUM_BIDIR_PADS` |54 |Bidirectional pads in slot {slot} (`src/slot_defines.svh`).
+|`NUM_JTAG_PADS` |2 |The top two bidirectional pads are TCKC and TMSC.
+|`GPIOB_NUM` |20 |Number of GPIO B pins (54 - 32 - 2).
+|`PSM0_PINS`, `PSM1_PINS` |16, 8 |Pins of each PSM.
+|`PSM0_PAD`, `PSM1_PAD` |30, 2 |First pad of each PSM.
+|`PSM_SRAM_COLMUX` |2 |PSM IMEM macro: `R1W8T_Block_128x32_m2`.
+|`PSM_FIFO_COLMUX` |1 |PSM FIFO macro: `R1W8T_Block_128x32_m1`.
+|===

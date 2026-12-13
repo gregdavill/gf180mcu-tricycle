@@ -1,0 +1,103 @@
+[[sec-wdt]]
+== Watchdog and reset cause
+
+=== Architecture
+
+The watchdog and the reset-cause register are in SYSCTL (`src/sysctl/sysctl.sv`, <<tab-sbus-assign>>).
+The watchdog is a 16-bit down-counter with a prescaler of 2^16^ clocks.
+At 50 MHz one tick is 1.31 ms, and the longest timeout (LOAD = 0xFFFF) is about 86 s.
+
+<<fig-wdt-block>> shows the watchdog.
+The write data of a frame goes through two checkers as it arrives: the KEY check (bits [31:24] = 0x5A) for WDT_CTRL and the KICK check (bits [15:0] = 0xA5C3) for WDT_KICK.
+The LOAD bits go directly into WDT_LOAD.
+The prescaler and the counter are on `rst_n_sync`.
+The reset pulse counter and RSTCAUSE are on `rst_n_por`, so a watchdog reset does not reset them.
+
+[[fig-wdt-block]]
+.Watchdog: write checkers, prescaler, counter, early warning and the reset loop through `chip_core.sv`
+image::{dia}/wdt-block.drawio.svg[Watchdog block diagram,pdfwidth={diagram-scale}]
+
+=== Interfaces
+
+[[tab-wdt-if]]
+.Watchdog signals
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|`halted` |in |OR of the halted flags of all harts. The prescaler and the counter stop while it is 1.
+|`ndmreset` |in |Debug module reset. Sets RSTCAUSE.DBG.
+|`rst_n_por` |in |Reset from the pad only. Resets RSTCAUSE and the reset pulse counter.
+|`irq_wdt` |out |Early warning. CLIC source in <<tab-irq-sources>>.
+|`wdt_rst` |out |Reset request: 16 clocks high. Asserts `rst_n_sync`.
+|===
+
+=== Behaviour
+
+==== Counter
+
+* A write to WDT_CTRL with EN = 1 loads the counter from WDT_LOAD and clears the prescaler.
+* While EN = 1 and no hart is halted, the counter decrements once in each tick.
+* A good kick (WDT_KICK = 0xA5C3) loads the counter from WDT_LOAD and clears the prescaler.
+* When the counter is 0, or at a bad kick (another value) while EN = 1, the watchdog expires.
+
+The early warning is a level: EN = 1, IRQ_EN = 1 and counter < LOAD / 2.
+A good kick clears it.
+
+The KICK check follows the data beats of the frame. At the access strobe, a good kick loads the counter from WDT_LOAD in the same clock as the acknowledge, and the early warning clears (<<fig-wdt-kick>>, LOAD = 40, tick shortened to 4 clocks).
+
+[[fig-wdt-kick]]
+.Watchdog kick: the counter reloads and the early warning clears (simulation with a 4-clock tick)
+wavedrom::{wave}/wdt-kick.json[target=wdt-kick,format=svg,pdfwidth={wave-scale}]
+
+==== Protection
+
+* A write to WDT_CTRL takes effect only when bits [31:24] are 0x5A.
+* LOCK = 1 blocks writes to WDT_CTRL and WDT_LOAD until the next reset.
+  Software cannot clear LOCK.
+* A bad kick resets the chip at once.
+
+==== Reset
+
+When the watchdog expires, a pulse counter on `rst_n_por` drives `wdt_rst` high for 16 clocks.
+The chip reset `rst_n_sync` follows one clock later and is low for 16 clocks.
+<<fig-wdt-expire>> shows this sequence (sampled from RTL simulation with the reset loop of `chip_core.sv`; the tick is shortened to 4 clocks).
+The counter reaches 0 and `expire` becomes 1. At the next clock edge, the pulse counter loads 16 and RSTCAUSE.WDT sets.
+One clock later `rst_n_sync` goes low. This resets the watchdog (EN = 0), so `expire` and the early warning go to 0.
+The pulse counter continues to 0. Then `wdt_rst` goes low, and `rst_n_sync` goes high one clock later.
+
+[[fig-wdt-expire]]
+.Watchdog expiry and reset pulse, LOAD = 4 (part of the countdown and pulse values 13-4 not shown; simulation with a 4-clock tick)
+wavedrom::{wave}/wdt-expire.json[target=wdt-expire,format=svg,pdfwidth={wave-scale}]
+It resets all logic except the debug module, the TAP, RSTCAUSE and the pulse counter.
+Thus the watchdog itself returns to its reset state: off, LOCK = 0, LOAD = 0xFFFF.
+All cores start again in the boot ROM.
+
+[[tab-reset-sources]]
+.Reset sources
+[cols="3,3,4",options="header"]
+|===
+|Source |Resets |RSTCAUSE
+
+|Pad `rst_n` (power-on) |Everything |Cleared to 0
+|Watchdog expiry or bad kick |All logic on `rst_n_sync` |WDT (bit 0) set
+|Debugger `ndmreset` |All logic on `rst_n_sync` |DBG (bit 1) set
+|===
+
+Software reads RSTCAUSE after a reset to find the cause.
+It clears the bits with a write of 1.
+
+[[sec-wdt-regs]]
+=== Registers
+
+include::../../common/regs/watchdog.adoc[]
+
+=== Clocks and resets
+
+The watchdog uses the core clock.
+The reset domains are in the architecture description above.
+
+=== Test
+
+cocotb `test_watchdog`: early warning, kicks, expiry and RSTCAUSE.WDT (write 1 to clear), bad kick, LOCK, the pause in debug, RSTCAUSE.DBG after `ndmreset`, and the pad reset that clears RSTCAUSE.
+Simulation uses a 2^6^-clock tick (`WDT_PRE_BITS` = 6).

@@ -1,0 +1,79 @@
+= tricycle: Design Specification
+include::../common/attributes.adoc[]
+:title-page:
+:description: Design specification of the tricycle chip
+
+[preface]
+== About this document
+
+This document is the design specification of the {chip} chip.
+It tells what the chip contains and how each block operates.
+Each block section has a block diagram, timing diagrams and the register map of the block.
+The Technical Reference Manual (TRM) gives the programming details: the full field descriptions, the procedures and the firmware interfaces.
+The two documents use the same register maps (from `docs/common/regs/`) and the same figure conventions.
+
+The text follows ASD-STE100 Simplified Technical English where practical.
+Descriptive sentences are short.
+Procedures use one instruction in each step.
+
+The document describes the device as it is implemented in the RTL, the firmware and the physical design configuration.
+
+Revision: {revnumber} ({revdate}).
+
+[discrete]
+=== Figures
+
+include::../common/figures.adoc[]
+
+include::sections/overview.adoc[]
+
+include::sections/processor.adoc[]
+
+include::sections/sbus.adoc[]
+
+include::sections/clic.adoc[]
+
+include::sections/timer.adoc[]
+
+include::sections/gpio.adoc[]
+
+include::sections/uart.adoc[]
+
+include::sections/spi.adoc[]
+
+include::sections/i2c.adoc[]
+
+include::sections/dma.adoc[]
+
+include::sections/sysctl.adoc[]
+
+include::sections/watchdog.adoc[]
+
+include::sections/gram.adoc[]
+
+include::sections/mailbox.adoc[]
+
+include::sections/psm.adoc[]
+
+include::sections/boot.adoc[]
+
+include::sections/external-memory.adoc[]
+
+include::sections/debug.adoc[]
+
+include::sections/dft-mbist.adoc[]
+
+include::sections/io-padring.adoc[]
+
+include::sections/clocks-resets.adoc[]
+
+include::sections/power.adoc[]
+
+include::sections/physical.adoc[]
+
+include::sections/verification.adoc[]
+
+[appendix]
+== Glossary
+
+include::../common/glossary.adoc[]

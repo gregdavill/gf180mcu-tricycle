@@ -1,0 +1,217 @@
+[[sec-io]]
+== Pad ring, pinout and I/O cells
+
+=== Pad ring
+
+The pad ring follows the template rules: the number of pads and the power pads do not change.
+The slot has 54 bidirectional signal pads (`bi_24t` cells), a clock pad and a reset pad.
+`src/slot_defines.svh` sets the counts for slot {slot}.
+
+[[tab-pad-counts]]
+.Pad counts (slot 1x0p5)
+[cols="3,1,6",options="header"]
+|===
+|Pad type |Count |Cell ({padlib})
+
+|DVDD (I/O supply) |7 |`dvdd`
+|DVSS (I/O ground) |7 |`dvss`
+|VDD (core supply) |1 |`vdd`
+|VSS (core ground) |1 |`vss`
+|Bidirectional signal (`bidir_PAD[53:0]`) |54 |`bi_24t`
+|Clock, reset |2 |`in_s` (clock), `in_c` (reset)
+|Total |72 |
+|===
+
+`librelane/slots/slot_1x0p5.yaml` gives the pad order.
+LibreLane places each side in order of increasing coordinate: south and north from west to east, east and west from south to north.
+
+[[tab-pad-ring]]
+.Pad order on each side
+[cols="1,8",options="header"]
+|===
+|Side |Pads, in order of increasing coordinate
+
+|South (W to E)
+|clk, rst_n, bidir 0, bidir 1, DVSS, DVDD, bidir 2-13, DVSS, DVDD, bidir 14-17
+
+|East (S to N)
+|DVSS, DVDD, bidir 18-25, DVSS, DVDD
+
+|North (W to E)
+|bidir 45, 44, 43, 42, DVSS, DVDD, bidir 41 down to 30, DVSS, DVDD, bidir 29, 28, 27, 26
+
+|West (S to N)
+|VSS, VDD, bidir 51, 50, 49, 48, bidir 53, 52, bidir 47, 46, DVSS, DVDD
+|===
+
+<<fig-io-padring>> shows the pad order on the die.
+The pad number is the position in the counter-clockwise order that starts at pad 1 (clk) in the south-west corner.
+The wafer.space COB uses the same pad number for each bond finger (<<sec-cob>>).
+The pad number is not the index of `bidir_PAD`: <<tab-bondpads>> gives both.
+
+[[fig-io-padring]]
+.Pad ring of slot 1x0p5 (seen from above, north at the top): pad number in the box, signal next to it. The corner marks are drawn at their real position and size: QR ID (south-west), wafer.space logo (north-west), Tricycle logo (south-east). The black triangle marks the south-west corner, where pad 1 and the pad numbering start; the grey triangles mark the other corners
+image::{dia}/padframe-pinout.drawio.svg[Pad ring and pinout,pdfwidth={diagram-scale}]
+
+Thus bidir 0 to 47 go counter-clockwise around the die, from bidir 0 at the south-west to bidir 47 on the west side.
+On the west side, the cJTAG pads (bidir 52, 53) are between bidir 47 and bidir 48-51 (GPIO B16-B19), which are the four southmost pads of that side.
+The PSM1 pins (bidir 2-9) are on the south side.
+The PSM0 pins (bidir 30-45) are on the north side.
+
+[[sec-bondpads]]
+=== Bond pads
+
+The die is 3932 x 2531 um (`DIEAREA` of `final/def/chip_top.def`, origin at the lower-left corner).
+Every pad cell of {padlib} used here (`bi_24t`, `in_s`, `in_c`, `dvdd`, `dvss`, `vdd`, `vss`) is 75 um wide and 350 um deep.
+Each cell has one bond pad, a square opening of 60 x 60 um in Metal5 (the `PAD` pin of the cell, with the passivation opening `Bondpad_5LM` on GDS layer 37/0).
+The bond pad is at (7.5, 2) to (67.5, 62) um inside the cell, in the orientation of a south pad.
+The cells are 26 um from the die edge.
+Thus every bond pad opening is 28 to 88 um from the die edge, and its centre is 58 um from the die edge, on all four sides (<<fig-bondpad>>).
+
+[[tab-bondpad-geometry]]
+.Bond pad geometry (from `gf180mcu_ocd_io.lef` and the placed DEF)
+[cols="3,3,4",options="header"]
+|===
+|Item |Value |Note
+
+|Bond pad opening |60 x 60 um |All 72 pads
+|Centre to die edge |58 um |Opening: 28 to 88 um
+|Pitch, south and north |129 um |Centre to centre, also across a DVSS/DVDD pair
+|Pitch, east and west |141 um |
+|Spacing between openings |69 um (south, north), 81 um (east, west) |The smallest in the ring
+|First opening from a corner |452.5 um (south, north), 460 um (east, west) |Distance of the opening edge from the die corner. The corner cells are 355 x 355 um, 26 um from the die corner
+|Seal ring |3 to 16 um from the die edge |12 um clear of the openings
+|===
+
+[[fig-bondpad]]
+.Bond pad of a south pad cell (two neighbouring pads, dimensions in um; the cell is cut at 112 um)
+image::{dia}/padframe-bondpad.drawio.svg[Bond pad geometry,pdfwidth={diagram-scale}]
+
+<<tab-bondpads>> lists the centre of each bond pad.
+The coordinates are from the placement of the pad cell in `chip_top.def` (the cell origin plus the offset of the pad in the cell, with the cell orientation applied).
+The origin is the lower-left corner of the die, X is east and Y is north.
+
+include::../../common/padframe-table.adoc[]
+
+=== Pin functions
+
+include::../../common/pinout.adoc[]
+
+[[sec-cob]]
+=== wafer.space chip-on-board (COB)
+
+The chip-on-board (COB) package of wafer.space is a small PCB with the die glued on it and wire-bonded to bond fingers.
+The fingers lead to a 70-pin 0.4 mm pitch mezzanine connector (LCSC C19089236 on the COB, mating part LCSC C19089262 on the motherboard).
+Thus the connector carries every pad of the die and the motherboard needs no wire bonding.
+The boards are in the public repository https://github.com/wafer-space/chip-on-board-wire-bonded-pcbs (commit 8572b30 of 2026-11-28).
+This section is from the KiCad files of its `1x0p5-cob` boards (`run-1/1x0p5-cob` and `run-2/1x0p5-cob`), not from a datasheet.
+The repository says that the pinouts and footprints are specific to each run and that its status is work in progress.
+
+The COB for slot 1x0p5 has these properties:
+
+* The board is 14 x 16 mm (run 1 and run 2). The die sits on a die attach pad of 4.0 x 2.6 mm at the centre of the bond finger ring.
+  The die attach pad is on the GND net.
+* The bond finger ring has 72 fingers, one for each pad of the slot, numbered 1 to 72 counter-clockwise from the clk pad in the south-west corner.
+  Thus the finger number is the pad number of <<tab-bondpads>>.
+  The south and north fingers are 0.3 mm apart, the east and west fingers 0.4 mm.
+  (The repository calls its default padframe a 74-pad Tiny Tapeout layout; the 1x0p5 ring has 72 pads.)
+* All GND fingers (pads 5, 19, 25, 35, 42, 56, 62, 72: DVSS and VSS) and the die attach pad are one net, `GND`.
+  Thus the I/O ground and the core ground are joined on the COB.
+* Each of the other 8 supply fingers goes to its own connector pin, with a 0201 capacitor to GND on the board.
+  The schematic gives no capacitor value.
+* The connector has 70 pins: 56 signals (clk, rst_n and 54 bidirectional pads), 8 supplies and 6 GND pins.
+* Pin 1 faces pin 70, pin 35 faces pin 36 (two rows of 35 pins).
+  The mating connector on the motherboard has the mirrored numbering.
+* The repository's wire bonding rules: no crossing wires, wire angle at most 45 degrees, wire length from 1 mm (or twice the die thickness) up to 3 mm, no solder mask on the bond area.
+  If the die is centred on the die attach pad, a north or south pad is about 2.9 mm from its finger (4.15 mm from the board centre, less 1.2 mm).
+  This is a derived value, not from the repository.
+
+The pad numbers and the pad order of this chip agree with the COB.
+The finger numbers follow the pad order of `slot_1x0p5.yaml`.
+`scripts/gen_padframe_doc.py` checks this: the net of each finger (`bidir_n`, clk, rst_n) is the pad of <<tab-bondpads>> with the same number.
+The COB names its last eight bidirectional nets after the Tiny Tapeout alternatives: `an_0` to `an_3` are bidir 46, 47, 52 and 53, and `in_0` to `in_3` are bidir 48 to 51.
+Thus the cJTAG pads TCKC (bidir 52) and TMSC (bidir 53) are the nets `an_2` and `an_3`, on connector pins 17 and 16.
+
+<<fig-cob-map>> and <<tab-cob-map>> give the mapping from the connector pin to the die pad and the signal of this chip.
+
+[[fig-cob-map]]
+.Mapping of the COB connector of the 1x0p5 board (run 1): connector pin, COB net, die pad, tricycle signal
+image::{dia}/cob-mapping.drawio.svg[COB connector mapping,pdfwidth={diagram-scale}]
+
+include::../../common/cob-table.adoc[]
+
+Run 1 and run 2 of the repository have the same schematic, the same finger ring and the same connector pins, with two differences:
+
+* The connector pins 12 to 15 are in the opposite order in run 2: the pins 12, 13, 14, 15 are `in_0` to `in_3` (B16 to B19) in run 1, and `in_3` to `in_0` (B19 to B16) in run 2.
+  This does not change the connection of the pads that this chip uses for a function: B16 to B19 have no function (<<tab-pin-functions>>).
+* Run 2 adds a pin 1 fiducial (a 1.4 mm GND pad) and has a different placement: the die footprint is rotated by 180 degrees against run 1, and the connector by 180 degrees.
+  The board outline is the same, 14 x 16 mm.
+
+Run 1 is the board of the first wafer.space run, whose COB parts were shipped to customers (repository README, April 2026).
+Run 2 is the board in the `run-2` directory, which has no description in the repository.
+Both boards fit slot 1x0p5: use the board of the run in which the chip is made.
+The repository does not say which run a given slot or template version belongs to.
+
+Points to check when a motherboard connects to this chip:
+
+* All 72 pads are bonded and all 56 signals reach the connector. No pad is left open.
+* The COB names the supply pins after a generic Tiny Tapeout role, not after the pad cell: the pins 11 and 46 (`VDD_CORE_1`, `VDD_CORE_0`) and the pins 19, 24, 44, 54, 62 are DVDD pads (I/O supply), and the pin 9 (`VDD_IO_3`, pad 71) is the only VDD pad (core supply, 3.3 V).
+  Thus supply 3.3 V to pin 9, and DVDD (equal to or higher than VDD, <<tab-supplies>>) to the other seven supply pins.
+  A motherboard that wires the pins by their names (`VDD_CORE` to a core regulator, `VDD_IO` to an I/O regulator) gives pin 9 the I/O voltage and the DVDD pins 11 and 46 the core voltage.
+* The die attach pad and all GND pads are at GND. Thus the die substrate is at the board ground.
+* The cJTAG pads (connector pins 16 and 17) are on `an_x` nets that a Tiny Tapeout motherboard may use as analog pins. Connect them to the debug probe.
+
+[[sec-io-cell]]
+=== I/O cell (io_cell)
+
+Each GPIO pad (bidir 0-51) has an `io_cell` (`src/io/io_cell.sv`) between the core and the pad.
+The cJTAG pads (52, 53) have no io_cell.
+
+The io_cell contains (<<fig-io-cell>>):
+
+* an output-enable flop `u_oe`, reset to 0 (input). The pad input enable IE is the inverse of its output.
+* an XOR-style DDR output. At the rising edge, `q_rise` takes `o_rise` XOR `q_fall`, so `pad_a` = `q_rise` XOR `q_fall` = `o_rise`. At the falling edge, `q_fall` takes `fall_r` XOR `q_rise` (`fall_r` is `o_fall`, registered at the rising edge), so `pad_a` = `o_fall`. Only one XOR input changes at each edge. Thus the output has no glitches and the clock is not used as data.
+* an input flop on the rising edge (`i_rise`) and an input flop on the falling edge (`fall_n`), retimed to the rising edge (`i_fall`). Thus {`i_fall`, `i_rise`} is in time order.
+
+[[fig-io-cell]]
+.I/O cell (`io_cell`) between the GPIO or PSM and a bidirectional pad cell
+image::{dia}/io-cell.drawio.svg[io_cell,pdfwidth={diagram-scale}]
+
+The output path adds one clock cycle: a value on `o_rise` at a rising edge is on the pad from the next rising edge (<<fig-io-ddr>>).
+The input path also adds one cycle: `i_rise` shows the pad value at the last rising edge, and `i_fall` the value at the falling edge before it.
+The flops are the only synchronisation of a GPIO input.
+
+[[fig-io-ddr]]
+.io_cell timing: reset, single data rate (o_fall = o_rise), then o_rise = 1 and o_fall = 0 (a forwarded clock), then the inverse. pad_y changes in each clock phase (simulated with the standard cell models, `docs/wave/io_tb.sv`).
+wavedrom::{wave}/io-ddr.json[target=io-ddr,format=svg,pdfwidth={wave-scale}]
+
+All parts are library cells, so their names are stable.
+`librelane/iob_placement.yaml` places each io_cell next to its pad.
+`scripts/gen_iob_placement.py` generates this file from a run through CutRows.
+
+GPIO drives the io_cell at single data rate (`o_fall` = `o_rise`).
+A PSM in ALT mode drives `o_rise`, `o_fall` and the output enable directly (<<sec-gpio-alt>>).
+Thus a PSM can forward the clock as SCK with data on the same pad timing.
+
+[[tab-pad-ctrl]]
+.Pad cell controls
+[cols="2,4,4",options="header"]
+|===
+|Pad pin |GPIO pads (0-51) |cJTAG pads (52, 53)
+
+|A |io_cell output |52: 0. 53: TMSC from the bridge.
+|OE |io_cell OE flop |52: 0. 53: bridge `tmsc_oe`.
+|IE |NOT OE |52: 1. 53: NOT `tmsc_oe`.
+|CS (1 = Schmitt) |GPIO SCHMIT |1
+|SL (1 = slow) |GPIO SLEW |0 (fast)
+|PU |GPIO PU |52: 0. 53: 1.
+|PD |GPIO PD |52: 1. 53: 0.
+|===
+
+=== Clocks and resets
+
+The io_cells use the core clock and `rst_n_sync`.
+
+=== Test
+
+`make test-iob`: unit test of the io_cell against the cell models (`tb/io_cell_tb.sv`).

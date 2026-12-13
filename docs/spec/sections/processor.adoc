@@ -1,0 +1,228 @@
+[[sec-processor]]
+== Processor subsystem
+
+=== Architecture
+
+The chip has three identical core wrappers (`src/core/proc_wrapper.sv`), numbered 0 to 2.
+Each wrapper contains:
+
+* one SERV core in the forked servile wrapper (`src/servile/`),
+* one `R1W8T_Block_512x8` SRAM macro in an MBIST harness (`mbist_r1w_wrap`),
+* one SBUS master (`src/sbus/sbus_master.sv`),
+* one CLIC (`src/clic/clic.sv`) in the core-local region,
+* the core reset logic and the per-hart debug logic.
+
+<<fig-processor-wrapper>> shows the blocks of one core wrapper.
+
+[[fig-processor-wrapper]]
+.Core wrapper (proc_wrapper)
+image::{dia}/proc-wrapper.drawio.svg[Core wrapper block diagram,pdfwidth={diagram-scale}]
+
+The boot ROM is not in a core wrapper.
+It is one SBUS target (`src/core/rom_sbus.sv`) that all cores share (<<sec-boot-rom>>).
+
+==== SERV core
+
+SERV is a bit-serial RISC-V CPU.
+SERV is in the git submodule `ip/serv`.
+The chip uses its RTL without change, except the files that `src/servile/` replaces.
+
+[[tab-serv-params]]
+.SERV and servile parameters (proc_wrapper.sv, servile_core.v, servile.v)
+[cols="3,2,7",options="header"]
+|===
+|Parameter |Value |Function
+
+|`W` (width) |1 |Bit-serial data path.
+|`WITH_C` |1 |Compressed instructions (C extension).
+|`WITH_CSR` |1 |Machine-mode CSRs and interrupts. Four CSRs are in the register file.
+|`with_mdu` |0 |No multiply/divide unit (no M extension).
+|`RESET_STRATEGY` |MINI |Minimum reset.
+|`PRE_REGISTER` |1 |SERV option, set by servile.
+|`rf_width` |8 |Register file accesses are one byte wide.
+|`RESET_PC` |0x4000_0000 |Reset address: the boot ROM. The same for all cores.
+|`HARTID` |0, 1, 2 |The value of `mhartid`.
+|===
+
+The instruction set is RV32I with the C extension and Zicsr (`misa` = 0x4000_0104).
+The core has these machine-mode CSRs:
+
+* `mstatus` (MIE and MPIE; MPP reads 3), `mie` (MTIE), `mip` (MTIP, read only), `mcause`, `mtvec`, `mscratch`, `mepc` and `mtval`.
+* Constant CSRs: `mhartid` (the core number), `misa`, and `mvendorid`, `marchid`, `mimpid` (0).
+
+All CSR addresses 0x800-0xFFF are read only.
+They read 0, except `mhartid`.
+A write to them has no effect, and a read changes nothing.
+Thus the counter addresses (`cycle`, `time`, `instret`) read 0.
+Other CSR addresses below 0x800 are not decoded completely.
+Software must use only the CSRs in the list above.
+
+The core has one interrupt input, which the CLIC drives (<<sec-clic>>).
+
+These instructions trap or change:
+
+* An M-extension instruction (OP opcode with funct7 = 0000001: `mul`, `div`, `rem` and the others) causes an illegal-instruction trap (`mcause` 2, `mtval` = PC).
+* `wfi` executes as a no-operation.
+* `ebreak` causes a breakpoint trap (`mcause` 3), or enters debug mode when `dcsr`.ebreakm = 1.
+
+==== Changes in the forked servile
+
+The files in `src/servile/` change SERV and servile as follows:
+
+* `servile_rf_mem_if.v`: x0 reads as zero.
+  The last byte of a word read is registered, and the acknowledge comes one cycle later.
+  A debug flag (`x0real`) lets one injected instruction read the SRAM slot of x0.
+* `servile_core.v` (from subservient): reset PC and hart ID.
+* `serv_bufreg2.v`, `serv_top.v`: a serial port on the data buffer (`bufreg2`).
+  The SBUS master shifts store data out of it and load data into it.
+* `servile_mux.v`, `servile_arbiter.v`, `servile.v`: the instruction/data arbiter comes before the address mux.
+  Thus instruction fetches with address bits [31:30] not equal to 0 go to the SBUS master, the same as data accesses.
+* `serv_state.v`, `serv_csr.v`, `serv_top.v`: a bus error causes an access-fault trap.
+  `mcause` values are in <<sec-sbus-errors>>.
+* `serv_decode.v`, `serv_csr.v`: the constant CSRs, `mip`, and `mie` read back.
+* `serv_top.v`: M-extension opcodes trap as illegal instructions, and `wfi` becomes `addi x0, x0, 0` (see the list of trapping instructions above).
+* `serv_csr.v`: `mstatus.MIE` resets to 0.
+* `serv_ctrl.v` (from SERV): `mret` keeps bit 1 of `mepc`, so a trap handler can return to a compressed instruction at an address of 2 mod 4.
+  Upstream SERV clears bits 1:0 of the PC for traps and `mret`; the M-extension emulation returns to `mepc` + 4 and needs bit 1.
+* `servile_dbg.sv`: debug support on the instruction fetch path (<<sec-debug>>).
+
+==== Core SRAM
+
+The SRAM is a c4m-flexmem 1R1W 8T macro, 512 words of 8 bits (`ip/R1W8T_Block_512x8`).
+Port 1 writes. Port 2 reads.
+The macro drives `q2` on the falling clock edge after the read edge.
+Both ports gate their clocks from their enables (`ce1`, `ce2`).
+
+The SRAM holds the program, the data, the 32 general registers and four CSRs.
+<<tab-rf-layout>> gives the layout, and <<tab-memory-map>> shows how the 512 bytes repeat through the SRAM address range.
+
+A word access to the SRAM is four byte accesses.
+
+==== Instruction fetch
+
+A fetch from the SRAM range (<<tab-memory-map>>) reads the local SRAM.
+All other fetches go to the SBUS master as read frames.
+The master collects the 32-bit response in a fetch register and gives it to the core.
+Thus code can run from the boot ROM, GRAM, the flash and the PSRAM.
+A fetch from the core-local region (the CLIC) or from an address without a target causes an instruction access fault.
+
+The core fetches one 32-bit word for each instruction.
+A 32-bit instruction at a half-word address needs two fetches.
+<<tab-fetch-latency>> gives the measured fetch times.
+
+==== Core-local region
+
+The SBUS master flags addresses in the core-local region (<<tab-memory-map>>) as core-local.
+The wrapper grants these data accesses at once to its own CLIC.
+The frame does not go to the crossbar.
+Thus each core sees its own CLIC at the same address.
+
+=== Interfaces
+
+[[tab-proc-if]]
+.Core wrapper interfaces
+[cols="3,2,7",options="header"]
+|===
+|Interface |Direction |Function
+
+|`i_clk`, `i_rst` |in |Core clock. Chip reset (active low, `rst_n_sync`).
+|`i_run` |in |From SYSCTL RUN. 0 holds the core in reset.
+|`i_rom_mbist` |in |The boot ROM is in MBIST mode. 1 holds the core in reset.
+|`i_irq_ser`, `i_irq_sof` |in |Serial interrupt sources and start-of-rotation mark, to the CLIC.
+|SBUS (`sb_req`, `sb_idx`, `sb_mem`, `sb_gnt`, `sb_err`, `sb_tx*`, `sb_rx*`) |in/out |Master side of the serial bus.
+|SRAM byte port (`i_cm_*`, `o_cm_rdat`) |in/out |COREMEM or the debug module access the SRAM while the core is held or halted.
+|Debug (`i_dbg_*`, `o_dbg_*`) |in/out |Run control, injected instructions, `x0real` and debug CSRs of the hart. `o_dbg_reset` = the core is in reset (SYSCTL HELD).
+|IEEE 1500 (`wrck`, `wrstn`, `select_wir`, `capture_wr`, `shift_wr`, `update_wr`, `wsi`, `wso`) |in/out |MBIST chain.
+|===
+
+=== Behaviour
+
+==== Core reset and hold
+
+The core reset (`core_rst`) is a register.
+The chip reset sets it asynchronously.
+After the chip reset, the core wants a reset when one of these conditions is true:
+
+* SYSCTL holds the core (`i_run` = 0) and the debugger does not claim it,
+* the SRAM harness of the core or the boot ROM harness is in MBIST mode,
+* the debugger requests a hart reset (`hartreset`).
+
+The reset starts only when the SBUS master is idle and the core has no access request.
+Thus a reset does not cut a bus frame, and the crossbar window is always released.
+The release from reset is immediate.
+While the core is in reset, its SBUS request is masked.
+
+NOTE: A core that waits for a target that never answers stays in its access.
+Only the chip reset resets it.
+All targets in this chip answer in a bounded time (<<sec-sbus-errors>>).
+
+The debugger can claim a held core.
+A halt request or a halt-on-reset request takes the core out of reset.
+The core then halts at its first fetch (PC 0x4000_0000).
+When the debugger resumes it, the core goes back into reset until SYSCTL releases it.
+
+==== Per-core differences
+
+The cores are identical except for these items:
+
+[[tab-core-diff]]
+.Differences between the cores
+[cols="3,3,3",options="header"]
+|===
+|Item |Core 0 |Cores 1 and 2
+
+|`mhartid` |0 |1, 2
+|SYSCTL RUN bit |Reset value 1. Software can clear it while another core runs (<<sec-sysctl>>). |Reset value 0. Software sets it to start the core.
+|COREMEM access to its SRAM |Yes, while held |Yes, while the core is in reset
+|MAILBOX doorbell (CLIC source) |<<tab-irq-sources>> |<<tab-irq-sources>>
+|MBIST instance ID |<<tab-mbist-chain>> |<<tab-mbist-chain>>
+|===
+
+All cores have the same ISA, CSRs, CLIC and address map.
+All cores start at the boot ROM.
+The boot program reads `mhartid` and selects the path of each core (<<sec-boot>>).
+
+==== Bus access
+
+An access to the SRAM range goes to the local SRAM.
+Other accesses go to the SBUS master (<<sec-sbus>>).
+A peripheral register access takes about one to one and a half SERV instructions.
+
+<<fig-processor-load>> shows a load from SBUS (`lw` from 0x4000_1004), sampled from the RTL.
+The core sets `wb_stb` and holds it until `wb_ack`.
+The SBUS master requests the window and sends the header when the crossbar grants it.
+The target sends the 32 data bits, LSB first, on `rx`.
+The master shifts each bit into the core (`sh`, `sd`) as it arrives.
+Thus the load result is in the core when the master gives `wb_ack`.
+Gaps (vertical marks) remove repeated bits.
+
+[[fig-processor-load]]
+.Core load from SBUS (sampled)
+wavedrom::{wave}/core-load.json[target=core-load,format=svg,pdfwidth={wave-scale}]
+
+<<fig-processor-store>> shows a store to SBUS (`sw` to 0x4000_1008).
+The core shifts the store data out (`sq`) while the master sends it on `tx`.
+The target gives a one-bit response. Then the master gives `wb_ack`.
+
+[[fig-processor-store]]
+.Core store to SBUS (sampled)
+wavedrom::{wave}/core-store.json[target=core-store,format=svg,pdfwidth={wave-scale}]
+
+=== Registers
+
+The core wrapper has no memory-mapped registers.
+The CLIC registers are in <<sec-clic>>.
+The core has the machine-mode CSRs of the forked SERV core.
+
+include::../../common/regs/cores.adoc[]
+
+=== Clocks and resets
+
+All logic in the wrapper uses the core clock.
+The SRAM port 2 is also on the core clock (`P2_CLK_MUX` = 0).
+The chip reset (`rst_n_sync`) resets the SBUS master, the CLIC and the core reset register.
+
+=== Test
+
+* MBIST: each SRAM and the boot ROM have a harness on the IEEE 1500 chain (<<sec-dft>>).
+* cocotb: `test_boot`, `test_csr`, `test_illegal`, `test_fetch`, `test_debug` and `test_clic` (<<tab-cocotb-tests>>).

@@ -1,0 +1,79 @@
+[[sec-gram]]
+== Global RAM (GRAM)
+
+=== Architecture
+
+GRAM (`src/gram/gram.sv`) is 2 KB of RAM that all cores share.
+It is an SBUS target (<<tab-sbus-assign>>).
+The 4 KB window contains the 2 KB RAM two times.
+
+Four `R1W8T_Block_512x8` macros side by side make a 32-bit wide memory of 512 words (<<fig-gram-org>>).
+Macro `g_mem[b]` holds byte b of each word.
+Port 1 reads and writes. Port 2 is not used.
+A byte or half-word write enables only the macros of the selected bytes.
+Each macro is in an MBIST harness (`mbist_r1w_wrap`) on the IEEE 1500 chain.
+
+GRAM has one 32-bit word buffer (`dat`).
+The write data of a frame shifts into it.
+A read loads it from the macro outputs, and the response shifts it out.
+
+=== Parameters
+
+[[tab-gram-params]]
+.GRAM parameters
+[cols="2,2,6",options="header"]
+|===
+|Parameter |Value |Function
+
+|`INST_ID` |10 |MBIST instance ID of `g_mem[0]`. `g_mem[1]` to `g_mem[3]` have IDs 11 to 13.
+|===
+
+=== Interfaces
+
+* SBUS port: see <<tab-sbus-assign>>.
+* IEEE 1500 chain: input from PSM1, output to the TAP (end of the chain). The chain goes through `g_mem[0]` to `g_mem[3]` in that order.
+
+=== Behaviour
+
+GRAM accepts word, half-word and byte accesses.
+A core sees GRAM like any other SBUS target (<<sec-sbus>>).
+
+After the frame, the SBUS port raises its strobe (`stb`).
+In the first strobe cycle (`go`), GRAM enables the macros:
+
+* Write: the macros of the selected bytes (`ce1[b]` = 1) write their byte of `dat` at the clock edge. GRAM acknowledges in the next cycle. Only the selected bytes change.
+* Read: all four macros read the word. In the next cycle (`busy`), `dat` loads the four macro outputs (`q1`). GRAM acknowledges in the cycle after that.
+
+<<fig-gram-write>> shows a byte write and <<fig-gram-read>> a word read, sampled from RTL simulation.
+A load or a store from a core takes 55 clocks from the request to the acknowledge, when no other core uses GRAM.
+
+[[fig-gram-write]]
+.GRAM byte write: word 4, byte 2 (`docs/wave/gram_tb.sv`)
+wavedrom::{wave}/gram-write.json[target=gram-write,format=svg,pdfwidth={wave-scale}]
+
+[[fig-gram-read]]
+.GRAM word read: word 3 (`docs/wave/gram_tb.sv`)
+wavedrom::{wave}/gram-read.json[target=gram-read,format=svg,pdfwidth={wave-scale}]
+
+The crossbar serialises accesses from different cores: one access at a time.
+GRAM has no atomic operations.
+For mutual exclusion, cores use the MAILBOX semaphores (<<sec-mailbox>>).
+
+Cores can execute code from GRAM.
+A fetch of one 32-bit word takes about 55 clocks.
+
+The effect of MBIST mode on GRAM is in <<tab-mbist-effect>>.
+
+=== Registers and memory map
+
+include::../../common/regs/gram.adoc[]
+
+=== Clocks and resets
+
+GRAM uses the core clock.
+The RAM contents have no reset.
+
+=== Test
+
+* cocotb `test_gram`: a core writes and checks all 512 words. Words, half-words and bytes in each byte lane, the first and last word, and the alias at +2 KB. The test logs the load and store times.
+* cocotb `test_mbist`: March C- on the four macros.

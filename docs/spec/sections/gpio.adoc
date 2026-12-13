@@ -1,0 +1,181 @@
+[[sec-gpio]]
+== GPIO
+
+=== Architecture
+
+The chip has two GPIO ports (`src/gpio/gpio.sv`):
+
+* GPIO A: 32 pins, pads 0-31.
+* GPIO B: 20 pins, pads 32-51.
+
+Both ports are SBUS targets (<<tab-sbus-assign>>).
+
+The GPIO is bit-serial.
+Each pin is a `gpio_cell` with seven register bits (OUT, DIR, PU, PD, SLEW, SCHMIT, ALT), its interrupt state (<<sec-gpio-irq>>) and one scan flop.
+The scan flops make a chain through the pins, like a boundary-scan chain.
+The SBUS port has no data register.
+The data beats of the frame shift the chain directly.
+
+* Write: the data shifts along the chain. At the end of the frame, one update strobe applies the data in all pins at the same time. Thus the pads never see a partly shifted value.
+* Read: at the end of the frame, a capture strobe loads each scan flop from the selected register of its pin. The chain then shifts out as the response.
+
+An access takes no more time than a plain register access.
+
+<<fig-gpio-block>> shows the port.
+The SBUS port decodes the register select (`rsel`), the operation (`op`: write, set, clear or toggle) and the byte lanes from the frame header.
+These controls and the shift, capture and update strobes go to all pins at the same time.
+Only the serial data goes from pin to pin.
+Thus each pin cell can be next to its pad.
+
+[[fig-gpio-block]]
+.GPIO port: SBUS port, broadcast controls and the scan chain through the pins
+image::{dia}/gpio-block.drawio.svg[GPIO block diagram,pdfwidth={diagram-scale}]
+
+<<fig-gpio-cell>> shows one pin.
+The capture mux selects OUT, DIR, IN or ALT for a read.
+The update logic applies the scan flop bit to the selected register with the operation of the access.
+The ALT mux selects the output value and direction from the register bits or from the peripheral.
+For PSM pins, a second mux in `chip_core.sv` gives the io_cell the PSM outputs directly.
+The io_cell registers the output, the output enable and the input next to the pad.
+
+[[fig-gpio-cell]]
+.One GPIO pin: gpio_cell, io_cell and pad
+image::{dia}/gpio-cell.drawio.svg[GPIO pin cell,pdfwidth={diagram-scale}]
+
+=== Parameters
+
+[[tab-gpio-params]]
+.GPIO parameters
+[cols="2,3,3,5",options="header"]
+|===
+|Parameter |GPIO A |GPIO B |Function
+
+|`GPIO_NUM` |32 |20 |Number of pins.
+|`INIT_ALT` |0x0000_00FC |0x0000 |ALT bits after reset. The PSM1 pins (boot flash) are in ALT mode.
+|`INIT_PU` |0x4000_00C4 |0x0000 |Pull-ups after reset: A2 (flash CS#), A6 (WP#), A7 (HOLD#), A30 (PSRAM CS#).
+|===
+
+=== Interfaces
+
+[[tab-gpio-if]]
+.GPIO interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS port |in/out |Register windows in <<tab-sbus-assign>>.
+|`io_out_o`, `io_dir_o` |out |Output value and direction to the io_cells.
+|`io_in_i` |in |Pad level from the io_cell input flop.
+|`io_pu_o`, `io_pd_o`, `io_slew_o`, `io_schmit_o` |out |Static pad configuration.
+|`alt_out_i`, `alt_dir_i` |in |Output and direction from the ALT peripheral.
+|`alt_in_o` |out |Pad level to the ALT peripheral (only while ALT = 1, else 0).
+|`io_alt_o` |out |ALT bits, to `chip_core` for the PSM pin override.
+|`irq_o[3:0]` |out |Interrupt lines 0-3, to the CLIC sources (<<tab-irq-sources>>).
+|===
+
+=== Behaviour
+
+==== Register access
+
+The registers are OUT, DIR (with SET, CLR and TOG aliases), PU, PD, IN, SLEW, SCHMIT, ALT (with SET and CLR aliases), IRQ_PEND and IRQ_CFG (<<sec-gpio-regs>>, interrupts in <<sec-gpio-irq>>).
+The SET, CLR and TOG aliases change only the bits written as 1.
+Thus two cores can change different pins of the same port without a read-modify-write.
+A write changes only the pins in the written byte lanes.
+PU, PD, SLEW and SCHMIT are write-only. They read as 0.
+
+<<fig-gpio-write>> shows a write of 0x1 to OUT_SET of GPIO A (sampled from RTL simulation).
+Each data beat shifts the chain by one pin: data bit 0 enters pin 31 first and arrives at pin 0 with the last data beat.
+In GPIO B, only the first 20 data beats shift the chain. The port ignores the other 12 beats.
+One clock after the last beat, `stb` rises and the update strobe applies the scan flops to the registers of all pins.
+`io_out_o` changes at the next clock edge, together with the acknowledge.
+The io_cell adds one more clock (<<sec-io-cell>>).
+The response is one beat.
+
+[[fig-gpio-write]]
+.GPIO write: OUT_SET = 0x1 (data beats d3-d28 not shown)
+wavedrom::{wave}/gpio-write.json[target=gpio-write,format=svg,pdfwidth={wave-scale}]
+
+<<fig-gpio-read>> shows a read of IN after pin 0 changes at the pad.
+The io_cell input flop samples the pad at the next rising edge of `clk`.
+At `stb`, the capture strobe loads each scan flop from IN (`rsel`).
+The response then shifts the chain out, pin 0 first: response bit _n_ is pin _n_.
+
+[[fig-gpio-read]]
+.GPIO read: a pad change, then a read of IN (header beats 2-12 not shown; the response has 32 beats)
+wavedrom::{wave}/gpio-read.json[target=gpio-read,format=svg,pdfwidth={wave-scale}]
+
+[[sec-gpio-alt]]
+==== Alternate functions
+
+When ALT = 1, the peripheral controls the output value and the direction of the pin.
+<<tab-pin-functions>> lists the ALT function of each pin.
+For TIMER0, the GPIO cell selects the peripheral signals.
+For the PSMs, `chip_core.sv` connects the PSM outputs directly to the io_cell inputs (rising and falling data and output enable).
+This lets a PSM use both clock edges (DDR).
+The GPIO ALT bit selects this path.
+
+==== Input path
+
+IN reads the io_cell input flop. The scan flop is the second synchroniser stage.
+ALT peripherals get the io_cell input directly.
+Peripherals with asynchronous inputs synchronise them.
+The pin interrupts reach the CLIC only through the interrupt lines (<<sec-gpio-irq>>).
+
+[[sec-gpio-irq]]
+==== Interrupts
+
+Each port has four interrupt lines (`irq_o`).
+`chip_core.sv` connects them to the CLIC sources of the port (<<tab-irq-sources>>).
+
+Each pin has five configuration flops and two state flops:
+
+* MODE[1:0]: off, level, edge, both edges (reset: off).
+* INV: low level or falling edge.
+* LINE[1:0]: the line of the pin.
+* PEND: the pending bit, IRQ_PEND (reset: 0).
+* PREV: the pin level of the previous clock, for the edge detector.
+
+The io_cell input flop is the first synchroniser stage. PEND and PREV are the second stage.
+PEND is updated every clock:
+
+* Off: PEND = 0.
+* Level: PEND = pin level XOR INV. No latch.
+* Edge: an edge (pin XOR PREV, qualified by INV for one edge) sets PEND. PEND stays set until a write of 1 to its IRQ_PEND bit. An edge in the same clock as the clear wins.
+* A write to IRQ_CFG clears PEND of the pins written.
+
+Line k is the OR of PEND AND (LINE = k) over the pins of the port.
+Thus a one-clock pulse in an edge mode keeps the line high until software clears it, and the 32-clock CLIC snapshot cannot miss it.
+
+IRQ_CFG has 32 word aliases (0x100-0x17C). The word offset is the configuration: {LINE, INV, MODE}.
+The write data is a pin mask, so it uses the normal scan chain and update strobe: the pins with a 1 in the scan flop load the broadcast configuration.
+This needs no SET and CLR aliases, and no read-modify-write between cores.
+IRQ_CFG is write-only, like the pad configuration, so the capture mux adds only PEND.
+MODE and PEND have a reset. INV, LINE and PREV do not, because they have no effect while MODE is off.
+
+Area (yosys, gf180mcu_as_sc_mcu7t3v3, the port with its SBUS port): GPIO A 44,300 -> 71,300 um², GPIO B 29,000 -> 46,600 um², about 860 um² for each pin.
+
+==== Pad controls
+
+The pad input enable (IE) is the inverse of the registered output enable.
+Thus a pin that drives has its input buffer off.
+PU, PD, SLEW (1 = slow) and SCHMIT (1 = Schmitt trigger) go directly to the pad cell.
+They are static. The io_cell does not register them.
+
+[[sec-gpio-regs]]
+=== Registers
+
+include::../../common/regs/gpio.adoc[]
+
+=== Clocks and resets
+
+The GPIO uses the core clock.
+The chip reset sets OUT = 0, DIR = 0, PD = 0, SLEW = 1, SCHMIT = 1, PU = `INIT_PU` and ALT = `INIT_ALT`.
+It sets the interrupt MODE of all pins to off and clears IRQ_PEND.
+The scan flops and the INV, LINE and PREV flops have no reset.
+
+=== Test
+
+* `make test-gpio`: the GPIO behind an SBUS port with 32 and 20 pins (`tb/gpio_tb.sv`). Interrupts: level high and low, rising, falling and both edges with one-clock pulses, IRQ_PEND clear, two pins on one line, IRQ_CFG byte lanes, off.
+* cocotb `test_gpio_irq`: one-clock pulses on B18 (rising edge) and A24 (falling edge) interrupt core 0 through the CLIC (<<tab-irq-sources>>).
+* cocotb `test_gpio_b`: the GPIO B pins at the DFT pad positions as outputs and inputs, from core firmware.
+* cocotb `test_boot`: each core toggles a GPIO B pin.

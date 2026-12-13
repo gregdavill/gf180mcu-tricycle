@@ -1,0 +1,211 @@
+[[sec-dma]]
+== DMA
+
+=== Architecture
+
+The DMA (`src/dma/dma.sv`) has two channels.
+Each channel copies bytes, half-words or 32-bit words (CTRL.SIZE) from a source address to a destination address.
+The DMA is an SBUS master on the crossbar, next to the three cores (<<sec-sbus>>).
+Its registers are an SBUS target (<<tab-sbus-assign>>).
+<<fig-dma-block>> shows the structure.
+
+A channel copies one transfer at a time: a read frame from SRC, then a write frame to DST.
+Both frames carry the byte selects of the transfer (<<sec-dma-size>>).
+The DMA has no data FIFO: one 32-bit shift register (`buf_q`) holds the word between the two frames.
+The read response shifts into it, and the write frame shifts it out.
+
+The DMA is bit-serial.
+SRC and DST (32 bits each) and COUNT (16 bits) are rotating registers (rings).
+While the DMA sends an address frame, the ring rotates once through a bit-serial adder.
+The address goes onto the bus from bit 0 of the ring.
+Thus the address increment and the COUNT decrement need no parallel adders.
+A register access from the SBUS port also rotates the ring once, one bit for each data beat.
+
+[[fig-dma-block]]
+.DMA block diagram
+image::{dia}/dma-block.drawio.svg[DMA block diagram,pdfwidth={diagram-scale}]
+
+=== Interfaces
+
+[[tab-dma-if]]
+.DMA interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS port |in/out |Data width 32 bits.
+|SBUS master |in/out |Crossbar master 3 (after the cores): `m_req`, `m_idx`, `m_mem`, `m_gnt`, `m_err`, `m_tx_vld`, `m_tx`, `m_rx_vld`, `m_rx`.
+|`trig[1]` |in |UART STAT.RXV.
+|`trig[2]` |in |UART STAT.TXE.
+|`trig[3]` |in |SPI idle (NOT STAT.BUSY).
+|`trig[4]` |in |I2C idle (NOT STAT.BUSY).
+|`irq[1:0]` |out |CTRL.IE AND (STATUS.DONE OR STATUS.ERR), for each channel. CLIC sources in <<tab-irq-sources>>.
+|===
+
+=== Behaviour
+
+==== Channel
+
+Software writes SRC, DST and COUNT, then CTRL with EN = 1.
+Before each word, the DMA selects a channel that has EN = 1 and a high trigger (CTRL.TRIG).
+TRIG = 0 means no trigger: the channel copies back to back.
+The triggers are levels.
+A copy to the UART DATA register clears TXE, and a copy from DATA clears RXV, before the DMA selects the next word.
+A channel with COUNT = 0 does not wait for its trigger.
+
+For each transfer:
+
+. If COUNT = 0, the channel sets DONE and clears EN.
+. If SRC or DST is not in the register region (0x4000_0000-0x4000_FFFF) or the memory region (0x8000_0000-0x8FFF_FFFF), or is in the DMA register window, or is not aligned to SIZE, the channel sets ERR and clears EN.
+. The DMA reads SRC. SRC increments by the size (1, 2 or 4) if CTRL.SINC = 1.
+. The DMA writes DST. DST increments by the size if CTRL.DINC = 1. COUNT decrements by 1.
+
+COUNT counts transfers, not bytes.
+SINC = 0 or DINC = 0 keeps the address fixed, for a peripheral data register.
+
+An address that increments past the end of its window goes into the next window.
+
+[[sec-dma-size]]
+==== Transfer size
+
+CTRL.SIZE selects 32-bit words (0), bytes (1) or half-words (2).
+The value 3 acts as 1.
+Each channel has its own size; the read and the write of a transfer use the same size.
+
+* Byte selects: a frame selects the bytes of the transfer at the address: 0xF for a word, 0x3 or 0xC for a half-word, 0x1, 0x2, 0x4 or 0x8 for a byte. The read frame and the write frame both carry them.
+* Data lanes: the read returns the whole word. The DMA rotates it by SRC[1:0] - DST[1:0] bytes on the write, so the source byte lanes land on the destination byte lanes. The other lanes of the write carry data that the target ignores.
+* Alignment: a half-word address must be even, a word address a multiple of 4. A misaligned SRC or DST sets STATUS.ERR and STATUS.ALGN (STATUS.ERRW = 1 for DST) before any frame goes out. Bytes have no alignment.
+
+The engine latches SRC[1:0] at the grant of the read frame and DST[1:0] at the grant of the write frame.
+The rotation is a 4-to-1 tap on the 32-bit buffer (bit 0, 8, 16 or 24) while it shifts out.
+The address increment enters the bit-serial adder at bit 0, 1 or 2.
+The rotation timing is in <<sec-dma-engine>>.
+
+A byte transfer takes as long as a word transfer: two whole frames.
+Use words where the buffers allow it.
+
+The target decides what a byte select does.
+<<tab-dma-targets>> lists the targets.
+
+[[tab-dma-targets]]
+.Byte selects at the DMA targets (addresses: <<tab-sbus-assign>>)
+[cols="3,2,6",options="header"]
+|===
+|Target |Sub-word DMA |Notes
+
+|GRAM |Yes |A write changes only the selected bytes. A read returns the word.
+|COREMEM |Yes |One SRAM cycle for each selected byte.
+|MAILBOX |Yes |MSG registers.
+|UART DATA |Byte |DATA [7:0] is byte 0: SIZE = 1 with DST or SRC = DATA, DINC or SINC = 0.
+|SPI DATA |Byte |A write with byte 0 selected starts a transfer. SIZE = 1 to DATA.
+|I2C CMD |Half-word |A half-word to CMD (bytes 0-1) is a whole command ([12:0]). A byte write changes DATA only: the command bits stay as last written.
+|GPIO A/B |Yes |A write updates the pins of the selected bytes only.
+|PSRAM window |Yes |The PSM0 bridge sends only the selected bytes (write type 1-4). A read is a word.
+|Flash window |Read only |The bridge reads words. The flash program drops writes.
+|TIMER0, SYSCTL, PSM registers |No |They ignore the byte selects. Use SIZE = 0.
+|Boot ROM |Read |Reads return the word, any SIZE.
+|===
+
+[[sec-dma-engine]]
+==== Engine
+
+One engine serves both channels (<<fig-dma-fsm>>).
+It makes one transfer in each pass through its states:
+
+* ARB: select a ready channel (round robin).
+* CHK: check COUNT and the two addresses (range and alignment).
+* RREQ, RTX, RRSP: request the source window, send the read frame, receive the 32 data beats into `buf_q`.
+* WREQ, WTX, WRSP: request the destination window, send the write frame with the data from `buf_q`, receive the response beat.
+
+The header of a frame has 15 beats for a register window and 27 beats for a memory window.
+The ring of SRC rotates (and increments) from beat 3 of the read frame, so address bits 1:0 pass during the select beats and bit 2 is out at beat 5.
+The rings of DST and COUNT rotate in the same way in the write frame.
+A rotation takes 32 clocks.
+The engine starts the next transfer only after the rotation ends.
+
+[[fig-dma-fsm]]
+.DMA engine states. Red: the channel stops with ERR = 1 and EN = 0.
+image::{dia}/dma-fsm.drawio.svg[DMA engine states,pdfwidth={diagram-scale}]
+
+<<fig-dma-read>>, <<fig-dma-turn>> and <<fig-dma-write>> show the copy of one word from GRAM to GRAM, sampled from RTL simulation.
+The testbench drives `trig[2]` as the UART TXE line does: the trigger goes low when the write is acknowledged.
+<<fig-dma-read>> shows the start of the word: ARB and CHK, the request and the grant, and the read frame.
+<<fig-dma-turn>> shows the read response and the start of the write frame.
+<<fig-dma-write>> shows the rest of the write frame and its response.
+Channel 0 has COUNT = 1, so after the word the engine goes through CHK again, sets DONE, clears EN and raises `irq[0]`.
+The word takes 109 clocks from the trigger to the next ARB.
+GRAM starts its read response 4 clocks after the end of the read frame, and its write response 3 clocks after the end of the write frame (<<sec-gram>>).
+
+[[fig-dma-read]]
+.DMA word copy, part 1: trigger, grant and read frame (`docs/wave/dma_tb.sv`)
+wavedrom::{wave}/dma-read.json[target=dma-read,format=svg,pdfwidth={wave-scale}]
+
+[[fig-dma-turn]]
+.DMA word copy, part 2: read response, grant and start of the write frame (`docs/wave/dma_tb.sv`)
+wavedrom::{wave}/dma-turn.json[target=dma-turn,format=svg,pdfwidth={wave-scale}]
+
+[[fig-dma-write]]
+.DMA word copy, part 3: write frame, write response and the end of the channel (`docs/wave/dma_tb.sv`)
+wavedrom::{wave}/dma-write.json[target=dma-write,format=svg,pdfwidth={wave-scale}]
+
+==== Arbitration
+
+When both channels are ready, they take turns, one word each.
+At the crossbar, the DMA is one more master in the round-robin order of each window.
+
+==== Errors
+
+The channel sets STATUS.ERR and clears CTRL.EN when:
+
+* SRC or DST fails the checks of a transfer (<<sec-dma-engine>>, CHK, before any frame; a misaligned address also sets STATUS.ALGN),
+* the crossbar has no target in the window (`m_err` instead of `m_gnt`, before the frame),
+* the target sends an error response (one beat with the bit set).
+
+STATUS.ERRW is 1 when the error was on the write, and 0 when it was on the read.
+SRC moves on when the read frame goes out. DST and COUNT move on when the write frame goes out.
+Thus:
+
+* After an error response on the read, the failed address is SRC - size (SRC if SINC = 0). COUNT is the number of transfers not done.
+* After an error response on the write, the failed address is DST - size (DINC = 0: DST). COUNT has also decremented for the failed transfer.
+* After a crossbar error, a misaligned address or an address that is not valid, no frame of that address went out. The failed address is SRC (ERRW = 0) or DST (ERRW = 1). SRC, DST and COUNT do not change. COUNT is the number of transfers not done.
+
+==== Register access
+
+SRC, DST and COUNT take writes only while the channel is not busy.
+They can be read at any time.
+While the channel is busy, a read waits until the current transfer ends.
+The registers are word registers: use word accesses.
+
+==== Performance
+
+[[tab-dma-perf]]
+.Copy time, 50 MHz clock, no other bus traffic
+[cols="3,2,5",options="header"]
+|===
+|Copy |Clocks for each word |Notes
+
+|GRAM to GRAM, DMA |117 |Register window to register window. Measured in `test_dma` (64 words, from the CTRL write to the end of the STATUS poll). A byte or half-word transfer takes the same time (`make test-dma`).
+|GRAM to GRAM, SERV loop |421 |`lw`, `sw`, two `addi`, `bne`. Measured in `test_dma`.
+|GRAM to PSRAM, DMA |139 |Memory window: 12 more header beats. PSRAM through PSM0 and `fw/psm/psram.s`. Measured in `test_dma_psram`.
+|PSRAM to GRAM, DMA |163 |Measured in `test_dma_psram`.
+|===
+
+A word copy has two SBUS frames: a read (header and 32 response beats) and a write (header, 32 data beats and one response beat).
+Thus the DMA uses the SBUS lanes for more than 80 % of the time.
+
+=== Registers
+
+include::../../common/regs/dma.adoc[]
+
+=== Clocks and resets
+
+The DMA uses the core clock.
+The chip reset clears CTRL and STATUS of both channels.
+SRC, DST and COUNT have no reset.
+
+=== Test
+
+* `make test-dma`: the DMA behind a crossbar with two masters (DMA and a test master) and test targets (`tb/dma_tb.sv`). Copies between register and memory windows, increments, triggers, both channels at the same time, wait states, register reads while busy, the own window, a crossbar error and error responses on read and write. Sizes: byte copies at all 16 source and destination lane offsets and half-word copies at all 4 (data, untouched neighbour bytes, the byte selects of each frame, SRC and DST after), bytes to and from a fixed register on a trigger, misaligned SRC and DST (ERR, ALGN, ERRW, no frame), a byte channel and a word channel at the same time.
+* cocotb `test_dma`: firmware on core 0. GRAM to GRAM against a SERV copy loop, a copy paced by UART TX empty (checked on the TX pin), and a copy to an empty memory window (ERR, ERRW, CLIC interrupt).
+* cocotb `test_dma_bytes`: firmware on core 0 (`fw/lib/dma.h`). 45 bytes GRAM to GRAM at different lane offsets, 10 half-words, both checked byte by byte; seven bytes from GRAM to the UART paced by TX empty (checked on the TX pin); a misaligned word copy and a misaligned half-word copy (ERR, ALGN).
+* cocotb `test_dma_psram`: GRAM to PSRAM and PSRAM to GRAM through the PSM0 memory bridge.

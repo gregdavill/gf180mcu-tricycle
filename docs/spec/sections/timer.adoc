@@ -1,0 +1,148 @@
+[[sec-timer]]
+== Timer (TIMER0)
+
+=== Architecture
+
+TIMER0 (`src/timer/timer.sv`) is a bit-serial timer with four channels.
+It is an SBUS target (<<tab-sbus-assign>>).
+Each channel has three 16-bit registers: CNT, TOP and CMP.
+These registers are shift registers ("rings") that rotate together, one bit for each clock, LSB first.
+One rotation (a pass) is 16 clocks.
+The arithmetic is one bit at a time.
+A borrow flop decrements CNT. One flop collects CNT < CMP. One flop collects CNT != 0.
+There are no wide adders, comparators or multiplexers.
+
+TIMER0 also contains a 32-bit timebase (TIME) and a compare register (TIMECMP).
+These are parallel registers.
+
+<<fig-timer-block>> shows the timer.
+The SBUS port fills a 16-bit data buffer from the frame.
+CTRL, PRESCALE and the CFG registers are parallel registers. They load from the buffer at the end of the access.
+CNT, TOP and CMP are rings: a bus access swaps their bits with the buffer during one pass.
+A bit counter divides each pass into bits 0 to 15. The channel makes the decisions of a pass (step, reload, capture) at bit 0 (`first`). The output and the zero flag are registered at bit 15 (`last`).
+The prescaler counts passes and gives one tick in PRESCALE + 1 passes.
+
+[[fig-timer-block]]
+.TIMER0: SBUS port, data buffer, one channel with its rings, pass timing and the timebase
+image::{dia}/timer-block.drawio.svg[TIMER0 block diagram,pdfwidth={diagram-scale}]
+
+=== Parameters
+
+[[tab-timer-params]]
+.Timer parameters (chip_core.sv instance)
+[cols="2,2,6",options="header"]
+|===
+|Parameter |Value |Function
+
+|`W` |16 |Counter width and pass length in clocks.
+|`CH` |4 |Number of channels.
+|`NIN` |8 |Number of inputs.
+|===
+
+=== Interfaces
+
+[[tab-timer-if]]
+.Timer interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS port |in/out |Register window in <<tab-sbus-assign>>.
+|`timer_out[3:0]` |out |Channel outputs. GPIO ALT pins (<<tab-pin-functions>>).
+|`timer_out[7:4]` |out |Inverse of channels 0-3. GPIO ALT pins.
+|`timer_in[7:0]` |in |Inputs. GPIO ALT pins.
+|`irq_o[3:0]` |out |Wrap or capture flag of each channel. CLIC sources in <<tab-irq-sources>>.
+|`irq_time` |out |TIME = TIMECMP flag. CLIC source in <<tab-irq-sources>>.
+|===
+
+=== Behaviour
+
+A tick occurs once in PRESCALE + 1 passes.
+At each tick, each running channel steps:
+
+* if CNT = 0: CNT gets TOP and the wrap flag sets. A one-shot channel stops.
+* else: CNT decrements by 1.
+
+The period is TOP + 1 ticks of 16 x (PRESCALE + 1) clocks.
+The output is CNT < CMP, registered once in each pass.
+Thus the duty cycle is CMP / (TOP + 1).
+The output is high for the last CMP ticks of each period.
+CMP = 0 gives a low output. CMP > TOP gives a high output.
+The invert bit inverts the output.
+
+<<fig-timer-pwm>> shows channel 0 with TOP = 3, CMP = 2 and PRESCALE = 0 (sampled from RTL simulation, one column for each half pass).
+The CTRL_SET write sets RUN[0] in the middle of a pass. The first step occurs at the start of the next pass.
+In each pass, the output is (CNT < CMP) for the CNT value of that pass.
+The pass that finds CNT = 0 reloads TOP and sets STATUS.WRAP[0].
+WRAP stays set until software clears it.
+
+[[fig-timer-pwm]]
+.TIMER0 PWM: TOP = 3, CMP = 2, PRESCALE = 0 (one clock column is one pass of 16 clocks; CNT0 is the value at the start of the pass)
+wavedrom::{wave}/timer-pwm.json[target=timer-pwm,format=svg,pdfwidth={wave-scale}]
+
+Input capture: an input edge copies CNT into CMP and sets the capture flag.
+Gate mode: the channel counts only while its input is high.
+The input goes through one flop in the timer (the io_cell input flop is the first stage), then through an edge detector.
+
+<<fig-timer-capture>> shows a rising edge on input 0 with CAPEN = 1 on channel 2.
+`in_s` samples the input. `in_p` is `in_s` one clock later. The edge detector sets `cap_pend`.
+At the next pass start (bit 0), the channel takes the capture: STATUS.CAP[2] sets, and during that pass the CMP ring takes the CNT bits.
+The new CMP value is complete at the start of the following pass.
+Thus a capture occurs 3 to 18 clocks after the edge at the timer input.
+
+[[fig-timer-capture]]
+.TIMER0 input capture on channel 2 (bits 5-14 of the capture pass not shown)
+wavedrom::{wave}/timer-capture.json[target=timer-capture,format=svg,pdfwidth={wave-scale}]
+
+Bus access to CNT, TOP and CMP swaps bits through a 16-bit buffer during one pass.
+A read returns the value at one tick.
+A write takes effect at the next tick boundary.
+The acknowledge comes when the pass ends, 16 to 32 clocks after the request.
+
+<<fig-timer-ring>> shows a write to CNT1 that arrives at bit 10 of a pass.
+The ring access waits for the next bit 0. Then for 16 clocks, the buffer and the ring exchange one bit in each clock.
+The acknowledge comes after bit 15.
+CNT1 has the new value at the start of the next pass.
+
+[[fig-timer-ring]]
+.TIMER0 ring access: a write to CNT1 (ring bits 3-13 not shown)
+wavedrom::{wave}/timer-ring.json[target=timer-ring,format=svg,pdfwidth={wave-scale}]
+The rings have no reset.
+Software must write CNT, TOP and CMP before it starts a channel.
+
+CTRL_SET and CTRL_CLR change only the RUN bits written as 1.
+Thus several cores can share the timer without a read-modify-write of CTRL.
+A one-shot stop in the same clock keeps its effect, except when the same write sets that channel.
+
+==== Timebase
+
+TIME increments at each clock.
+A read of TIME takes a 32-bit snapshot at the access strobe and sends it in the response.
+When TIME is equal to TIMECMP, the TCMP flag (STATUS bit 8) is set at the next clock edge (<<fig-timer-time>>).
+The flag stays set. A write to TIMECMP or a write of 1 to STATUS bit 8 clears the flag.
+
+[[fig-timer-time]]
+.TIMER0 timebase: TIME reaches TIMECMP
+wavedrom::{wave}/timer-time.json[target=timer-time,format=svg,pdfwidth={wave-scale}]
+
+The SBUS port of the timer is 32 bits wide.
+The 16-bit registers take the first 16 data bits of the frame.
+
+[[sec-timer-regs]]
+=== Registers
+
+include::../../common/regs/timer.adoc[]
+
+=== Clocks and resets
+
+The timer uses the core clock.
+The chip reset clears CTRL, STATUS, PRESCALE, the CFG registers and TIME. It sets TIMECMP to 0xFFFF_FFFF.
+The rings (CNT, TOP, CMP) have no reset (see Behaviour).
+
+=== Test
+
+* `make test-timer`: the timer behind an SBUS port (`tb/timer_tb.sv`).
+* cocotb `test_timer`: PWM on a channel output pin, ring registers and the wrap flag.
+* cocotb `test_clic`: the channel 0 interrupt.
+* cocotb `test_timebase`: TIME and the TIMECMP interrupt through the CLIC.
+* `make test-timer` also covers TIME, TIMECMP, CTRL_SET and CTRL_CLR.

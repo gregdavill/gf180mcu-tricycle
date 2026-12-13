@@ -1,0 +1,133 @@
+[[sec-dft]]
+== DFT and MBIST
+
+=== Scan
+
+Scan insertion (difetto) is off.
+The 3.3 V standard cell libraries have no scan flops.
+The pad ring has no DFT pads: their four pad positions are GPIO pins (<<tab-pin-functions>>).
+
+=== MBIST architecture
+
+Each SRAM and ROM macro sits in an MBIST harness (`src/mbist`, gf180-sram-mbist commit 365a3f4 with local changes, see `src/mbist/README.md`).
+The chip has 14 harnesses: 13 SRAMs and the boot ROM.
+The harnesses have IEEE 1500-style wrapper registers (`mbist_1500.sv`) on one serial chain.
+The JTAG TAP (`src/jtag/jtag_tap.sv`) drives the chain with the instructions MBIST_WIR (0x08) and MBIST_WDR (0x09).
+The cJTAG bridge is in front of the TAP (<<sec-debug>>).
+<<fig-mbist-system>> shows the chain.
+
+[[fig-mbist-system]]
+.MBIST at chip level: the cJTAG pads and the TAP drive one IEEE 1500 chain of 14 harnesses
+image::{dia}/mbist-system.drawio.svg[MBIST system,pdfwidth={diagram-scale}]
+
+* WRCK is TCK.
+* The march engines run on the core clock, so the test is at speed.
+* `tck_sel` (TCK at the clock roots, for a slow test) is not connected. MBIST_CLK (0x0A) has no effect.
+* `P2_CLK_MUX = 0`: both ports of each SRAM use the core clock. CLK_READY is always 1.
+* The harnesses have no clock gates: the macros gate their port clocks internally from their clock enables.
+
+[[tab-mbist-chain]]
+.IEEE 1500 chain order, from TDI to TDO
+[cols="1,2,4,3,2",options="header"]
+|===
+|Position |Instance ID |Memory |Macro |Harness
+
+|0 |0 |Core 0 SRAM |R1W8T_Block_512x8 |SRAM
+|1 |1 |Core 1 SRAM |R1W8T_Block_512x8 |SRAM
+|2 |2 |Core 2 SRAM |R1W8T_Block_512x8 |SRAM
+|3 |3 |Boot ROM |ROM_2048x8 |ROM
+|4 |4 |PSM0 IMEM |R1W8T_Block_128x32_m2 |SRAM
+|5 |5 |PSM0 TX FIFO |R1W8T_Block_128x32_m1 |SRAM
+|6 |6 |PSM0 RX FIFO |R1W8T_Block_128x32_m1 |SRAM
+|7 |7 |PSM1 IMEM |R1W8T_Block_128x32_m2 |SRAM
+|8 |8 |PSM1 TX FIFO |R1W8T_Block_128x32_m1 |SRAM
+|9 |9 |PSM1 RX FIFO |R1W8T_Block_128x32_m1 |SRAM
+|10 |10 |GRAM g_mem[0] |R1W8T_Block_512x8 |SRAM
+|11 |11 |GRAM g_mem[1] |R1W8T_Block_512x8 |SRAM
+|12 |12 |GRAM g_mem[2] |R1W8T_Block_512x8 |SRAM
+|13 |13 |GRAM g_mem[3] |R1W8T_Block_512x8 |SRAM
+|===
+
+A WIR scan of the chain is 42 bits (14 x 3).
+With all wrappers selected, an MB_CTRL scan is 194 bits and an MB_STATUS scan is 531 bits.
+
+=== SRAM harness
+
+<<fig-mbist-harness>> shows an SRAM harness.
+The 1500 registers use TCK.
+The engine, the input muxes, the port 2 read register `q2_r` and the SRAM macro use the core clock.
+Synchronisers connect the two domains: EN through a 2-flop synchroniser, START as a toggle with an acknowledge, WRSTN through a reset synchroniser.
+The other MB_CTRL fields are quasi-static.
+
+[[fig-mbist-harness]]
+.SRAM harness (`mbist_r1w`) with its SRAM macro
+image::{dia}/mbist-harness.drawio.svg[SRAM harness,pdfwidth={diagram-scale}]
+
+In MBIST mode the engine drives both SRAM ports.
+It sets the clock enable only in its ACC state, so each op is exactly one SRAM access.
+A write takes one cycle.
+A read takes two cycles (port 1 compare) or three cycles (port 2 compare: the macro gives `q2` from the falling edge, and `q2_r` registers it on the next rising edge).
+
+The boot ROM harness has the same 1500 registers and synchronisers.
+Its engine reads an address range up, then (UD = 1) down, one read per cycle.
+A 32-bit MISR (CRC-32 polynomial 0x04C1_1DB7, seed 0xFFFF_FFFF) compresses the data.
+FAIL is 1 when the signature differs from MB_EXP = EXP_SIG.
+`scripts/gen_rom.py` calculates EXP_SIG from the boot image. The current value is {rom-exp-sig}.
+
+=== Registers
+
+include::../../common/regs/mbist.adoc[]
+
+=== Algorithms
+
+The SRAM engine has four algorithms (MB_CTRL.ALG):
+
+* 0: March C- (10N): B(w0); U(r0,w1); U(r1,w0); D(r0,w1); D(r1,w0); B(r0).
+* 1: March SS (22N): it also finds deceptive read-destructive faults.
+* 2: B(w0): write only.
+* 3: B(r0): read only. With 2, it makes a retention test.
+
+The engine can compare port 1, port 2 or both, stop on each failure (SOF) and continue (RESUME), and use eight data backgrounds with column and row inversion.
+
+[[tab-mbist-time]]
+.Run times at {fclk}
+[cols="4,2,2",options="header"]
+|===
+|Memory, test |Cycles |Time
+
+|512 x 8 SRAM, March C-, both ports |10,247 |205 µs
+|128 x 32 SRAM, March C-, both ports |2,567 |51 µs
+|Boot ROM, two passes |4,098 |82 µs
+|===
+
+All harnesses run in parallel.
+The JTAG scans of one complete run take about 1,150 TCK cycles (about 350 µs at the maximum TCK).
+
+=== Effect on the functional logic
+
+[[tab-mbist-effect]]
+.Effect of MBIST mode (MB_CTRL.EN = 1)
+[cols="3,7",options="header"]
+|===
+|Memory in MBIST mode |Effect
+
+|Core SRAM |That core is held in reset, after its current bus access ends.
+|Boot ROM |All cores are held in reset, after their current bus accesses end.
+|PSM IMEM or FIFO |The PSM is held in reset. Its SBUS port is not: an access to the PSM register window ends at once with an access fault. Its bridge is not held: bridge accesses time out and end with an access fault.
+|GRAM macro |GRAM accesses complete. Writes are lost. Reads return the last harness value.
+|===
+
+MBIST overwrites the SRAM contents.
+After MBIST, reset the chip to load the cores again.
+
+=== Clocks and resets
+
+* WRCK = TCK. The wrapper registers capture and shift on the rising edge and update on the falling edge.
+* WRSTN is low in Test-Logic-Reset and while `trst_n` is low. A TAP reset puts all harnesses back into functional mode.
+* The engines use the core clock. EN, START and WRSTN cross from TCK to the core clock through synchronisers.
+
+=== Test
+
+cocotb `test_mbist` runs March C- on all thirteen SRAMs and checks the ROM signature against EXP_SIG.
+It uses the JTAG TAP directly (RTL simulation), not the cJTAG pads.
+`docs/wave/mbist_tb.sv` simulates the same chain for the timing diagrams of the TRM; it also checks all 14 results.

@@ -1,0 +1,94 @@
+[[sec-mailbox]]
+== Mailbox (MAILBOX)
+
+=== Architecture
+
+MAILBOX (`src/mailbox/mailbox.sv`) is an SBUS target (<<tab-sbus-assign>>).
+It gives the cores these functions (<<fig-mbox-block>>):
+
+* one 32-bit message word (MSG) for each core,
+* one doorbell bit (PEND) for each core, which interrupts that core through the CLIC,
+* eight test-and-set semaphores (SEM).
+
+MAILBOX is bit-serial, like SYSCTL.
+Write data bits go into their register bit as the frame arrives (bit number `bidx`).
+A read selects one register bit for each response beat.
+There is no data buffer.
+
+[[fig-mbox-block]]
+.MAILBOX block diagram
+image::{dia}/mailbox-block.drawio.svg[MAILBOX block diagram,pdfwidth={diagram-scale}]
+
+=== Parameters
+
+[[tab-mbox-params]]
+.MAILBOX parameters
+[cols="2,2,6",options="header"]
+|===
+|Parameter |Value |Function
+
+|`NUM_CORES` |3 |Number of MSG words and PEND bits.
+|===
+
+=== Interfaces
+
+[[tab-mbox-if]]
+.MAILBOX interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS port |in/out |Register window in <<tab-sbus-assign>>.
+|`irq_o[2:0]` |out |PEND bits. CLIC sources in <<tab-irq-sources>> (doorbells of cores 0, 1 and 2).
+|===
+
+=== Behaviour
+
+* MSG[n] is a read/write register. Byte writes change only the selected bytes.
+* PEND is read only. A write of 1 to a bit of SET sets that PEND bit. A write of 1 to a bit of CLR clears it.
+* PEND[n] drives the doorbell source of core n (<<tab-irq-sources>>) in all cores.
+  Core n enables only its own doorbell.
+* A read of SEM[k] returns the old value of the semaphore in bit 0 and sets the semaphore.
+  A read of 0 means that the reader has taken the semaphore.
+  A write with bit 0 = 0 releases the semaphore. A write with bit 0 = 1 sets it.
+  A read from the system bus access of the debug module does not set the semaphore.
+
+The crossbar gives the MAILBOX window to one master at a time.
+Thus the read and the set of a semaphore are atomic.
+
+The boot ROM uses MSG[n] as the entry address of core n: a core released by SYSCTL jumps to it (<<sec-boot>>). The doorbells are free for software.
+
+==== Doorbell timing
+
+A PEND bit changes while the write frame to SET or CLR arrives, at the clock edge after its data bit (<<fig-mbox-doorbell>>).
+Thus `irq_o[n]` changes before the access is acknowledged.
+The doorbell reaches the CLIC after the next source snapshot (<<sec-clic>>).
+
+[[fig-mbox-doorbell]]
+.MAILBOX doorbell of core 1: write SET = 0x2, then CLR = 0x2 (`docs/wave/mailbox_tb.sv`)
+wavedrom::{wave}/mailbox-doorbell.json[target=mailbox-doorbell,format=svg,pdfwidth={wave-scale}]
+
+==== Semaphore timing
+
+A semaphore read sets the semaphore in the first strobe cycle of the access.
+The old value goes to `sem_q`, and the first response beat sends it (<<fig-mbox-sem>>).
+A write sets the semaphore to data bit 0 when that bit arrives.
+
+[[fig-mbox-sem]]
+.MAILBOX SEM[0]: a read that takes it (0), a read while it is taken (1), the start of the release (write 0) (`docs/wave/mailbox_tb.sv`)
+wavedrom::{wave}/mailbox-sem.json[target=mailbox-sem,format=svg,pdfwidth={wave-scale}]
+
+=== Registers
+
+include::../../common/regs/mailbox.adoc[]
+
+=== Clocks and resets
+
+MAILBOX uses the core clock.
+The chip reset clears MSG, PEND and SEM.
+
+=== Test
+
+* `make test-mailbox`: MAILBOX behind an SBUS port (`tb/mailbox_tb.sv`): MSG, SET, CLR and the semaphores.
+* cocotb `test_mailbox`: MSG words and a doorbell from core 0 to core 1 through the CLIC.
+* cocotb `test_boot_park` and `test_debug_blank`: start of held cores through MSG and SYSCTL RUN_SET.

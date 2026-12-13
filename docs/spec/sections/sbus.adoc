@@ -1,0 +1,228 @@
+[[sec-sbus]]
+== Serial peripheral bus (SBUS)
+
+=== Architecture
+
+The SBUS connects the cores, the DMA and the debug module to the peripherals (`src/sbus/`).
+Each master (core, DMA or debug module) and each peripheral connects through one 1-bit lane in each direction and a few control wires.
+The crossbar has five masters: cores 0-2, the DMA (<<sec-dma>>) and the debug module (system bus access, <<sec-debug-sba>>).
+The data is never parallel on the core side.
+The SBUS master shifts it directly out of and into the SERV data buffer (`bufreg2`).
+On the peripheral side, each peripheral contains an `sbus_port`.
+The port holds the frame header and a beat counter. It has no data register.
+
+[[tab-sbus-modules]]
+.SBUS modules
+[cols="2,3,5",options="header"]
+|===
+|Module |Location |State
+
+|`sbus_master` |One in each core wrapper |State machine, 6-bit beat counter.
+|`sbus_xbar` |One |For each window: owner (one-hot), last owner (for round-robin) and a response flag.
+|`sbus_port` |In each peripheral, for each window |15-bit or 27-bit header, 6-bit beat counter.
+|===
+
+<<fig-sbus-xbar>> shows the crossbar.
+Each window has its own arbiter and owner register.
+Thus different masters can access different windows at the same time.
+
+[[fig-sbus-xbar]]
+.SBUS crossbar and arbitration (one window)
+image::{dia}/sbus-xbar.drawio.svg[SBUS crossbar,pdfwidth={diagram-scale}]
+
+=== Windows
+
+The bus has 32 windows. The window number is `{mem, idx}`.
+
+[[tab-sbus-windows]]
+.SBUS windows
+[cols="2,2,4,4",options="header"]
+|===
+|Kind |Windows |Addresses |Frame address
+
+|Register |0-15 |0x4000_0000 + idx x 0x1000 (4 KB each) |adr[11:2], 10 bits
+|Memory |16-31 |0x8000_0000 + (idx - 16) x 0x0100_0000 (16 MB each) |adr[23:2], 22 bits
+|===
+
+[[tab-sbus-assign]]
+.Window assignment (src/chip_core.sv)
+[cols="1,3,4",options="header"]
+|===
+|Window |Target |Address
+
+|0 |Boot ROM |0x4000_0000
+|1 |GRAM |0x4000_1000
+|2 |COREMEM |0x4000_2000
+|3 |GPIO A |0x4000_3000
+|4 |GPIO B |0x4000_4000
+|5 |PSM0 registers |0x4000_5000
+|6 |PSM0 bridge registers |0x4000_6000
+|7 |PSM1 registers |0x4000_7000
+|8 |PSM1 bridge registers |0x4000_8000
+|9 |TIMER0 |0x4000_9000
+|10 |UART |0x4000_A000
+|11 |SPI |0x4000_B000
+|12 |I2C |0x4000_C000
+|13 |DMA registers |0x4000_D000
+|14 |MAILBOX |0x4000_E000
+|15 |SYSCTL |0x4000_F000
+|16 |PSM1 memory window (flash) |0x8000_0000
+|17 |PSM0 memory window (PSRAM) |0x8100_0000
+|18-31 |(none) |0x8200_0000-0x8F00_0000
+|===
+
+The core-local region (<<tab-memory-map>>) is not a crossbar window. The core wrapper serves it with its own CLIC (<<sec-processor>>).
+
+=== Interfaces
+
+[[tab-sbus-wires]]
+.SBUS wires
+[cols="2,3,1,6",options="header"]
+|===
+|Signal |Direction |Width |Function
+
+|`req` |master to crossbar |1 |Request pending.
+|`idx` |master to crossbar |4 |Window in the region: adr[15:12] (register) or adr[27:24] (memory).
+|`mem` |master to crossbar |1 |Memory window (long address frame).
+|`gnt` |crossbar to master |1 |One-cycle pulse: start the frame.
+|`err` |crossbar to master |1 |One-cycle pulse: no target in the window.
+|`tx_vld`, `tx` |master to target |2 |Request frame.
+|`rx_vld`, `rx` |target to master |2 |Response.
+|===
+
+=== Behaviour
+
+A transaction has these steps:
+
+. The core starts an access (a load, a store or an instruction fetch). The master raises `req` with `idx` and `mem`.
+. The master or the crossbar answers some accesses with an error, and the core takes an access-fault trap (<<tab-sbus-err>>).
+. The crossbar grants a free window to one of the masters that request it, in round-robin order.
+  The first requester after the last owner of the window wins.
+  It connects the lanes of the master and the target until the response ends.
+. The master sends the frame, LSB first, one bit for each clock, with `tx_vld` high.
+.. Read: `{we, sel[3:0], adr[11:2]}`, 15 beats (memory window: `adr[23:2]`, 27 beats).
+.. Write: the same header, then `dat[31:0]`: 47 beats (memory window: 59 beats).
+. The port holds the header. The first DW data beats go directly to the peripheral.
+  DW is 8 for the SPI, 16 for the I2C and the UART, the pin count for GPIO and 32 for the other targets.
+. When `tx_vld` falls, the port raises `stb` until the peripheral acknowledges.
+. The port answers with `rx_vld` high: 32 beats of read data, LSB first, or one beat after a write.
+  The crossbar frees the window when `rx_vld` falls.
+
+For a fetch, the master collects the 32 response beats in a fetch register (32 flops) for the instruction bus.
+The SERV data buffer does not change.
+
+The figures in this section are sampled from the RTL of `sbus_master`, `sbus_xbar` and `sbus_port` (`docs/wave/sbus_tb.sv`).
+The test targets acknowledge in one clock, except in <<fig-sbus-wait>>.
+Gaps (vertical marks) remove repeated beats.
+The `frame` lane shows the decoded content of the beats: the header fields, the write data and the read data.
+
+<<fig-sbus-read>> shows a read of 0x4000_0004.
+The crossbar gives `gnt` for one clock. The master then sends the 15 header beats.
+The port raises `stb` after the last beat. The target acknowledges in the next clock.
+The port then sends the 32 read data beats on `rx`.
+
+[[fig-sbus-read]]
+.SBUS read (sampled)
+wavedrom::{wave}/sbus-read.json[target=sbus-read,format=svg,pdfwidth={wave-scale}]
+
+<<fig-sbus-write>> shows a write of 0xCAFE_F00D to 0x4000_0008.
+The master sends the header and then 32 data beats.
+The port answers with one beat (0 = no error).
+
+[[fig-sbus-write]]
+.SBUS write (sampled)
+wavedrom::{wave}/sbus-write.json[target=sbus-write,format=svg,pdfwidth={wave-scale}]
+
+A byte or half-word write has the same frame.
+The master always sends 32 data beats, with the data in its byte lanes.
+`sel[3:0]` tells the target which bytes to write.
+<<fig-sbus-write-byte>> shows a byte write to 0x4000_000E (`sel` = 0b0100).
+
+[[fig-sbus-write-byte]]
+.SBUS byte write (sampled)
+wavedrom::{wave}/sbus-write-byte.json[target=sbus-write-byte,format=svg,pdfwidth={wave-scale}]
+
+A register read takes 15 + 32 beats plus the peripheral time.
+A register write takes 47 + 1 beats plus the peripheral time.
+A memory-window access adds 12 beats.
+
+Targets operate at the same time.
+A target that holds off its acknowledge blocks only the masters that access that target.
+<<fig-sbus-wait>> shows a read from a target that waits 6 clocks before its acknowledge.
+The master waits with `rx_vld` low. It has no timeout.
+
+[[fig-sbus-wait]]
+.SBUS read with wait states (sampled)
+wavedrom::{wave}/sbus-wait.json[target=sbus-wait,format=svg,pdfwidth={wave-scale}]
+
+With round-robin arbitration, a waiting master gets the window after at most four accesses by the other masters (five masters).
+<<fig-sbus-contend>> shows two masters that request window 0 in the same clock.
+Master 0 was the last owner, so the crossbar grants master 1 first.
+Master 0 waits with `req` high. It gets the window when the response to master 1 ends.
+
+[[fig-sbus-contend]]
+.Two masters contend for one window (sampled)
+wavedrom::{wave}/sbus-contend.json[target=sbus-contend,format=svg,pdfwidth={wave-scale}]
+
+[[sec-sbus-errors]]
+==== Error responses
+
+A target can end an access with an error.
+The response is then one beat with the bit set.
+A read response ends after this beat, not after 32 beats.
+The master answers the core with an error.
+The core takes an access-fault trap: `mcause` 5 (load), 7 (store) or 1 (fetch).
+A debugger access through the program buffer gets `cmderr` 3 (exception).
+
+<<fig-sbus-err-xbar>> shows an access to a window without a target.
+The crossbar gives `err` for one clock instead of `gnt`. The master sends no frame.
+
+[[fig-sbus-err-xbar]]
+.Error from the crossbar: window without a target (sampled)
+wavedrom::{wave}/sbus-err-xbar.json[target=sbus-err-xbar,format=svg,pdfwidth={wave-scale}]
+
+<<fig-sbus-err-target>> shows a read that the target ends with an error.
+The port sends one response beat with the bit set.
+The master sees that the response ends after one beat and gives the error to the core.
+
+[[fig-sbus-err-target]]
+.Error from the target (sampled)
+wavedrom::{wave}/sbus-err-target.json[target=sbus-err-target,format=svg,pdfwidth={wave-scale}]
+
+[[tab-sbus-err]]
+.Sources of SBUS errors
+[cols="4,6",options="header"]
+|===
+|Condition |Source
+
+|Address outside 0x4000_0000-0x4000_FFFF, 0x8000_0000-0x8FFF_FFFF, 0xC000_0000-0xC000_0FFF |SBUS master
+|Fetch from 0xC000_0000-0xC000_0FFF |SBUS master
+|Window without a target (memory windows 18-31) |Crossbar
+|PSM memory bridge disabled (EN = 0), or abandoned after its timeout |Bridge (<<sec-psm-faults>>)
+|PSM register window: no acknowledge from the PSM in time |PSM SBUS port (<<sec-psm-faults>>)
+|===
+
+Only the PSMs and their bridges can hold off their acknowledge for a long time.
+Each of them has a bounded wait.
+The other targets always answer within a fixed number of clocks.
+Thus every SBUS access ends, with data or with an error:
+
+* a bridge waits at most TIMEOUT clocks for its PSM (TIMEOUT = 0 selects the longest wait, 65536 clocks),
+* the PSM SBUS port waits at most 4095 clocks, and answers at once with an error while its PSM is in MBIST (<<sec-psm-faults>>).
+
+There is no general bus timeout.
+
+==== Reset of a master
+
+A core reset starts only when its master is idle (<<sec-processor>>). Thus a frame is never cut, and the crossbar never keeps a window for a core in reset.
+
+=== Clocks and resets
+
+The SBUS uses the core clock.
+The chip reset (`rst_n_sync`) resets the crossbar, the masters and the ports.
+
+=== Test
+
+* `make test-sbus`: a randomised scoreboard test of master, crossbar and port (`tb/sbus_tb.sv`, Icarus Verilog).
+* All chip-level cocotb tests use the SBUS.
+  `test_fetch` measures the fetch times. `test_psm_fault` covers the error responses of the PSMs and the bridges.

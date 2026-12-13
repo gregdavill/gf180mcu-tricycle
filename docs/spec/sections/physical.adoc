@@ -1,0 +1,28 @@
+[[sec-physical]]
+== Physical summary
+
+[[tab-phys]]
+.Physical summary
+[cols="3,7",options="header"]
+|===
+|Item |Value
+
+|Process |GlobalFoundries 180 nm MCU ({pdk}), 3.3 V core
+|Template and slot |{template}, slot {slot}
+|Die area |3932 x 2531 um
+|Core area |(442, 442) to (3490, 2089) um
+|Standard cells |{scl}
+|Pad cells |{padlib}, 72 pads (<<sec-io>>)
+|Memories |Thirteen R1W8T SRAM macros (seven 512 x 8, six 128 x 32) and one 2048 x 8 mask ROM. The ROM is one macro on the bus, shared by all cores.
+|Supplies |VDD and VSS (core, 3.3 V), DVDD and DVSS (I/O ring) (<<sec-power>>)
+|Clock target |20 ns (50 MHz) core clock
+|Flow |LibreLane
+|===
+
+<<fig-physical-floorplan>> shows the floorplan of the macros, to scale.
+The positions are from the LibreLane macro placement (`librelane/macros/macros_3v3_r1w.yaml`).
+The standard cells fill the core area around the macros.
+
+[[fig-physical-floorplan]]
+.Floorplan of the macros (to scale)
+image::{dia}/floorplan.drawio.svg[Floorplan,pdfwidth={diagram-scale}]

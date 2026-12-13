@@ -1,0 +1,146 @@
+[[sec-clic]]
+== Interrupt controller (CLIC)
+
+=== Architecture
+
+Each core wrapper contains one interrupt controller (`src/clic/clic.sv`).
+It is at 0xC000_0000 in the core-local region of each core.
+It is a CLIC-inspired local interrupt controller.
+It uses the per-source byte layout and the priority rule of the RISC-V CLIC, but the core takes its interrupts in CLINT mode.
+It is not compatible with CLIC firmware (<<tab-clic-compat>>).
+It has:
+
+* one fixed level and one fixed priority,
+* level-sensitive, active-high sources only,
+* one enable bit for each source.
+
+[[tab-clic-compat]]
+.Differences from the RISC-V CLIC (Smclic)
+[cols="3,4,4",options="header"]
+|===
+|Item |RISC-V CLIC |This chip
+
+|Trap entry |`mtvec`.MODE = 3 (CLIC mode). `mcause`.exccode = interrupt ID, with the previous level and state in `mcause`. Optional hardware vectoring through `mtvt`. |CLINT mode: every interrupt traps with `mcause` = 0x8000_0007. The handler reads NEXT to find the source.
+|Interrupt CSRs |`mtvt`, `mintstatus`, `mintthresh`, `mnxti`, `mscratchcsw`, `mscratchcswl` |None. NEXT (memory mapped) replaces `mnxti`.
+|Interrupt IDs |0-15: the standard local interrupts (3 = software, 7 = timer). Platform sources from 16. |0 = software interrupt, 1-31 = chip sources (<<tab-irq-sources>>).
+|Registers |`cliccfg` and `clicinfo`, then one word for each interrupt (`clicintip`, `clicintie`, `clicintattr`, `clicintctl`) at 0x1000 + 4 x i (in later drafts: indirect CSR access) |One word for each source in the same byte layout at 0x000 + 4 x i. IE, IP, NEXT and SWI at 0x80-0x8C. No `cliccfg`.
+|Levels and priorities |Set in `clicintctl` (0 to 8 bits) |None: `clicintctl` reads 0xFF (0 bits, allowed by the CLIC).
+|Trigger |Level or edge, either polarity, in `clicintattr` |Positive level only: `clicintattr` reads 0xC0 (machine mode). Edges are latched at the source (GPIO).
+|Same level and priority |The highest interrupt ID wins |Same: the highest source number wins.
+|===
+
+Firmware for this chip uses a CLINT-mode handler that reads NEXT (TRM, CLIC, Interrupt handler).
+Software written for the RISC-V CLIC needs changes: the trap entry, the source numbers and the register offsets.
+
+The controller drives the single interrupt input of SERV (`i_timer_irq`).
+The core takes the interrupt with `mcause` = 0x8000_0007.
+The wrapper masks the line while the hart is in debug mode.
+`mip`.MTIP shows the level of the line.
+
+<<fig-clic-block>> shows the blocks of the controller.
+The upper part is the rotation of the sources. The lower part is the register access.
+
+[[fig-clic-block]]
+.CLIC block diagram
+image::{dia}/clic-block.drawio.svg[CLIC block diagram,pdfwidth={diagram-scale}]
+
+=== Interfaces
+
+[[tab-clic-if]]
+.CLIC interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS port |in/out |Register access, from the core-local region of the wrapper.
+|`irq_ser` |in |Interrupt sources, one bit for each clock.
+|`irq_sof` |in |Index 0 of the rotation in this clock.
+|`irq_o` |out |Interrupt line to SERV.
+|===
+
+=== Parameters
+
+The controller has no parameters.
+The number of sources is 32.
+<<tab-irq-sources>> lists the sources.
+
+=== Behaviour
+
+==== Serial source distribution
+
+`chip_core.sv` takes a snapshot of the 31 external sources every 32 clocks.
+It shifts the snapshot to every core on one wire, one source for each clock (`irq_ser`).
+`irq_sof` marks source index 0.
+The GPIO pin interrupts are latched or synchronised in the GPIO ports (four lines per port, sources 16-23).
+
+Each CLIC inserts its own software interrupt (SWI) at index 0.
+The snapshot bit 0 is always 0.
+The enable bits are a ring that rotates with the sources.
+Two flops collect "any pending and enabled source" and the highest such index during each rotation.
+At the end of the rotation they become the interrupt line and the NEXT value.
+
+<<fig-clic-irq>> shows an interrupt from a source to the core, sampled from the RTL.
+Source 5 goes high. The next snapshot in `chip_core` captures it.
+The CLIC sees the source at index 5 of the next rotation and sets `irq_o` at index 31.
+The core then fetches from its trap vector (0x30 in this test program).
+Gaps remove the indexes between the events.
+
+[[fig-clic-irq]]
+.Interrupt from a source to the core (sampled)
+wavedrom::{wave}/clic-irq.json[target=clic-irq,format=svg,pdfwidth={wave-scale}]
+
+[[sec-clic-latency]]
+==== Latency and priority
+
+A source reaches the interrupt line in at most two rotations (64 clocks).
+When several sources are pending, NEXT gives the highest-numbered pending and enabled source.
+After a source clears, the line can stay high for one more rotation.
+Thus the handler must read NEXT until it reads 0xFFFF_FFFF.
+A NEXT read waits for a full rotation that starts after the request, so the value is current.
+
+<<fig-clic-claim>> shows a NEXT read (the claim), sampled from the RTL.
+The core-local window grants the access at once (`local gnt`).
+After the header, the CLIC sets `stb`. At the next index 0 it arms the access, and the next rotation is the pass.
+The CLIC gives `ack` at index 31 of the pass, with the NEXT value of that pass.
+
+[[fig-clic-claim]]
+.NEXT read (claim, sampled)
+wavedrom::{wave}/clic-claim.json[target=clic-claim,format=svg,pdfwidth={wave-scale}]
+
+The CLIC has no complete register.
+To complete an interrupt, the handler clears the cause in the source block.
+<<fig-clic-complete>> shows this, sampled from the RTL.
+The handler writes the source register of the test target. Source 5 goes low.
+`irq_o` goes low at the end of the next full rotation.
+The handler reads NEXT again and gets 0xFFFF_FFFF. Then it executes `mret`, and the core goes back to its loop at 0x2C.
+
+[[fig-clic-complete]]
+.Interrupt completion (sampled)
+wavedrom::{wave}/clic-complete.json[target=clic-complete,format=svg,pdfwidth={wave-scale}]
+
+==== Interaction with SERV
+
+SERV takes an interrupt on a rising edge of (line AND `mstatus.MIE` AND `mie.MTIE`).
+The trap clears `mstatus.MIE`. `mret` sets it again.
+If a source is still pending after `mret`, the core takes the interrupt again.
+
+==== Register access time
+
+An access to a source word, IE or IP can take as long as a source needs to reach the line (<<sec-clic-latency>>).
+An access to NEXT waits for a full rotation.
+Other addresses respond at once.
+
+=== Registers
+
+include::../../common/regs/clic.adoc[]
+
+=== Clocks and resets
+
+The CLIC uses the core clock.
+The chip reset clears the enables, the SWI, the line and the rotation index.
+The rotation index of every CLIC follows the index in `chip_core.sv`. The same reset resets both.
+
+=== Test
+
+cocotb `test_clic`: timer and SWI interrupts into SERV, NEXT order, the IE bitmap with a byte write, and the per-core SWI.
+`test_mailbox`, `test_uart`, `test_timebase`, `test_watchdog` and `test_gpio_irq` use the sources of <<tab-irq-sources>>.

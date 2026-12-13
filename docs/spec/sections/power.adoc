@@ -1,0 +1,32 @@
+[[sec-power]]
+== Power
+
+=== Supplies
+
+[[tab-supplies]]
+.Supply nets
+[cols="2,2,6",options="header"]
+|===
+|Net |Pads |Function
+
+|VDD |1 |Core supply, 3.3 V. Standard cells, SRAM and ROM macros, io_cells.
+|VSS |1 |Core ground.
+|DVDD |7 |I/O supply of the pad ring.
+|DVSS |7 |I/O ground of the pad ring.
+|===
+
+The pad library is {padlib}.
+It keeps the I/O and core supply domains separate.
+DVDD must be equal to or higher than VDD.
+
+The chip has one power domain for the core logic.
+It has no power gating and no clock gating except inside the memory macros and the MBIST harnesses.
+
+=== Power distribution
+
+`librelane/config.yaml` and `librelane/pdn/` define the power grid:
+
+* Core ring: Metal4 (vertical) and Metal3 (horizontal), 25 um wide, connected to the pads on Metal2.
+* Core grid: Metal4 straps 10 um wide every 150 um. Metal5 straps 15 um wide every 75 um.
+* Each macro type has its own PDN script (`pdn_r1w_sram.tcl`, `pdn_r1w_128x32_m1.tcl`, `pdn_r1w_128x32_m2.tcl`, `pdn_rom.tcl`).
+  Over each 512x8 SRAM, Metal4 straps fill the gaps between the q2 pins.

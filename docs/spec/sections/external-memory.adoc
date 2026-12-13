@@ -1,0 +1,422 @@
+[[sec-extmem]]
+== External memory: boot flash and PSRAM
+
+The chip has no on-chip non-volatile memory except the boot ROM, and its cores have 512 bytes of SRAM each.
+Real programs live in an external SPI flash, and larger data can live in an external PSRAM.
+This section tells which external parts the board must carry, how to connect them, and how firmware uses them.
+<<sec-extmem-flash>> covers the boot flash, which the boot ROM sets up.
+<<sec-extmem-psram>> is a worked example that adds a PSRAM on PSM0 with firmware.
+
+[[tab-extmem-overview]]
+.External memories
+[cols="3,4,4",options="header"]
+|===
+| |Boot flash |Example PSRAM
+
+|Pins |GPIO A2-A7 (PSM1 pins 0-5) |GPIO A30, A31, B0-B3 (PSM0 pins 0-5)
+|Memory window |0x8000_0000, 16 MB, read only |0x8100_0000, 8 MB, read and write
+|PSM program |`fw/psm/flash.s`: READ 0x03, single wire |`fw/psm/psram.s`: quad read 0xEB, quad write 0x38
+|Who sets it up |The boot ROM (`rom_flash_init`) |Firmware (<<sec-extmem-psram-fw>>)
+|Needed for |Boot: the ROM reads the boot records from flash address 0 |Optional: extra RAM and code space
+|===
+
+The boot ROM sets up only the flash path (PSM1, its memory bridge and the program `flash.s`).
+It does not configure the PSRAM and has no service for it.
+Firmware loads `psram.s` into PSM0, configures PSM0 and its bridge, and gives the pads to PSM0.
+Without a flash that holds a valid image (magic {magic}), the boot ROM stops in a wait loop for a debugger (<<sec-boot>>).
+
+[[sec-extmem-flash]]
+=== Boot flash (set up by the boot ROM)
+
+==== What the boot ROM sets up
+
+The boot ROM (`fw/boot/boot.S`) calls `rom_flash_init` before it reads the flash.
+`rom_flash_init` does these steps:
+
+. It stops PSM1 (CTRL = 0x18: flush both FIFOs, EN = 0).
+. It copies `flash.s` (assembled into the ROM image by `scripts/psm_header.py`) into the PSM1 IMEM at 0x4000_7400.
+. It writes the PSM1 configuration of <<tab-boot-psm1-cfg>>: EXECCTRL 0x0010_7F00, SHIFTCTRL 0x0100_0003, PINCTRL 0x0031_0C62, SIDECTRL 0x0230_0001, SYNC_BYP 0x3C, STREAM 0x3.
+. It enables PSM1 (CTRL = 1), clears the bridge STATUS.TIMEOUT and enables the bridge (CTRL = 0x3: EN, SEQ_EN, PAGE = 0).
+
+The GPIO pads A2-A7 are already in ALT mode after reset (INIT_ALT = 0xFC), so PSM1 owns them from the start.
+PINCTRL makes pin 2 (IO0) the OUT base and pin 3 (IO1) the IN base. SIDECTRL makes pin 1 (SCK) lane 0 and pin 0 (CS#) lane 1.
+
+After this, a read of the window 0x8000_0000 + A becomes the flash command READ 0x03 with the 24-bit address A.
+`flash.s` keeps CS# low after a read.
+A read of the next address then needs only the 32 data clocks.
+A read of another address starts a new command (CS# high for one clock).
+It releases CS# after 1023 idle loop turns, about 40 us.
+`flash.s` drops writes to the window.
+It also serves the commands of the bridge (CMD, CMD_DATA, RSP), which the ROM flash services use.
+
+The boot ROM reads the boot records from flash address 0 (<<tab-flash-format>>, `scripts/mkflash.py`).
+It loads each image into the SRAM of its core, or sets the entry address of a core that runs in place from the flash.
+
+==== Flash commands
+
+[[tab-extmem-flash-cmds]]
+.Flash commands that the ROM and the window use
+[cols="2,1,5,3",options="header"]
+|===
+|Command |Code |Use |Sent by
+
+|READ |0x03 |Every read of the window. 24-bit address, no dummy clocks, data on IO1. |`flash.s` (window)
+|Read JEDEC ID |0x9F |`rom_flash_read_id`: 3 bytes (W25Q128JV: 0xEF4018). |`rom_flash_cmd` (bridge command)
+|Write enable |0x06 |Before each erase and page program. |ROM flash services
+|Read status |0x05 |Poll the busy bit (bit 0) after an erase or a program. |ROM flash services
+|Page program |0x02 |256-byte pages, 3-byte address. |`rom_flash_program`
+|Sector, block erase |0x20, 0x52, 0xD8 |4 KB, 32 KB, 64 KB. |`rom_flash_erase`
+|===
+
+All commands are single wire (IO0 out, IO1 in), SPI mode 0, 3-byte addresses.
+Thus the window reaches 16 MB.
+A flash with 4-byte addresses works through the window for its first 16 MB.
+The TRM describes the ROM services and the device descriptor for other command sets (`struct rom_flash_dev` in `fw/lib/rom.h`).
+The ROM does not send quad enable, reset or 4-byte mode commands.
+Send them with `rom_flash_cmd` if the flash needs them.
+
+==== Board connection
+
+<<fig-extmem-flash>> shows the connection.
+<<tab-extmem-flash-pins>> gives the requirements for each pin.
+
+[[fig-extmem-flash]]
+.Boot flash on GPIO A2-A7 (source: `docs/tools/figs/extmem.py`)
+image::{dia}/extmem-flash.drawio.svg[Boot flash connection,pdfwidth={diagram-scale}]
+
+[[tab-extmem-flash-pins]]
+.Boot flash pins (GPIO A2-A7)
+[cols="2,1,2,3,6",options="header"]
+|===
+|Pad, flash pin |COB pin |Direction |Level before the PSM runs and when idle |Board requirement
+
+|A2, /CS |4 |Output |Pad pull-up from reset (INIT_PU). PSM1 drives 1 when idle. |10 kOhm pull-up to 3.3 V. The flash needs /CS to follow VCC while VCC rises, before the chip drives it.
+|A3, CLK |3 |Output |Input (floats) until PSM1 starts, then 0 when idle (mode 0). |10 kOhm pull-down. 33 ohm series resistor at the chip end. Keep the trace short.
+|A4, DI (IO0) |2 |Output |0 when idle. |Direct connection.
+|A5, DO (IO1) |1 |Input |The flash drives it during the data phase only. |Direct connection.
+|A6, /WP (IO2) |70 |Output, driven 1 |Pad pull-up from reset. PSM1 drives 1 when idle. |Leave unconnected on the board, or pull up. Never tie it low.
+|A7, /HOLD or /RESET (IO3) |69 |Output, driven 1 |Pad pull-up from reset. PSM1 drives 1 when idle. |Leave unconnected on the board, or pull up. Never tie it low: a low level holds or resets the flash.
+|===
+
+`flash.s` drives IO2 and IO3 high (`set pins 0b1100`, `set pindirs 0b1101`), so the single-wire flash never sees /WP or /HOLD asserted.
+The pads A2, A6 and A7 have pull-ups from reset, so these three pins are high until PSM1 starts.
+The pads do not give the flash a defined /CS before the chip supply is up: the board pull-up does.
+Put a 100 nF ceramic capacitor at the VCC pin of the flash.
+The COB pin numbers are those of the wafer.space COB connector (<<tab-cob-map>>).
+A flash with a /RESET pin in place of /HOLD (for example the 16-pin SOIC of the W25Q128JV) needs the same: /RESET high.
+
+==== Electrical and timing assumptions
+
+[[tab-extmem-flash-assume]]
+.What the flash path assumes
+[cols="3,3,6",options="header"]
+|===
+|Item |Value |Where it comes from
+
+|Supply and I/O level |3.3 V |The pads (DVDD) drive and sense 3.3 V (<<tab-supplies>>). A 1.8 V flash does not work.
+|SPI mode |0 (SCK idle low, data sampled on the rising edge, changed on the falling edge) |`flash.s`: side-set SCK idle 0, one pulse for each bit.
+|SCK frequency |50 MHz: one pulse for each core clock |One PSM step is one clock (`shift out pins w1 x8 side(sck=CLK)`). The boot ROM does not set CLKCTRL.DIV.
+|READ 0x03 limit of the flash |At least 50 MHz |Many flashes limit 0x03 to 50 MHz and allow more only for the fast read commands. A part with a lower 0x03 limit cannot boot.
+|Data delay |Pad delays + flash clock to output time + board delay less than 20 ns |IN_DLY = 1 samples about one SCK period after the falling edge of SCK. The RTL read works for a flash output delay of 0 to 20 ns (`docs/wave/extmem_tb.sv`, `-DTCO`).
+|CS# high between commands |At least 20 ns |One clock (`nop side(cs=1)` in `rd`). Needs a flash with a CS# deselect time of 20 ns or less.
+|CS# low to the first SCK edge |About 70 ns |Three set-up instructions before the opcode.
+|Address |24 bits, no dummy clocks, no mode byte |`flash.s` (READ). The commands of the ROM services may use dummy clocks (`cfg` of `rom_flash_cmd`).
+|CS# release |After 1023 idle loop turns (about 40 us) |`.define IDLE 1023` in `flash.s`. No flash limits the time that CS# stays low for READ.
+|Flash size seen through the window |16 MB |24-bit address in the request word of the bridge.
+|Page and erase sizes (ROM defaults) |256 B page, 4 KB, 32 KB, 64 KB erase |`rom_flash_default` (`fw/boot/rom_rt.S`).
+|Status bit for busy |Bit 0 of the status register, high while busy |`rom_flash_default`.
+|===
+
+==== Flash parts
+
+[[tab-extmem-flash-parts]]
+.Flash parts that match the assumptions (source: the manufacturer datasheet named in the last column)
+[cols="3,6,6,3",options="header"]
+|===
+|Part |Why it matches |Check or difference |Source
+
+|W25Q128JV (Winbond), for example W25Q128JVSIQ (SOIC-8) |128 Mbit, 2.7 to 3.6 V. READ 0x03 up to 50 MHz. Clock to output 6 ns max. CS# deselect time for read 10 ns. 256-byte page, erase 0x20, 0x52, 0xD8, JEDEC ID 0xEF4018. This is the part that the cocotb flash model copies. |The 0x03 limit is exactly the SCK frequency: no margin on the clock. IQ parts have QE = 1 and IM parts have QE = 0: both work, because the program drives IO2 and IO3 high. |Winbond W25Q128JV datasheet, revision F
+|MX25L12833F (Macronix) |128 Mbit, 2.7 to 3.6 V. READ up to 50 MHz. Clock to output 8 ns max at 30 pF (6 ns at 15 pF). CS# deselect time for read 7 ns. 256-byte page, standard 25-series erase commands. |50 MHz is the READ limit: no margin on the clock. Keep the load at the data pin small. |Macronix MX25L12833F datasheet, revision 1.0
+|GD25Q128E (GigaDevice), for example GD25Q128ESIGR |128 Mbit, 2.7 to 3.6 V. READ 0x03 up to 80 MHz. Clock to output 7 ns max. 256-byte page, erase 0x20, 0x52, 0xD8. |The CS# high time (tSHSL) is 20 ns min, the same as the one clock that `flash.s` gives: no margin. Prefer the other two parts, or lengthen the CS# high time in `flash.s`. |GigaDevice GD25Q128E datasheet, revision 1.4
+|===
+
+Any other 3.3 V 25-series flash with 3-byte addresses, a 0x03 limit of 50 MHz or more and a CS# deselect time of 20 ns or less also works.
+Use the descriptor `struct rom_flash_dev` if its page size, erase codes or busy bit differ.
+A flash of 32 MB or more needs 4-byte erase and program commands (see the TRM) and is only readable up to 16 MB through the window.
+
+==== Firmware examples
+
+The boot flash needs no set-up in firmware.
+<<lst-extmem-flash-c>> reads it through the window and calls the ROM services.
+`test_rom_services` (`cocotb/chip_top_tb.py`) runs this code against the flash model: core 0 erases and programs from its SRAM, and a core that runs from the flash reads the data back.
+The rules for these calls are in the TRM: do not execute from the flash while it erases or programs, and keep the data and the stack out of the flash.
+
+[[lst-extmem-flash-c]]
+.Read the flash and use the ROM services (from `ROM_FLASH_C` and `ROM_XIP_C` of `test_rom_services`)
+[source,c]
+----
+#include "rom.h"                       /* with soc_map.h */
+#define XIP ((volatile unsigned char *)FLASH_BASE)
+
+/* A read of the window is a READ 0x03 transaction. */
+uint32_t magic = *(volatile uint32_t *)FLASH_BASE;      /* 0x54434230 */
+uint8_t  first = XIP[0x100F0];
+
+/* Commands through the ROM jump table (descriptor 0: rom_flash_default). */
+int id     = rom_flash_read_id(0);                      /* 0xEF4018: W25Q128JV */
+int status = rom_flash_read_status(0);                  /* bit 0: busy */
+uint32_t id2 = rom_flash_cmd(0x9F, 0, 0, 0, 0, 3, 0, 0);
+
+/* From code in the SRAM, not from the flash: erase 4 KB, program 64 bytes
+   across a 256-byte page boundary. */
+int e = rom_flash_erase(0, 0x10000, 12);                /* 0 or ROM_ETIMEOUT, ROM_EARG */
+int p = rom_flash_program(0, 0x100F0, buf, 0x40);       /* buf in SRAM, GRAM or PSRAM */
+----
+
+The window also serves code: `scripts/mkflash.py` places the code of a core in the flash and sets its entry address (execute in place, `test_boot_park`).
+The core fetches 32-bit words through the bridge.
+
+==== Waveforms
+
+<<fig-extmem-flash-cmd>> and <<fig-extmem-flash-data>> show the first read of the window (0x8000_0040) after the set-up of the boot ROM, sampled from RTL simulation of `psm_mem` with `flash.s` and a flash model that outputs data 6 ns after the falling edge of SCK (`docs/wave/extmem_tb.sv`, scenario `SCEN_FL`).
+The flash read at 0x8000_0040 returns 0xB48F6A45: the bytes 0x45, 0x6A, 0x8F, 0xB4 of the model.
+The bridge sends the request word 0x0000_0400 (SEQ = 0, TYPE = 0, address 0x40) to PSM1.
+`flash.s` then sets CS# low, sends 0x03 on IO0, sends the address, and reads 32 bits on IO1.
+IO2 and IO3 stay high.
+SCK has one pulse for each clock cycle (50 MHz).
+A gap in SCK after the opcode and after the address is the instruction that reloads the output shift register.
+
+[[fig-extmem-flash-cmd]]
+.Flash read at 0x8000_0040: request, CS# low, opcode 0x03 (simulated, `docs/wave/extmem_tb.sv`)
+wavedrom::{wave}/extmem-flash-cmd.json[target=extmem-flash-cmd,format=svg,pdfwidth={wave-scale}]
+
+[[fig-extmem-flash-data]]
+.Flash read at 0x8000_0040: end of the address, data on IO1, response (simulated, `docs/wave/extmem_tb.sv`)
+wavedrom::{wave}/extmem-flash-data.json[target=extmem-flash-data,format=svg,pdfwidth={wave-scale}]
+
+The first read takes 83 clocks from the bus strobe to the acknowledge (the SBUS request frame and the response add to it).
+The next word (0x8000_0044) is sequential: CS# stays low and only the 32 data clocks run.
+It takes 47 clocks.
+
+[[sec-extmem-psram]]
+=== Example system: a PSRAM on PSM0
+
+This example adds a PSRAM to the boot flash system.
+The boot ROM does nothing for it.
+The firmware that runs after the boot loads the program, configures PSM0 and its bridge, and then uses the window 0x8100_0000.
+Everything in this part is what `test_psm_psram` and `test_dma_psram` (`cocotb/chip_top_tb.py`) run.
+
+==== Board connection
+
+[[fig-extmem-psram]]
+.PSRAM on GPIO A30, A31 and B0-B3 (source: `docs/tools/figs/extmem.py`)
+image::{dia}/extmem-psram.drawio.svg[PSRAM connection,pdfwidth={diagram-scale}]
+
+[[tab-extmem-psram-pins]]
+.PSRAM pins (PSM0 pins 0-5)
+[cols="2,1,2,3,6",options="header"]
+|===
+|Pad, PSRAM pin |COB pin |Direction |Level before the PSM runs and when idle |Board requirement
+
+|A30, CE# |39 |Output |Pad pull-up from reset (INIT_PU). PSM0 drives 1 when idle. |10 kOhm pull-up to 3.3 V. The PSRAM needs CE# to follow VDD while VDD rises.
+|A31, CLK |38 |Output |Input (floats) until PSM0 starts, then 0 when idle. |10 kOhm pull-down: the PSRAM wants CLK low during its power-up. 33 ohm series resistor at the chip end. Keep the trace short: the PSRAM load limit is 15 pF.
+|B0, SI or SIO0 |37 |Output for the opcode, address and write data. Input for read data. |No pull-up at reset. After a write the pad keeps the last data nibble, after a read it floats. |No pull-up and no pull-down: the PSRAM wants the data pins low during its power-up.
+|B1, SO or SIO1 |36 |Same as B0. |Same as B0. |Same as B0.
+|B2, SIO2 |35 |Same as B0. |Same as B0. |Same as B0.
+|B3, SIO3 |34 |Same as B0. |Same as B0. |Same as B0.
+|===
+
+Put a 1 uF low-ESR ceramic capacitor at the VDD pin of the PSRAM, and an optional 100 nF capacitor next to it.
+The PSRAM stays in its SPI mode: `psram.s` never sends the enter-quad command 0x35.
+Thus the data pins carry quad data only after the opcode, which is always sent on IO0.
+After the power-up the PSRAM needs 150 us with CLK low and CE# high, and then a reset (0x66, 0x99).
+The boot ROM needs about 80,000 clocks (1.6 ms) before it starts the application, which is longer than 150 us if the PSRAM supply and the chip supply start together.
+
+==== Electrical and timing assumptions
+
+[[tab-extmem-psram-assume]]
+.What the PSRAM path assumes
+[cols="3,3,6",options="header"]
+|===
+|Item |Value |Where it comes from
+
+|Supply and I/O level |3.3 V (2.7 to 3.6 V part) |3.3 V pads. A 1.8 V part (for example APS6404L-SQN, ESP-PSRAM64, IS66WVS8M8FALL) does not work.
+|Mode |SPI mode (QE = 0), mode 0, no QPI |`psram.s` sends no mode command.
+|Read |0xEB: opcode on 1 wire, 24-bit address on 4 wires, 6 wait clocks, data on 4 wires |`rd` in `psram.s`. The PSM releases IO0-IO3 at the first wait clock.
+|Write |0x38: opcode on 1 wire, address and data on 4 wires, 1 to 4 bytes, no wait clocks |`wr` in `psram.s`.
+|SCK frequency |50 MHz |One clock for each bit or nibble, as for the flash. The part must allow 0xEB and 0x38 at 50 MHz and linear bursts.
+|Data delay |Pad delays + PSRAM clock to output time + board delay less than 20 ns |IN_DLY = 1, as for the flash. `docs/wave/extmem_tb.sv` models 5.5 ns.
+|CE# high between accesses |At least 20 ns |One clock (`nop side(cs=1)`). Needs tCPH of 20 ns or less.
+|CE# low time (tCEM) |At most 8 us for the standard temperature grade |The idle loop releases CE# after 100 turns of 2 clocks (4 us, `.define IDLE 100`). Set the bridge CS_MAX so that the run and the idle time fit in tCEM (see below). With CS_MAX = 0 a stream of sequential accesses can keep CE# low for longer than tCEM.
+|Page |1 KB |Set the bridge PAGE = 2: a sequential run stops at each 1 KB boundary, and the next access starts a new command. Required for a part that wraps inside its page. A part with linear bursts also works.
+|Size |8 MB (64 Mbit), address 24 bits |The window is 16 MB: use only 0x8100_0000 to 0x817F_FFFF.
+|Reset |0x66 then 0x99 after power-up |Not sent by `psram.s`: send them as bridge commands.
+|Read ID |0x9F, 2 bytes on IO1 (APS6404L: 0x0D 0x5D) |Bridge command. The APS6404L accepts it only right after the reset commands. The tests use it as a check.
+|===
+
+For a run of sequential accesses, CE# stays low for about CS_MAX + 25 + 2 x IDLE clocks.
+CS_MAX is the maximum age of a run when the next access arrives, and 25 clocks is the last sequential access.
+With IDLE = 100 and CS_MAX = 128 this is about 355 clocks, 7.1 us, which is less than 8 us.
+The largest CS_MAX for tCEM = 8 us is about 180.
+A part with tCEM of 3 or 4 us needs a shorter idle limit (`IDLE` 25 in `psram.s`) and CS_MAX = 48: about 123 clocks, 2.5 us.
+
+==== PSRAM parts
+
+[[tab-extmem-psram-parts]]
+.PSRAM parts (source: the manufacturer datasheet named in the last column)
+[cols="3,6,6,3",options="header"]
+|===
+|Part |Why it matches |Check or difference |Source
+
+|APS6404L-3SQR-SN (AP Memory, SOP-8; -ZR is USON-8) |64 Mbit, 2.7 to 3.6 V. SPI mode after power-up. 0xEB with 6 wait clocks, 0x38 with none, 0x66 and 0x99, 0x9F. Page 1 KB, linear burst across pages up to 84 MHz. tCEM 8 us (standard grade, -40 to 85 degC; 3 us for the extended grade). tCPH 18 ns. Clock to output 5.5 ns max. Power-up 150 us. |This is the part that the models of the repository copy. For the extended grade (APS6404L-3SQRX) tCEM is 3 us: use `IDLE` 25 and CS_MAX = 48. The system load must be 15 pF or less. The APS6404L-SQN is a 1.8 V part: do not use it. |AP Memory APS6404L-3SQR datasheet, revision 2.7
+|IS66WVS8M8FBLL-104NLI (ISSI, 3.0 V, SOIC-8) |64 Mbit, 2.7 to 3.6 V. SPI mode, 0xEB with 6 wait clocks, 0x38 with none. Page 1 KB. Clock to output 7 ns max. |tCEM is 4 us (to 85 degC): use `IDLE` 25 and CS_MAX = 48. The 1 us limit above 85 degC needs smaller values still. Bursts always wrap inside the 1 KB page: PAGE = 2 is required. tCPH is 1 clock (20 ns): no margin. The 32 Mbit IS66WVS4M8BLL is too small for the 8 MB window. |ISSI IS66/67WVS8M8FALL/BLL datasheet, revision 0A1 (preliminary)
+|ESP-PSRAM64H (Espressif) |64 Mbit, 3.3 V, SPI mode, 0xEB with 6 wait clocks, 0x38, tCEM 8 us, page 1 KB, clock to output 6 ns max. |tCPH is 50 ns: `psram.s` gives 20 ns. Add two more clocks with CS# high before CS# goes low in `rd` and `wr` of `psram.s`. The CE# hold time after SCK is 20 ns: the idle loop gives more. |Espressif ESP-PSRAM64 and ESP-PSRAM64H datasheet, version 1.0
+|LY68L6400 (Lyontek), for example LY68L6400SLIT |64 Mbit, 2.7 to 3.6 V, SPI mode, 0xEB with 6 wait clocks, tCEM 8 us, page 1 KB, clock to output 6 ns max. |tCPH is 50 ns: it needs the same change to `psram.s` as the ESP-PSRAM64H. |Lyontek LY68L6400 datasheet, revision 1.2
+|===
+
+[[sec-extmem-psram-fw]]
+==== Firmware steps
+
+Firmware makes the PSRAM usable in these steps.
+The registers are in the TRM (PSM and PSM bridge chapters), the values in <<tab-psm0-psram-ref>>.
+
+. Keep the PSM program in the flash: `psram.s` has 93 words, more than the 0x170 bytes of SRAM of a core.
+  Place the words (little endian) at a flash offset with `scripts/mkflash.py --at`, after the boot records.
+  The tests do this at 0x400 with `psm.asm.assemble` (`src/psm/tools`), and `scripts/psm_header.py fw/psm/psram.s out.h PSM_PSRAM` gives the same words and the `start` label (16).
+. Stop PSM0 (CTRL = 0), then copy the words from the flash window to the PSM0 IMEM at 0x4000_5400.
+. Write EXECCTRL, SHIFTCTRL, PINCTRL, SIDECTRL and SYNC_BYP of PSM0.
+  Leave STREAM at its reset value 0x3: the bridge owns the FIFOs.
+. Set the GPIO ALT bits of the pads: A30, A31 (GPIO A) and B0-B3 (GPIO B).
+. Write CTRL = 1 to start PSM0.
+. Write the bridge CS_MAX (0x4000_600C), then the bridge CTRL (0x4000_6000) with EN, SEQ_EN and PAGE = 2.
+. Reset the PSRAM with the bridge commands 0x66 and 0x99.
+. Read and write the window 0x8100_0000.
+
+[[tab-psm0-psram-ref]]
+.PSM0 and bridge values for the example
+[cols="3,3,6",options="header"]
+|===
+|Register |Value |Meaning
+
+|PSM0 EXECCTRL (+0x20) |0x0010_7F00 |WRAP_BOT 0, WRAP_TOP 127, START 16.
+|PSM0 SHIFTCTRL (+0x24) |0x0100_0003 |OUT_LEFT, IN_LEFT, IN_DLY = 1.
+|PSM0 PINCTRL (+0x28) |0x0031_0862 |OUT_BASE 2, OUT_COUNT 4, IN_BASE 2, SET_BASE 2, SET_COUNT 4.
+|PSM0 SIDECTRL (+0x2C) |0x0230_0001 |Lane 0 = pin 1 (SCK, idle 0), lane 1 = pin 0 (CS#, idle 1).
+|PSM0 SYNC_BYP (+0x54) |0x3C |Bypass the second synchroniser on pins 2-5 (IO0-IO3).
+|GPIO A ALT_SET (+0x8C) |0xC000_0000 |Pads A30 and A31. (The tests write ALT = 0xC000_00FC, which keeps the flash pads.)
+|GPIO B ALT_SET (+0x8C) |0x0000_000F |Pads B0-B3.
+|Bridge CS_MAX (+0x0C) |128 |Run limit, 2.6 us (see above).
+|Bridge CTRL (+0x00) |0xB |EN, SEQ_EN, PAGE = 2 (1 KB).
+|===
+
+<<lst-extmem-psram-setup>> is the set-up code that `test_psm_psram` and `test_dma_psram` run on core 0 (RISC-V assembly, preprocessed by `cpp`).
+It changes only two things: ALT_SET in place of ALT, and the CS_MAX and reset commands of the example.
+`FLASH_OFF` is the flash offset of the program words, and `NWORDS` their number.
+
+[[lst-extmem-psram-setup]]
+.Load and start `psram.s` on PSM0 and enable the bridge (from `psm_psram_setup` of `chip_top_tb.py`)
+[source,riscv]
+----
+#define PSM   0x40005000
+#define BR    0x40006000
+        li      a0, 0x80000000 + FLASH_OFF   # the program words, in the flash
+        li      a1, PSM + 0x400              # PSM0 IMEM
+        li      a2, NWORDS
+copy:   lw      t0, 0(a0)
+        sw      t0, 0(a1)
+        addi    a0, a0, 4
+        addi    a1, a1, 4
+        addi    a2, a2, -1
+        bnez    a2, copy
+        li      a1, PSM
+        li      t0, 0x00107F00               # EXECCTRL: wrap 0-127, START 16
+        sw      t0, 0x20(a1)
+        li      t0, 0x01000003               # SHIFTCTRL: OUT_LEFT, IN_LEFT, IN_DLY 1
+        sw      t0, 0x24(a1)
+        li      t0, 0x00310862               # PINCTRL: IO0-IO3 = pins 2-5
+        sw      t0, 0x28(a1)
+        li      t0, 0x02300001               # SIDECTRL: SCK pin 1, CS# pin 0
+        sw      t0, 0x2C(a1)
+        li      t0, 0x3C                     # SYNC_BYP: IO0-IO3
+        sw      t0, 0x54(a1)
+        li      t0, 1
+        sw      t0, 0x00(a1)                 # CTRL.EN (STREAM: the bridge, reset)
+        li      a1, 0x40003000               # GPIO A: A30, A31 to PSM0
+        li      t0, 0xC0000000
+        sw      t0, 0x8C(a1)                 # ALT_SET
+        li      a1, 0x40004000               # GPIO B: B0-B3 to PSM0
+        li      t0, 0xF
+        sw      t0, 0x8C(a1)                 # ALT_SET
+        li      a1, BR
+        li      t0, 128
+        sw      t0, 0x0C(a1)                 # CS_MAX: tCEM of the part
+        li      t0, 0xB                      # EN, SEQ_EN, PAGE 1 KB
+        sw      t0, 0x00(a1)
+        li      t0, 0x66000000               # reset enable: 8 bits out
+        sw      t0, 0x10(a1)                 # CMD_DATA
+        li      t0, 7                        # NOUT - 1 = 7, NIN = 0
+        sw      t0, 0x14(a1)                 # CMD: the bridge releases CS# after it
+        li      t0, 0x99000000               # reset
+        sw      t0, 0x10(a1)
+        li      t0, 7
+        sw      t0, 0x14(a1)
+----
+
+The tests start `test_psm_psram` with `IDLE` 1023 for their JTAG accesses, which are far apart.
+Real firmware uses `psram.s` as it is (`IDLE` 100).
+The reset commands are checked in `tb/psm_psram_test.py` (`test_command_out_only`) and the bridge CMD format in `test_psm_psram` (read ID).
+
+<<lst-extmem-psram-use>> uses the window.
+A load or store to 0x8100_0000 + A is one quad access of 1 to 4 bytes.
+Consecutive accesses in one direction are sequential: CE# stays low, and only the data phase runs.
+`test_dma_psram` copies 32 words from GRAM to the PSRAM and back with the two DMA channels (the same sequence in assembly).
+
+[[lst-extmem-psram-use]]
+.Use the PSRAM: loads, stores and a DMA copy (registers of `fw/lib/dma.h`; the sequence of `test_dma_psram`)
+[source,c]
+----
+#include <stdint.h>
+#include "dma.h"                       /* with soc_map.h */
+#define PSRAM ((volatile uint32_t *)PSRAM_BASE)
+#define REG(a) (*(volatile uint32_t *)(a))
+
+PSRAM[0x80 / 4] = 0xA5C31E87;          /* quad write 0x38; posted: the bus is free after 2 clocks */
+uint32_t v = PSRAM[0x80 / 4];          /* quad read 0xEB */
+((volatile uint8_t *)PSRAM_BASE)[0x105] = 0xAB;   /* a byte write: one byte lane */
+
+/* DMA channel 0: 32 words from GRAM to PSRAM + 0x800, then wait */
+REG(DMA_CH(0) + DMA_SRC)   = GRAM_BASE;
+REG(DMA_CH(0) + DMA_DST)   = PSRAM_BASE + 0x800;
+REG(DMA_CH(0) + DMA_COUNT) = 32;
+REG(DMA_CH(0) + DMA_CTRL)  = DMA_CTRL_EN | DMA_CTRL_SINC | DMA_CTRL_DINC;
+while (REG(DMA_CH(0) + DMA_STATUS) & DMA_STATUS_BUSY)
+    ;
+----
+
+Code can run from the PSRAM too: a core fetches 32-bit words through the bridge (TRM, fetch latency).
+A fetch needs a full access, so it is slow.
+
+==== Waveforms
+
+The quad read is in <<fig-psm-br-read>> and <<fig-psm-br-data>> (the sequential read is in the TRM): opcode 0xEB on IO0, the address on IO0-IO3, 6 wait clocks, and 8 nibbles of data.
+<<fig-extmem-psram-wr-cmd>> and <<fig-extmem-psram-wr-data>> show a write of 0xA5C3_1E87 at 0x8100_0080 with the configuration of <<tab-psm0-psram-ref>>, sampled from RTL simulation against a PSRAM model that outputs data 5.5 ns after the falling edge of SCK (`docs/wave/extmem_tb.sv`, default scenario).
+The bus write is posted: the bridge acknowledges it two clocks after the strobe, when the request word and the data word are in the TX FIFO.
+PSM0 pulls the request word, sets CS# low, sends 0x38 on IO0, and sends the 6 address nibbles on IO0-IO3.
+It pulls the data word (the bytes in address order, so 0x871E_C3A5) and sends 8 nibbles, the low byte (0x87) first.
+CS# stays low after the write (idle loop), so a write of the next address needs only the data phase.
+
+[[fig-extmem-psram-wr-cmd]]
+.PSRAM write at 0x8100_0080: request, CS# low, opcode 0x38 (simulated, `docs/wave/extmem_tb.sv`)
+wavedrom::{wave}/extmem-psram-wr-cmd.json[target=extmem-psram-wr-cmd,format=svg,pdfwidth={wave-scale}]
+
+[[fig-extmem-psram-wr-data]]
+.PSRAM write at 0x8100_0080: address nibbles and write data (simulated, `docs/wave/extmem_tb.sv`)
+wavedrom::{wave}/extmem-psram-wr-data.json[target=extmem-psram-wr-data,format=svg,pdfwidth={wave-scale}]
+
+The read of the same word that follows takes 48 clocks (the direction changed: a full command).
+
+=== Test
+
+* `make waves` runs `docs/wave/extmem_tb.sv` (both scenarios, each with two checks of the data) and samples the four timing diagrams of this section.
+* cocotb `test_flash_mem`, `test_boot`, `test_rom_services`: the flash window, the boot records and the ROM flash services against a W25Q128JV model.
+* cocotb `test_psm_psram`, `test_dma_psram`: the PSRAM example against an APS6404L model.

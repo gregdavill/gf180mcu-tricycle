@@ -1,0 +1,109 @@
+[[sec-spi]]
+== SPI master
+
+=== Architecture
+
+The SPI master (`src/spi/spi.sv`) is an SBUS target (<<tab-sbus-assign>>).
+It sends and receives 8-bit transfers, MSB first, in SPI modes 0-3.
+It has one chip select (CS#).
+An integer divider sets the SCK frequency.
+The SPI master has one transmit byte and one receive byte. It has no FIFOs.
+
+The SPI master is bit-serial, like the UART.
+Write data bits go into their register bits as the frame arrives.
+
+<<fig-spi-block>> shows the structure.
+The transfer engine counts the half periods of SCK and the SCK edges.
+At each launch edge, the TX shift register moves one bit to the left: MOSI is bit 7 of the shift register.
+A delay of two flops makes the capture strobe that shifts MISO into the RX register.
+
+[[fig-spi-block]]
+.SPI master block diagram
+image::{dia}/spi.drawio.svg[SPI master block diagram,pdfwidth={diagram-scale}]
+
+=== Interfaces
+
+[[tab-spi-if]]
+.SPI interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS port |in/out |Data width 8 bits.
+|`sck` |out |Serial clock. GPIO ALT pin (<<tab-pin-functions>>).
+|`mosi` |out |Data out. GPIO ALT pin.
+|`miso` |in |Data in. GPIO ALT pin.
+|`cs_n` |out |Chip select, active low. GPIO ALT pin.
+|`irq` |out |CTRL.IE AND STAT.DONE. CLIC source in <<tab-irq-sources>>.
+|`busy` |out |STAT.BUSY. The inverse is DMA trigger 3.
+|===
+
+=== Registers
+
+include::../../common/regs/spi.adoc[]
+
+=== Behaviour
+
+==== Transfer
+
+A write to DATA starts a transfer when STAT.BUSY = 0.
+A write while BUSY = 1 is lost.
+A transfer has 16 SCK edges, one for each half period.
+CTRL.CPOL sets the idle level of SCK.
+With CTRL.CPHA = 0, the master puts out the first bit before the first edge, and samples on the leading edges.
+With CPHA = 1, the master puts out each bit on a leading edge, and samples on the trailing edges.
+At the end of the transfer, BUSY changes to 0 and DONE changes to 1.
+DATA then contains the received byte.
+
+<<fig-spi-xfer>> shows a transfer in mode 0.
+The edge counter `n` counts the SCK edges (0 to 15). One more count (16) ends the transfer.
+`launch` is 1 in the clock before each launch edge: the shift register then moves to the next bit.
+The `capture` strobe comes two clocks after each launch edge, and shifts MISO into DATA.
+<<fig-spi-modes>> shows the four modes at the highest SCK frequency.
+
+[[fig-spi-xfer]]
+.SPI transfer in mode 0 with AUTOCS: 0xA5 out, 0x3C in, DIV = 1; the middle edges are cut. The slave has an 8 ns output delay (sampled from RTL simulation, `docs/wave/spi_tb.sv`)
+wavedrom::{wave}/spi-xfer.json[target=spi-xfer,format=svg,pdfwidth={wave-scale}]
+
+[[fig-spi-modes]]
+.SPI modes 0 to 3 with AUTOCS and DIV = 0 (SCK = clk / 2): 0xA5 out, 0x3C in; the middle edges are cut. `cs_n`, `sck` and `mosi` at the block outputs, MISO at the pin (sampled from RTL simulation, `docs/wave/spi_tb.sv`)
+wavedrom::{wave}/spi-modes.json[target=spi-modes,format=svg,pdfwidth={wave-scale}]
+
+==== SCK divider
+
+DIV[7:0] gives the SCK half period: SCK = f~clk~ / (2 x (DIV + 1)).
+DIV = 0 gives f~clk~ / 2 (25 MHz at 50 MHz).
+The reset value 0x18 gives 1 MHz at 50 MHz.
+
+==== Pad timing
+
+SCK, MOSI and CS# go through the io_cell output flops.
+MISO goes through the io_cell input flop.
+The master captures a received bit two clocks after the next launch edge (for the last bit with CPHA = 1: two clocks after the end of the transfer).
+This compensates for the two flops.
+Thus the slave data has one SCK period to arrive at the pin, less the output pad delay, the slave output delay and the input pad delay.
+
+At DIV = 0 (50 MHz clock), this time is 40 ns.
+At DIV = 1, it is 80 ns.
+Use DIV = 0 only when the sum of the pad delays, the slave clock-to-output time and the board delay is less than 40 ns.
+Otherwise use DIV = 1 or more.
+The unit test passes with a 25 ns slave output delay at DIV = 0.
+Its hold time is the output pad delay: the master captures before the next SCK edge reaches the pin.
+
+==== Chip select
+
+CS# is low when CTRL.CS = 1, or when CTRL.AUTOCS = 1 and a transfer is in progress.
+With AUTOCS, CS# changes to low half an SCK period before the first edge.
+CS# changes back to high when the last bit is captured: half an SCK period plus 1 clock (CPHA = 0, DIV = 1 or more), plus 2 clocks (CPHA = 0, DIV = 0) or plus 3 clocks (CPHA = 1) after the last edge (<<fig-spi-modes>>).
+Use CTRL.CS for transactions longer than one byte.
+
+=== Clocks and resets
+
+The SPI master uses the core clock.
+The chip reset sets the registers to their reset values (<<tab-spi-map>>).
+SCK is then low, MOSI is low and CS# is high.
+
+=== Test
+
+* `make test-spi`: the SPI master behind an SBUS port, with a slave model behind modelled pad flops and delays (`tb/spi_tb.sv`). Modes 0-3 at DIV 0, 1 and 4, the SCK period, AUTOCS and software CS, a lost write, DONE and the interrupt.
+* cocotb `test_spi`: firmware on core 0 against a slave model on the pads. Modes 0 and 3 with AUTOCS, full duplex, and CLIC source in <<tab-irq-sources>>.

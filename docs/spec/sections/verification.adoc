@@ -1,0 +1,94 @@
+[[sec-verification]]
+== Verification
+
+=== Chip-level tests (cocotb)
+
+`make sim` runs `cocotb/chip_top_tb.py` on the RTL with Icarus Verilog.
+`make sim-gl` runs the same tests on the powered gate-level netlist in `final/`.
+The tests use `cocotb/jtag.py` (JTAG, cJTAG and debug drivers) and `cocotb/mbist.py` (IEEE 1500 driver).
+In RTL simulation, most debug tests drive the TAP directly and force the cJTAG bridge outputs. `test_cjtag` tests the bridge on the pads.
+
+[[tab-cocotb-tests]]
+.cocotb tests
+[cols="3,7",options="header"]
+|===
+|Test |Function
+
+|`test_boot` |Boot of all cores from flash (<<sec-boot>>, Test)
+|`test_blank_flash` |Boot with a blank flash (<<sec-boot>>, Test)
+|`test_flash_fault` |Boot with no flash answer (<<sec-boot>>, Test)
+|`test_boot_park` |Execute in place, held core (<<sec-boot>>, Test)
+|`test_core0_hold` |Core hold, COREMEM reload (<<sec-boot>>, Test)
+|`test_debug` |Debug module functions (<<sec-debug>>, Test)
+|`test_flash_mem` |Flash memory window (<<sec-psm>>, Test)
+|`test_psm_psram` |PSRAM through PSM0 (<<sec-psm>>, Test)
+|`test_timer` |Timer PWM and capture registers (<<sec-timer>>, Test)
+|`test_gpio_b` |GPIO B outputs and inputs (<<sec-gpio>>, Test)
+|`test_gram` |GRAM accesses and timing (<<sec-gram>>, Test)
+|`test_clic` |Interrupts into SERV (<<sec-clic>>, Test)
+|`test_csr` |`mhartid` of each core, `misa`, `mvendorid`, `marchid`, `mimpid`, the counter addresses, `mip`.MTIP and `mie` read back.
+|`test_fetch` |Fetch from GRAM and flash, compressed and misaligned 32-bit instructions, instruction access faults (mcause 1), debug with the PC outside the SRAM, fetch times.
+|`test_mailbox` |Messages and doorbells (<<sec-mailbox>>, Test)
+|`test_uart` |UART TX, RX and echo (<<sec-uart>>, Test)
+|`test_spi` |SPI master transfers (<<sec-spi>>, Test)
+|`test_i2c` |I2C master transfers (<<sec-i2c>>, Test)
+|`test_dma` |DMA copies, pacing, errors (<<sec-dma>>, Test)
+|`test_dma_psram` |DMA to and from PSRAM (<<sec-dma>>, Test)
+|`test_timebase` |Timebase and TIMECMP interrupt (<<sec-timer>>, Test)
+|`test_illegal` |`mul`, `divu` and `remu` trap (mcause 2). `wfi` is a no-operation.
+|`test_rom_m_emul` |rv32imc code from SRAM and flash (XIP): the ROM trap handler emulates every M instruction, with edge cases; emulation cost.
+|`test_rom_services` |The ROM services from C through `fw/link/rom_syms.ld`: header, multiply and divide, memcpy, memset, UART, SPI flash read ID, erase, program across a page, error codes, XIP afterwards.
+|`test_watchdog` |Watchdog and reset cause (<<sec-wdt>>, Test)
+|`test_psm_fault` |Bridge faults and recovery (<<sec-psm>>, Test)
+|`test_psm` |PSM program, pins, FIFO, IRQ (<<sec-psm>>, Test)
+|`test_debug_blank` |Load held cores over JTAG (<<sec-boot>>, Test)
+|`test_openocd` |OpenOCD and GDB (<<sec-debug>>, Test)
+|`test_cjtag` |cJTAG port (<<sec-debug>>, Test)
+|`test_mbist` |MBIST over JTAG (<<sec-dft>>, Test)
+|===
+
+=== Gate-level simulation
+
+`make sim-gl` simulates the signed-off powered netlist `final/pnl/chip_top.pnl.v` with Icarus Verilog.
+The netlist is simulated with the standard cell models, the `gf180mcu_ocd_io` pad models, and the SRAM and ROM macro models.
+The macro models take the `vdd`/`vss` pins with `USE_POWER_PINS`.
+Without other settings, `make sim-gl` runs the `GL_TESTS` subset of the tests: `test_boot`, `test_debug`, `test_uart`, `test_gram`, `test_spi`, `test_dma`, `test_mbist` and `test_psm_psram`.
+`COCOTB_TEST_FILTER` selects other tests.
+The build takes about 10 s. The simulation runs about 4 to 5 times slower than RTL simulation.
+Waveforms are off unless `WAVES=1` is set. `SIM_BUILD` selects the build directory, so that several runs can go side by side.
+
+The netlist is flat. The RTL hierarchy survives only in escaped net names, with one net for each bit.
+Tests reach internal signals through `net()`. For example, SYSCTL BOOT.BOOTED is read for `boot_wait`.
+Probes of core buses that synthesis renamed are RTL-only: the fetch and access latency logs.
+At gate level, `test_psm_psram` counts the instructions executed from the PSRAM instead of measuring the fetch latency.
+`NUM_PROC_CORES` and `WDT_PRE_BITS` apply only to RTL simulation. The netlist has three cores and the 2^16 watchdog prescaler, so the watchdog tests are not in the subset.
+
+Flops without a reset start at a value chosen by `GL_INITREG`: `random` (the default, with a fixed seed), `0`, `1` or `x`.
+These flops include the SERV datapath, the debug module's datapath and the io_cell DDR flops.
+With `x`, the netlist's gates keep X values that the RTL `if` and `case` statements would overwrite.
+One example is the debug module's `b_byte` and `b_ph`, which an abstract register read loads in X_WAIT.
+In that case every GPR read over JTAG returns 0.
+Silicon powers up with 0s and 1s, and the results do not depend on the `GL_INITREG` choice.
+The bus models wait for the reset pad to be released, because pads may drive random values before the reset.
+There is no SDF-annotated run: the standard cell models have no `specify` blocks.
+
+=== Block-level tests
+
+[[tab-unit-tests]]
+.Block-level tests (Makefile)
+[cols="3,7",options="header"]
+|===
+|Target |Function
+
+|`make test-sbus` |Crossbar scoreboard (<<sec-sbus>>, Test)
+|`make test-timer` |Timer unit (<<sec-timer>>, Test)
+|`make test-gpio` |GPIO unit (<<sec-gpio>>, Test)
+|`make test-mailbox` |MAILBOX unit (<<sec-mailbox>>, Test)
+|`make test-uart` |UART unit (<<sec-uart>>, Test)
+|`make test-spi` |SPI master unit (<<sec-spi>>, Test)
+|`make test-i2c` |I2C master unit (<<sec-i2c>>, Test)
+|`make test-dma` |DMA unit (<<sec-dma>>, Test)
+|`make test-iob` |I/O cell (<<sec-io>>, Test)
+|`make test-psm-flash` |PSM flash program (<<sec-psm>>, Test)
+|`make test-psm-psram` |PSM PSRAM program (<<sec-psm>>, Test)
+|===

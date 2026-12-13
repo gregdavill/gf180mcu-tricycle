@@ -1,0 +1,70 @@
+[[sec-clocks]]
+== Clocks and resets
+
+=== Clocks
+
+[[tab-clocks]]
+.Clock domains
+[cols="2,3,3,5",options="header"]
+|===
+|Clock |Source |Constraint (chip_top.sdc) |Logic
+
+|clk |`clk_PAD` through the `in_s` pad, defined at `clk_pad/Y` |20 ns (50 MHz), `CLOCK_PERIOD` in config.yaml |Cores, SRAMs, ROM, SBUS, all peripherals, PSMs, debug module, MBIST engines, io_cells.
+|TCK |TCKC, gated by the cJTAG bridge |TCKC: 100 ns (10 MHz) |JTAG TAP, DTM, IEEE 1500 wrapper registers (WRCK = TCK).
+|TCKC |Pad 52 |100 ns |cJTAG bridge.
+|qspi0_sck, qspi1_sck |Generated clocks on the SCK pads (pads 3 and 31) |clk inverted, propagated |SDC only: timing of the SPI device pads.
+|===
+
+The chip has no PLL and no clock divider.
+The PSM clock is the core clock. CLKCTRL.DIV makes the PSM tick slower.
+
+<<fig-clocks-tree>> shows the clock and reset tree.
+
+[[fig-clocks-tree]]
+.Clock and reset tree
+image::{dia}/clk-rst-tree.drawio.svg[Clock and reset tree,pdfwidth={diagram-scale}]
+
+==== Clock domain crossings
+
+* DMI: TCK to clk with a toggle handshake (<<sec-debug-dtm>>).
+* MBIST: synchronisers in the harness (<<sec-dft>>). Status is captured into TCK directly; the fields are static when READY is set.
+* GPIO and timer inputs: the io_cell input flop is the first stage. The GPIO scan flop or the timer input flop is the second stage (<<sec-gpio>>).
+
+=== Resets
+
+[[tab-resets]]
+.Reset signals (src/chip_core.sv)
+[cols="2,4,6",options="header"]
+|===
+|Reset |Source |Resets
+
+|`rst_n` |`rst_n_PAD` (active low, no pull) |The reset synchroniser and the cJTAG bridge (asynchronous).
+|`rst_n_por` |Two-flop synchroniser of `rst_n`: asynchronous assert, synchronous release |The debug module, SYSCTL RSTCAUSE and the watchdog reset pulse.
+|`rst_n_sync` |One flop after `rst_n_por`. Also low while the debugger sets `ndmreset` and while the watchdog requests a reset (16 clocks, <<sec-wdt>>). |All other core-clock logic: cores, SBUS, peripherals, PSMs, GRAM, io_cells.
+|`trst_n` |cJTAG bridge |JTAG TAP and DTM. Low from the chip reset until the bridge goes online, and after a reset escape.
+|`core_rst` |Per core wrapper |SERV. See <<sec-processor>>.
+|===
+
+<<fig-clocks-reset-seq>> shows the release of the chip reset, sampled from the RTL of `chip_core`.
+The `rst_n` pad goes high between two clock edges.
+The first flop of the synchroniser goes high at the next rising edge, and `rst_n_por` one clock later.
+`rst_n_sync` follows one clock after `rst_n_por`.
+The core reset register of core 0 releases at the next edge, because SYSCTL RUN bit 0 is 1.
+Core 0 then requests its first fetch from the boot ROM at 0x4000_0000.
+Core 1 stays in reset.
+The reset is released 4 clocks after the rising edge of `rst_n`. The assertion is asynchronous.
+
+[[fig-clocks-reset-seq]]
+.Reset release sequence (sampled)
+wavedrom::{wave}/rst-seq.json[target=rst-seq,format=svg,pdfwidth={wave-scale}]
+
+After the chip reset:
+
+* core 0 runs from the boot ROM at 0x4000_0000 and cores 1 and 2 are held (SYSCTL RUN is 0x1, BOOTED is 0),
+* the watchdog is off,
+* all GPIO pins are inputs, except the boot flash pins in ALT mode (<<tab-gpio-params>>),
+* the PSMs are disabled,
+* the TAP is in Test-Logic-Reset and the cJTAG bridge is offline,
+* all MBIST harnesses are in functional mode.
+
+The reset input has no pull-up or pull-down. The board must drive it.

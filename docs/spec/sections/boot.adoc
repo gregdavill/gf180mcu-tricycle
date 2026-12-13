@@ -1,0 +1,185 @@
+[[sec-boot]]
+== Boot
+
+[[sec-boot-rom]]
+=== Boot ROM
+
+The boot ROM (`src/core/rom_sbus.sv`) is an SBUS target (<<tab-sbus-assign>>).
+All cores share it.
+It contains a c4m-flexmem via1 NOR mask ROM, 2048 x 8 bits (`ip/ROM_2048x8`), in an MBIST ROM harness (`src/core/boot_rom.sv`).
+
+A word read is four byte reads of the macro on consecutive clock edges.
+The byte select has no effect: the ROM always returns the full word.
+The acknowledge comes five clocks after the frame.
+A write is acknowledged and has no effect.
+A fetch of one word from the ROM takes 59 to 60 clocks without contention (measured: mean 60.4 clocks during the boot).
+
+`make boot-rom` builds the image from `fw/boot/boot.S`, `fw/boot/rom_rt.S` and `fw/lib/muldiv.S` (`-march=rv32ic_zicsr -Os`, linked at 0x4000_0000 by `fw/boot/link.ld`).
+It patches the vias into the macro layout and writes the expected MBIST signature into `boot_rom.sv`.
+The image uses 2000 of the 2048 bytes:
+
+* 0x000-0x283: the boot program, with the PSM1 flash program and configuration.
+* 0x284-0x763: ROM services: the trap handler with M-extension emulation, `memcpy`, `memset`, SPI flash commands, erase and program, UART character I/O, and the multiply and divide routines.
+* 0x78C-0x79F: the default flash device descriptor.
+* 0x7A0-0x7F7: the ROM header (magic 0x4D4F_5254, version and entry count) and the jump table (20 entries, one `j` each).
+
+`fw/lib/rom.h` and `fw/link/rom_syms.ld` (written by `make boot-rom`) give programs the entries. The TRM describes the services.
+
+<<fig-boot-rom-layout>> shows the ROM contents and the jump table.
+The linker script puts the section `.romtab` (the flash descriptor, the header and the jump table) at the fixed offset 0x78C. The code must end below it.
+
+[[fig-boot-rom-layout]]
+.Boot ROM contents (offsets from 0x4000_0000)
+image::{dia}/rom-layout.drawio.svg[ROM layout,pdfwidth={diagram-scale}]
+
+=== Boot sequence
+
+All cores reset to 0x4000_0000.
+Only core 0 starts. Cores 1 and 2 stay in reset (<<sec-sysctl>>).
+The boot program sets `mtvec` to the trap handler (`trap` in `fw/boot/rom_rt.S`) and reads `mhartid`.
+The trap handler emulates the M-extension instructions (illegal-instruction trap, OP opcode, funct7 = 1) and sends all other traps to the park routine.
+
+<<fig-boot-flow>> shows the boot program.
+
+[[fig-boot-flow]]
+.Boot program (fw/boot/boot.S)
+image::{dia}/boot-flow.drawio.svg[Boot flow,pdfwidth={diagram-scale}]
+
+Cores 1 and 2, and core 0 when SYSCTL BOOT.BOOTED = 1, jump to MSG[`mhartid`] at once (the entry routine).
+Core 0 with BOOTED = 0 (the first boot after a chip reset) does these steps:
+
+. Set `mtvec` to the blank routine.
+. Call `rom_flash_init`: copy the PSM1 program (`fw/psm/flash.s`, assembled into the ROM by `scripts/psm_header.py`) into PSM1 IMEM at 0x4000_7400, and write the PSM1 configuration table (<<tab-boot-psm1-cfg>>).
+. Read word 0 of the flash at 0x8000_0000.
+  If it is not the magic 0x5443_4230 ("TCB0"), go to the blank routine.
+. Read word 1 (record count, bits [7:0]) and word 2 (run mask).
+. For each record:
+.. Read the header word.
+.. If bit 23 is 1, read the next word (the entry address). Else the entry address is 0.
+.. Write the entry address to MAILBOX MSG[core].
+.. If the core is 0, copy the data words to its own SRAM from address 0.
+   Else copy them through COREMEM (<<sec-sysctl>>).
+. Set `mtvec` to the trap handler.
+. Write 1 to SYSCTL BOOT: set BOOTED.
+. Write the run mask to SYSCTL RUN: bit n releases core n. The boot ROM clears the bits of cores that do not exist (SYSCTL INFO). The run mask is in <<tab-flash-format>>.
+. If run mask bit 0 is 1, jump to MSG[0]. Else go to the blank routine (core 0 is held, or the mask was 0).
+
+The released cores start at 0x4000_0000 and go to the entry routine: MSG[n] is their entry address.
+
+==== Park routine
+
+The park routine is the target of a trap that is not an M instruction.
+It writes 1 << `mhartid` to SYSCTL RUN_CLR: the core holds itself.
+A later release (RUN_SET) starts the core at MSG[n].
+If the core is the only one that runs, SYSCTL does not hold it and the routine waits in a loop.
+
+Thus a core that is outside the run mask stays held.
+Another core or a debugger can start it later: write the entry address to MSG[n], then write 1 << n to SYSCTL RUN_SET.
+The boot ROM does not use the MAILBOX doorbells.
+
+==== Blank flash and faults
+
+The blank routine is a loop. Cores 1 and 2 stay held.
+Thus with a blank flash (no magic), core 0 waits in the ROM for a debugger.
+
+A flash fault (for example, no response from PSM1) gives an access fault on the flash read.
+The trap goes to the blank routine through `mtvec`.
+Thus the boot ROM never stays in a trap loop.
+
+With a blank flash, PSM1 releases CS# after its idle limit.
+
+<<sec-extmem>> gives the external hardware that the boot flash needs.
+
+[[tab-boot-psm1-cfg]]
+.PSM1 configuration written by the boot ROM (fw/boot/boot.S)
+[cols="3,3,6",options="header"]
+|===
+|Register |Value |Meaning
+
+|PSM1 EXECCTRL (+0x20) |0x0010_7F00 |WRAP_BOT 0, WRAP_TOP 127, START 16 (the `start` label of flash.s).
+|PSM1 SHIFTCTRL (+0x24) |0x0100_0003 |OUT_LEFT, IN_LEFT, IN_DLY = 1, WIDE = 0 (8 bits).
+|PSM1 PINCTRL (+0x28) |0x0031_0C62 |OUT_BASE 2, OUT_COUNT 4, IN_BASE 3, SET_BASE 2, SET_COUNT 4.
+|PSM1 SIDECTRL (+0x2C) |0x0230_0001 |Lane 0 = pin 1 (SCK, idle 0). Lane 1 = pin 0 (CS#, idle 1). Lanes 0 and 1 on.
+|PSM1 SYNC_BYP (+0x54) |0x3C |Input synchroniser bypass on pins 2-5.
+|PSM1 STREAM (+0x5C) |0x3 |TX_SRC, RX_SNK: the bridge owns both FIFOs (also after firmware gave them to the bus).
+|PSM1 CTRL (+0x00) |0x1 |EN.
+|Bridge STATUS (0x4000_8004) |0x1 |Clears the TIMEOUT flag (for `rom_flash_init` after a fault).
+|Bridge CTRL (0x4000_8000) |0x3 |EN, SEQ_EN.
+|===
+
+=== Flash image format
+
+The flash image is a sequence of little-endian 32-bit words at flash address 0.
+
+[[tab-flash-format]]
+.Boot flash image (fw/boot/boot.S, scripts/mkflash.py)
+[cols="2,3,7",options="header"]
+|===
+|Word |Field |Meaning
+
+|0 |MAGIC |0x5443_4230 ("TCB0").
+|1 |[7:0] COUNT |Number of records. The boot ROM ignores bits [31:8]. mkflash.py writes the count as a full word.
+|2 |RUN |Run mask, written to SYSCTL RUN. Bit n = 1 (n > 0): release core n. Bit 0 = 1: core 0 jumps to MSG[0]; bit 0 = 0: core 0 holds itself.
+|3 |Record header |[31:24] core number. [23] ENTRY: an entry address follows. [15:0] length in bytes (a multiple of 4, 0 is permitted). Other bits are 0.
+|4 |Entry address |Only if ENTRY = 1. Goes into MAILBOX MSG[core]. Without it, MSG[core] = 0.
+|... |Record data |length / 4 words, loaded at SRAM address 0 of the core.
+|... |Next record header |Records follow without gaps.
+|===
+
+<<fig-boot-flash-image>> shows an example image with three records (the TRM example of `mkflash.py`): core 0 runs from its SRAM, core 1 executes in place from flash offset 0x400, and core 2 is loaded but stays held.
+<<fig-boot-header>> shows the record header word.
+
+[[fig-boot-flash-image]]
+.Example flash image and where the boot ROM puts its parts
+image::{dia}/boot-flash-image.drawio.svg[Flash image,pdfwidth={diagram-scale}]
+
+[[fig-boot-header]]
+.Record header word
+[wavedrom, target=reg-boot-header, format=svg, pdfwidth="{wave-scale}"]
+....
+{reg: [
+  {bits: 16, name: 'length (bytes)'},
+  {bits: 7},
+  {bits: 1, name: 'ENTRY'},
+  {bits: 8, name: 'core'}
+], config: {lanes: 2}}
+....
+
+A record with length 0 and an entry address starts a core with code in another memory, for example in the flash (execute in place).
+`mkflash.py` pads each image to a multiple of 4 bytes.
+It rejects an image larger than 0x170 (368) bytes.
+The boot ROM does not check the length.
+Without `--run`, `mkflash.py` sets one run-mask bit for each core that has a record.
+`--at OFFSET=FILE` places other data (for example, code to execute in place) at a flash offset after the records.
+
+=== Boot time
+
+Each boot ROM instruction is an SBUS fetch (<<sec-boot-rom>>).
+Measured in RTL simulation (cocotb `test_boot` and `test_c_runtime`, 3 cores, clocks from the reset release):
+
+[cols="3,2,2",options="header"]
+|===
+|Flash images |All cores released |Core 0 first instruction in its image
+
+|3 × 32 bytes |104,672 (2.1 ms at 50 MHz) |106,314
+|264 + 0 + 32 bytes (core 1 with an entry address only) |155,755 (3.1 ms) |157,397
+|===
+
+About 80,000 clocks of this do not depend on the image sizes: the PSM1 set-up, the flash header and the records.
+Each further image word adds about 1,000 clocks.
+Most of that is the copy loop: one flash read, one COREMEM write and the loop instructions for each word.
+Core 0 starts about 1,640 clocks after the release.
+
+=== Clocks and resets
+
+The boot runs after each chip reset: the pad reset, a watchdog reset and a debugger `ndmreset`.
+
+=== Test
+
+* cocotb `test_boot`: the ROM loads all cores from a flash model. Each core toggles a GPIO B pin. Flash CS# is released.
+* cocotb `test_blank_flash`: with a blank flash, core 0 waits in the ROM, cores 1 and 2 stay held, BOOTED stays 0, CS# is released and nothing else runs.
+* cocotb `test_flash_fault`: the flash bridge gets no answer. The access fault goes to the blank routine, and cores 1 and 2 stay held.
+* cocotb `test_boot_park`: core 1 starts at an entry address in the flash (execute in place). Core 2 is loaded but outside the run mask. It stays held until core 0 releases it (RUN_SET).
+* cocotb `test_core0_hold`: core 0 holds itself at the end of the boot, core 1 rewrites its SRAM and releases it, and core 0 then runs the new code (BOOTED).
+* cocotb `test_debug_blank`: with a blank flash, the debugger loads and starts the cores.
+* cocotb `test_mbist`: the ROM signature agrees with the image (EXP_SIG in `src/core/boot_rom.sv`).

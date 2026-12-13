@@ -1,0 +1,228 @@
+[[sec-i2c]]
+== I2C master
+
+=== Architecture
+
+The I2C master (`src/i2c/i2c.sv`) is an SBUS target (<<tab-sbus-assign>>).
+It has one command register.
+A command is START (or repeated START), a byte write or a byte read, and STOP, in this order.
+Each part is optional.
+The master supports clock stretching and detects lost arbitration.
+It watches the bus for START and STOP from other masters (STAT.BBUSY), and a START waits for a free bus.
+A programmable timeout (CTRL.TOUT) ends a command when a slave holds SCL low too long, or when the bus does not become free.
+
+The pins are open drain.
+The master pulls a line low through the output enable of its pad, and never drives it high.
+The lines need external pull-up resistors.
+The pad pull-ups are too weak for I2C rise times.
+
+The output value of both pads is 0 (`alt_out` = 0), and the I2C output enables drive `alt_dir` (`src/chip_core.sv`), so a line is driven only low.
+The input enable is IE = !OE.
+Whenever the master releases a line (every 1 bit, and before the clock-stretch check) the input buffer is on and the master reads the real pad.
+While the master drives a line low, the pad output Y is PAD & IE = 0, the same as the line: the master sees its own START, and the bus-busy detection (<<sec-i2c-bus-busy>>) works on it.
+The master checks arbitration only on released bits.
+The external pull-ups set the rise time.
+
+The I2C master is bit-serial, like the UART.
+
+<<fig-i2c-block>> shows the structure.
+The command engine does one step at a time: START, BIT (eight data bits and the ACK bit) or STOP.
+Each step has four quarters of an SCL period.
+The engine drives the output enables of the two pads through flops.
+The line levels come back through the input flops of the I/O cells and two synchroniser flops.
+The data shift register holds the byte to write and collects the bits that the master reads.
+
+[[fig-i2c-block]]
+.I2C master block diagram
+image::{dia}/i2c.drawio.svg[I2C master block diagram,pdfwidth={diagram-scale}]
+
+=== Interfaces
+
+[[tab-i2c-if]]
+.I2C interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS port |in/out |Data width 16 bits.
+|`scl_oe` |out |Pull SCL low. GPIO ALT pin output enable (<<tab-pin-functions>>). The output value is always 0.
+|`sda_oe` |out |Pull SDA low. GPIO ALT pin output enable.
+|`scl_i`, `sda_i` |in |Line levels from the io_cell input flops. While the pin of the line is not in ALT mode, the master sees a high line.
+|`irq` |out |CTRL.IE AND STAT.DONE. CLIC source in <<tab-irq-sources>>.
+|`busy` |out |STAT.BUSY. The inverse is DMA trigger 4.
+|===
+
+=== Registers
+
+include::../../common/regs/i2c.adoc[]
+
+=== Behaviour
+
+==== Bit timing
+
+DIV[7:0] gives a quarter of the SCL period: (DIV + 1) clocks.
+Each bit has four quarters, numbered 0 to 3 in the figures:
+
+. SCL low. The master sets SDA at the start of this quarter.
+. SCL released.
+. SCL high. The master samples SDA at the start of this quarter.
+. SCL high. At the end, the master pulls SCL low.
+
+The quarters with SCL released count only while the master sees SCL high.
+Thus a slave that holds SCL low (clock stretching) makes the bit longer.
+A slow rise of SCL also does not make the high time shorter.
+The SCL period is 4 x (DIV + 1) clocks, plus the rise time and about four clocks of loop delay: the output-enable flop of the pad, the input flop of the pad and two synchroniser flops.
+
+[[tab-i2c-div]]
+.DIV values at 50 MHz
+[cols="2,2,4",options="header"]
+|===
+|SCL |DIV |Notes
+
+|100 kHz |0x7C |Reset value.
+|400 kHz |0x1E |
+|===
+
+Use DIV = 4 or more.
+The inputs have three flops (the io_cell input flop and two synchroniser flops), so the master sees each line about three clocks late.
+
+<<fig-i2c-start>> shows a START from an idle bus and the first data bit, with DIV = 1 (a quarter is two clocks).
+The figure shows the output enables of the block (`scl_oe`, `sda_oe`), the bus lines, and SCL as the master sees it.
+In quarter 1, the quarter count waits until the master sees SCL high.
+
+[[fig-i2c-start]]
+.I2C START from an idle bus and data bit D7 of 0xA0 up to its sample point, DIV = 1, ideal pull-ups (sampled from RTL simulation, `docs/wave/i2c_tb.sv`)
+wavedrom::{wave}/i2c-start.json[target=i2c-start,format=svg,pdfwidth={wave-scale}]
+
+==== Clock stretching
+
+A slave can hold SCL low, for example after its ACK bit.
+The master releases SCL at the end of quarter 0.
+While the master sees SCL low in quarter 1 or 2, the quarter count stays at its start value (DIV).
+The high quarters thus start when the slave releases SCL (<<fig-i2c-stretch>>).
+A timeout (CTRL.TOUT) ends the command if the slave holds SCL low too long (<<sec-i2c-timeout>>).
+
+[[fig-i2c-stretch]]
+.I2C clock stretching: the slave holds SCL low after the ACK bit of the previous command; a WRITE (0x12) waits for it, DIV = 1 (sampled from RTL simulation, `docs/wave/i2c_tb.sv`)
+wavedrom::{wave}/i2c-stretch.json[target=i2c-stretch,format=svg,pdfwidth={wave-scale}]
+
+==== Commands
+
+<<fig-i2c-read>> and <<fig-i2c-read2>> show how four commands make a random read from an EEPROM.
+Each command ends with SCL held low (except after STOP), so that software can write the next command.
+
+[[fig-i2c-read]]
+.I2C random read from an EEPROM (address 0x50), part 1: START, the address byte for a write and the memory address a; one time slot for each bit (hand-written)
+[wavedrom, target=i2c-read1, format=svg, pdfwidth="{wave-scale}"]
+....
+{signal: [
+  {name: 'SCL', wave: 'h.nnnnnnnnnnnnnnnnnnl'},
+  {name: 'SDA', wave: '103.......=4.......=1', data: ["0xA0", "A", "address", "A"], phase: -0.25},
+  {},
+  {name: 'CMD write', wave: 'z=.........=........z', data: ["0x03A0", "0x0200+a"]}
+]}
+....
+
+[[fig-i2c-read2]]
+.I2C random read, part 2: repeated START, the address byte for a read, the data byte with NACK, and STOP (hand-written)
+[wavedrom, target=i2c-read2, format=svg, pdfwidth="{wave-scale}"]
+....
+{signal: [
+  {name: 'SCL', wave: 'lnhnnnnnnnnnnnnnnnnnnnh.'},
+  {name: 'SDA', wave: '1.03.......=5.......=01.', data: ["0xA1", "A", "data", "N"], phase: -0.25},
+  {},
+  {name: 'CMD write', wave: 'z=..........=..........z', data: ["0x03A1", "0x1C00"]}
+]}
+....
+
+START from an idle bus: the master first waits for a free bus (<<sec-i2c-bus-busy>>).
+Then SDA low while SCL is high, then SCL low (<<fig-i2c-start>>).
+This takes three quarters.
+START while the master holds the bus (a repeated START) takes four quarters: SDA released, SCL released, SDA low, SCL low (<<fig-i2c-rstart>>).
+After START, STAT.HELD is 1: the master holds SCL low between commands.
+
+[[fig-i2c-rstart]]
+.I2C repeated START from a held bus, up to the start of data bit D7, DIV = 1 (sampled from RTL simulation, `docs/wave/i2c_tb.sv`)
+wavedrom::{wave}/i2c-rstart.json[target=i2c-rstart,format=svg,pdfwidth={wave-scale}]
+
+WRITE sends CMD[7:0], MSB first, then reads the ACK bit of the slave.
+A high ACK bit sets STAT.NACK.
+READ receives a byte, then sends ACK, or NACK if CMD.NACK = 1.
+If CMD has WRITE and READ, WRITE is done.
+
+STOP has four quarters: SDA low, SCL released, then SDA released while SCL is high (at the end of quarter 1).
+HELD changes to 0 at the end of quarter 2, and BUSY changes to 0 at the end of quarter 3.
+Thus the bus is free for at least two quarters before the next command can start.
+<<fig-i2c-stop>> shows the end of a WRITE + STOP command where the slave does not acknowledge: the ACK sample sets NACK, and the STOP follows.
+
+[[fig-i2c-stop]]
+.I2C NACK and STOP (CMD = 0x0A34): from the sample point of the ACK bit (the slave does not acknowledge) to the end of STOP, DIV = 1 (sampled from RTL simulation, `docs/wave/i2c_tb.sv`)
+wavedrom::{wave}/i2c-stop.json[target=i2c-stop,format=svg,pdfwidth={wave-scale}]
+
+A command that has none of START, WRITE, READ and STOP ends at once.
+At the end of each command, BUSY changes to 0 and DONE changes to 1.
+
+==== Arbitration lost
+
+During a WRITE, the master checks SDA at each sample point.
+If SDA is low while the master releases it, another master drives the bus.
+The master then sets STAT.AL, releases SCL and SDA, and ends the command.
+STAT.BBUSY stays 1 until the other master sends its STOP, so the next START waits for it.
+
+[[sec-i2c-bus-busy]]
+==== Bus busy
+
+The master detects START and STOP conditions on the bus from the synchronised lines: SDA falls or rises while SCL is high (in two successive samples).
+A START sets STAT.BBUSY and a STOP clears it, from any master, the own ones included.
+A write of 1 to STAT.BBUSY clears it, for a bus that another master left without a STOP.
+
+A command with START, while the master does not hold the bus (HELD = 0), first waits for a free bus:
+
+* BBUSY = 0, SCL high and SDA high, for four quarter periods (one SCL period).
+* A START on the bus or a low line restarts the wait.
+* BUSY = 1 during the wait, and the master releases both lines.
+
+Four quarter periods are 10 µs at 100 kHz and 2.5 µs at 400 kHz, more than the bus free time t~BUF~ of the I2C specification (4.7 µs and 1.3 µs).
+The master then sends START from SCL released, as before.
+A repeated START (HELD = 1) does not wait.
+
+Two masters that start in the same quarter period both send START. The arbitration on the address bits then decides.
+
+[[sec-i2c-timeout]]
+==== Timeout
+
+CTRL.TOUT [15:8] sets a timeout in units of 64 quarter periods (16 SCL periods); 0 turns it off.
+The reset value 0xA0 gives 25.6 ms at 100 kHz (the SMBus clock-low timeout is 25-35 ms) and 6.3 ms at 400 kHz.
+
+The timeout counts quarter periods while the master waits:
+
+* clock stretching: the master released SCL (quarters 1 and 2 of a bit, a START or a STOP) and sees it low;
+* a START waiting for a free bus, while SCL does not change. An SCL edge restarts the count, so a transfer of another master does not time out.
+
+When the count reaches TOUT x 64, the master sets STAT.TO and DONE, clears BUSY and HELD, and releases SCL and SDA.
+The command ends there.
+One case is not an error: a START that waits while BBUSY = 1 with both lines high for the whole timeout (a master that left without a STOP).
+The master then clears BBUSY and goes on with the START.
+
+The quarter counter is the prescaler of the 14-bit timeout counter: during a wait it wraps every DIV + 1 clocks.
+When the wait ends, the quarter counter starts again from DIV, so the quarter after a stretch has its full length.
+
+==== Other parts of the I2C specification
+
+* 10-bit addresses: software sends the two address bytes (11110 A9 A8 R/W, then A7-A0) as two WRITE commands, and a repeated START with 11110 A9 A8 1 for a read. No hardware is needed.
+* General call and START byte: software, with the same commands.
+* Bus clear (a slave that holds SDA low): the master releases its lines after TO, but cannot clock the slave free by itself. Software switches the two I2C pins to GPIO (open drain through DIR) and sends up to nine SCL pulses, then a STOP.
+* Arbitration is checked on WRITE data bits only, not on START, STOP or the ACK bit of a READ.
+* The inputs have no 50 ns spike filter (fast mode). The synchroniser samples every 20 ns.
+* No high-speed mode and no slave mode.
+
+=== Clocks and resets
+
+The I2C master uses the core clock.
+The chip reset sets the registers to their reset values (<<tab-i2c-map>>).
+Both lines are then released.
+
+=== Test
+
+* `make test-i2c`: the I2C master behind an SBUS port, with an EEPROM model (address 0x50) and pull-ups (`tb/i2c_tb.sv`). Byte writes, a random read and a sequential read with repeated START, NACK, long clock stretching, the SCL period at 100 kHz and 400 kHz, arbitration lost and the interrupt. Bus busy: another master's START and STOP set and clear BBUSY, a START waits for the STOP and then at least four quarter periods, a repeated START does not wait, BBUSY write 1 to clear. A bus left without a STOP: the waiting START frees it after TOUT, without TO. Timeouts: a slave that holds SCL low (TO, DONE, lines released), SCL stuck low while a START waits (TO, no START on the bus), TOUT = 0 (no timeout).
+* cocotb `test_i2c`: firmware on core 0 against an EEPROM model with clock stretching on the I2C pads. Writes, a read with repeated START and NACK, a NACK from an absent address, and BBUSY through the pads (1 while the master holds the bus, 0 after the last STOP).

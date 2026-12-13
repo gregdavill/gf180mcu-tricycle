@@ -1,0 +1,131 @@
+[[sec-sysctl]]
+== System control (SYSCTL and COREMEM)
+
+=== Architecture
+
+Two small peripherals control the cores (`src/sysctl/`):
+
+* SYSCTL (`sysctl.sv`) is an SBUS target (<<tab-sbus-assign>>): core run control, the core count, the watchdog and the reset cause (<<sec-wdt>>).
+* COREMEM (`coremem.sv`) is an SBUS target: a 4 KB byte window into the SRAM of each held core.
+
+The boot ROM holds cores 1 and 2 through SYSCTL and loads them through COREMEM.
+It then releases them through SYSCTL.
+
+<<fig-sysctl-block>> shows the run control of SYSCTL.
+The data bits of a RUN, RUN_SET or RUN_CLR write collect in `run_wr` as the frame arrives.
+At the access strobe, one clock edge loads the result into RUN (`core_run`).
+Each core wrapper (`proc_wrapper`) has a reset flop. It holds the core in reset only when the bus master of the core is idle, and gives `core_held` back to SYSCTL (HELD) and to COREMEM.
+
+[[fig-sysctl-block]]
+.SYSCTL run control and the core reset flops
+image::{dia}/sysctl-block.drawio.svg[SYSCTL block diagram,pdfwidth={diagram-scale}]
+
+=== Parameters
+
+[[tab-sysctl-params]]
+.SYSCTL and COREMEM parameters
+[cols="2,2,6",options="header"]
+|===
+|Parameter |Value |Function
+
+|`NUM_CORES` |3 |Number of cores. SYSCTL INFO reads this value.
+|`PRE_BITS` |16 |Watchdog tick: one tick every 2^PRE_BITS^ clocks.
+|`MEMSIZE` |512 |SRAM bytes in each core. COREMEM gives each core a 0x200-byte slot.
+|===
+
+=== Interfaces
+
+[[tab-sysctl-if]]
+.SYSCTL and COREMEM interfaces
+[cols="2,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|SBUS ports |in/out |Register windows of SYSCTL and COREMEM (<<tab-sbus-assign>>).
+|`core_run[2:0]` |SYSCTL out |1 releases a core. 0 holds it in reset.
+|`core_held[2:0]` |SYSCTL and COREMEM in |The core is in reset (from the core wrappers).
+|`rst_n_por`, `halted`, `ndmreset` |SYSCTL in |Pad reset, any hart halted, debug module reset. For the watchdog.
+|`irq_wdt`, `wdt_rst` |SYSCTL out |Watchdog early warning (<<tab-irq-sources>>) and reset request.
+|`cm_sel`, `cm_we`, `cm_adr`, `cm_wdat` |COREMEM out |Byte port to the core SRAMs.
+|`cm_rdat` |COREMEM in |Read data of each core SRAM.
+|`hold` |COREMEM in |The debug module uses the byte port. COREMEM waits.
+|===
+
+=== Behaviour
+
+==== SYSCTL run control
+
+RUN bit k releases core k (1) or holds it in reset (0). Any core can be held, core 0 too.
+After reset, RUN is 0x1: only core 0 starts in the boot ROM. Cores 1 and 2 stay in reset until the boot ROM releases them, so they do not compete with core 0 for the bus during the boot.
+RUN_SET and RUN_CLR change only the bits written as 1.
+Thus a core can start or stop another core without a read-modify-write.
+SYSCTL collects the data bits from the frame and applies a RUN, RUN_SET or RUN_CLR write at the end of the access, in one clock.
+A write that would leave every core held releases core 0 instead: RUN bit 0 is forced to 1. Core 0 then runs on (or, if it was held, starts in the boot ROM). Thus at least one core always runs.
+
+BOOT bit 0 (BOOTED) is a sticky flag. Software sets it by writing 1. Only the chip reset (pad, watchdog, ndmreset) clears it.
+The boot ROM sets it at the end of the first boot. A core that enters the boot ROM with BOOTED = 1 skips the boot (<<sec-boot>>).
+
+A RUN bit of 0 puts the core into reset when its current bus access ends (<<sec-processor>>).
+HELD shows which cores are in reset.
+Software must wait for the HELD bit before it uses COREMEM for that core.
+
+<<fig-sysctl-run>> shows a write of RUN = 0 while RUN = 0x2 (core 0 held, core 1 runs), sampled from RTL simulation.
+The core reset flops are a copy of the `proc_wrapper.sv` logic, and the bus master of core 1 is busy for some clocks.
+The written value is 0, so SYSCTL releases core 0 instead: RUN becomes 0x1 at the clock edge after the strobe.
+Core 0 leaves reset at the next clock edge. A release is immediate.
+Core 1 goes into reset only at the clock edge after its bus master becomes idle.
+
+[[fig-sysctl-run]]
+.SYSCTL: RUN = 0 written while RUN = 0x2 (the guard releases core 0; core 1 is held when its bus master is idle)
+wavedrom::{wave}/sysctl-run.json[target=sysctl-run,format=svg,pdfwidth={wave-scale}]
+
+==== COREMEM
+
+Core k is at offset k x 0x200 in the window.
+COREMEM accesses a core only while the core is in reset (HELD = 1).
+An access to a core that is not in reset, or to a core that does not exist, completes without effect. A read then returns 0.
+This includes core 0 while another core holds it.
+
+The SRAMs are byte wide.
+A write takes one cycle for each byte lane (four cycles), also for a byte or half-word store. Only the selected bytes are written.
+A read is pipelined: each cycle gives the address of the next byte and captures the data of the previous one. A word read takes five cycles (four addresses, the last byte is captured in the fifth).
+The byte port is shared with the debug module.
+The debug module has priority. COREMEM waits while the debug module uses the port. A read then drops the byte whose address it gave last, because the debug module's access replaces the SRAM read data, and gives that address again when the port is free.
+
+<<fig-coremem-block>> shows COREMEM and the byte port.
+<<fig-coremem-write>> and <<fig-coremem-read>> show a write with byte selects 0x5 (bytes 0 and 2) and a word read of the same address in core 1 (sampled from RTL simulation with a byte-wide SRAM model).
+The write takes four cycles, but `cm_sel` is 1 only for the selected bytes.
+The read gives each byte address for one cycle and captures `cm_rdat` in the next cycle, while it gives the address of the following byte (`pend` = 1). The fifth cycle (`byte` = 4) only captures byte 3, `cm_sel` is 0. Bytes 1 and 3 keep their old values (0x55, 0x77).
+The SRAM read port is enabled by `cm_sel`, so it also reads during the write. COREMEM ignores this data.
+
+[[fig-coremem-block]]
+.COREMEM and the byte port of the core SRAMs
+image::{dia}/coremem-block.drawio.svg[COREMEM block diagram,pdfwidth={diagram-scale}]
+
+[[fig-coremem-write]]
+.COREMEM write with sel = 0x5 to core 1 address 0x010
+wavedrom::{wave}/coremem-write.json[target=coremem-write,format=svg,pdfwidth={wave-scale}]
+
+[[fig-coremem-read]]
+.COREMEM word read of core 1 address 0x010
+wavedrom::{wave}/coremem-read.json[target=coremem-read,format=svg,pdfwidth={wave-scale}]
+
+[[sec-sysctl-regs]]
+=== Registers
+
+include::../../common/regs/sysctl.adoc[]
+
+The watchdog registers are in <<sec-wdt-regs>>.
+
+include::../../common/regs/coremem.adoc[]
+
+=== Clocks and resets
+
+Both blocks use the core clock.
+The chip reset sets RUN and BOOTED to their reset values (<<sec-sysctl-regs>>) and stops any COREMEM access.
+<<sec-wdt>> gives the reset domains of the watchdog.
+
+=== Test
+
+cocotb `test_boot` and `test_debug_blank` hold cores, load them through COREMEM or the debugger, and release them through SYSCTL.
+`test_core0_hold`: core 0 holds itself at the end of the boot, core 1 loads new code into the SRAM of core 0 through COREMEM and releases it, and a RUN write of 0 releases core 0 and holds core 1.

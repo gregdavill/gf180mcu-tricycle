@@ -1,0 +1,281 @@
+[[sec-debug]]
+== Debug and JTAG
+
+=== Architecture
+
+The debug path has four parts:
+
+. cJTAG bridge (`src/cjtag`): IEEE 1149.7 OScan1 on two pads, TCKC (pad 52) and TMSC (pad 53).
+. JTAG TAP (`src/jtag/jtag_tap.sv`): IEEE 1149.1 TAP with a 5-bit IR. It has the RISC-V debug transport registers and the IEEE 1500 MBIST port.
+. Debug transport module (`src/debug/dbg_dtm.sv`): DTMCS and DMI in the TCK domain.
+. Debug module (`src/debug/dbg_dm.sv`): RISC-V Debug Specification 1.0 (Sdext, Sdtrig), in the core clock domain. It serves all three harts.
+  The per-hart logic (Debug Mode, triggers, the debug and trigger CSRs) is in `src/servile/servile_dbg.sv`, on the instruction fetch path.
+  System bus access (`src/debug/dbg_sba.sv`) is a master on the SBUS crossbar (<<sec-debug-sba>>).
+
+The design conforms to the ratified RISC-V Debug Specification 1.0 (ratified 2025-02-21): the debug module (`dmstatus.version` = 3), the JTAG DTM (`dtmcs.version` = 1), Sdext (`dcsr.debugver` = 4) and Sdtrig (`tinfo.version` = 1).
+<<tab-debug-impl>> lists the implemented options and the implementation-defined values.
+
+<<fig-debug>> shows the debug path from the pads to the harts.
+The cJTAG bridge, the TAP and the DTM are in the TCK domain. The debug module and the harts are in the core clock domain.
+A toggle handshake moves each DMI request and its response between the two domains.
+
+[[fig-debug]]
+.Debug path
+image::{dia}/debug.drawio.svg[Debug path,pdfwidth={diagram-scale}]
+
+=== JTAG instructions
+
+[[tab-jtag-ir]]
+.JTAG IR codes (IR length 5)
+[cols="2,2,3,6",options="header"]
+|===
+|Code (binary) |Hex |Name |Data register
+
+|00001 |0x01 |IDCODE |32 bits: {idcode} (version 1, part number 0x0001, manufacturer 0x000: no JEDEC code). Selected after Test-Logic-Reset.
+|01000 |0x08 |MBIST_WIR |IEEE 1500 chain, WIR scan (SelectWIR = 1).
+|01001 |0x09 |MBIST_WDR |IEEE 1500 chain, the WDR or WBY that each WIR selects.
+|01010 |0x0A |MBIST_CLK |1 bit: `tck_sel`. Not connected in this chip (no effect).
+|10000 |0x10 |DTMCS |32 bits: RISC-V DTM control and status.
+|10001 |0x11 |DMI |41 bits: {address[6:0], data[31:0], op[1:0]}.
+|11111 |0x1F |BYPASS |1 bit. All other codes also select BYPASS.
+|===
+
+The IR capture value is 0b00001.
+TDO changes on the falling edge of TCK.
+
+The TAP controller is the IEEE 1149.1 state machine (<<fig-debug-tap-fsm>>).
+TMS at the rising edge of TCK selects the next state.
+The timing diagrams use the short state names of the figure.
+
+[[fig-debug-tap-fsm]]
+.JTAG TAP controller states
+image::{dia}/debug-tap-fsm.drawio.svg[TAP states,pdfwidth={diagram-scale}]
+
+<<fig-debug-ir-scan>> shows an IR scan that selects DTMCS.
+The TAP shifts the IR from TDI at the rising edge of TCK in Shift-IR. TDO shows the capture value 0b00001, bit 0 first.
+The new instruction is active from the falling edge of TCK in Update-IR.
+
+[[fig-debug-ir-scan]]
+.IR scan: IR = DTMCS (0x10), sampled from RTL simulation
+wavedrom::{wave}/debug-ir-scan.json[target=debug-ir-scan,format=svg,pdfwidth={wave-scale}]
+
+<<fig-debug-dtmcs-scan>> shows the DR scan that reads DTMCS (0x0000_2071).
+The TAP loads the register in Capture-DR. TDO gives bit 0 first.
+
+[[fig-debug-dtmcs-scan]]
+.DR scan of DTMCS, sampled from RTL simulation (bits 10 to 29 are cut)
+wavedrom::{wave}/debug-dtmcs-scan.json[target=debug-dtmcs-scan,format=svg,pdfwidth={wave-scale}]
+
+=== cJTAG bridge
+
+The bridge is a basic IEEE 1149.7 adapter.
+It supports escapes, the OScan1 activation and the OScan1 scan format.
+It has no TAP.7 controller, no commands, no other scan formats and no multi-drop addressing.
+
+* Offline: after the chip reset, and after a reset or deselection escape. The bridge ignores TCKC edges and does not drive TMSC.
+* Activation: after a selection escape (6 or 7 TMSC edges while TCKC is high), the next 12 TCKC rising edges carry the activation code.
+  The OScan1 code (`cjtag_pkg::ACT_OSCAN1` = 12'b0000_1000_1100, bit 0 first) puts the bridge online.
+* Online: each JTAG bit is three TCKC cycles. The host drives nTDI, then TMS. The bridge drives TDO in the third cycle. TCK pulses in the third cycle.
+* Reset escape: 8 or more TMSC edges while TCKC is high. The bridge goes offline and resets the TAP.
+
+<<fig-debug-cjtag-act>> shows the start of a debug session: a selection escape and the activation code. OpenOCD sends a reset escape and three TCKC cycles before them.
+The activation code has three parts of 4 bits: OAC 1100, EC 1000 and CP 0000, each sent LSB first.
+The bridge acts on an escape at the next rising edge of TCKC.
+It goes online and releases `trst_n` at the rising edge of TCKC that samples the last activation bit.
+
+[[fig-debug-cjtag-act]]
+.cJTAG escapes and OScan1 activation on the pads, sampled from RTL simulation of the chip
+wavedrom::{wave}/debug-cjtag-act.json[target=debug-cjtag-act,format=svg,pdfwidth={wave-scale}]
+
+<<fig-debug-oscan1>> shows OScan1 bits during Shift-IR.
+The host drives nTDI and TMS. The bridge drives TDO from the falling edge of TCKC before the third rising edge.
+TCK is TCKC, gated to the third cycle of each bit.
+Thus the TAP sees a normal JTAG clock with one rising edge for each bit.
+
+[[fig-debug-oscan1]]
+.OScan1 bits (Shift-IR), sampled from RTL simulation of the chip
+wavedrom::{wave}/debug-oscan1.json[target=debug-oscan1,format=svg,pdfwidth={wave-scale}]
+
+The bridge holds the TAP in Test-Logic-Reset (`trst_n` = 0) from the chip reset until it goes online.
+This also keeps all MBIST harnesses in functional mode after power-on.
+
+[[sec-debug-dtm]]
+=== Debug transport module
+
+DTMCS reports version 1 (debug specifications 0.13 and 1.0), abits = 7, idle = 2 and errinfo = 0 (not implemented).
+A DMI request crosses to the core clock with a toggle handshake.
+A scan that starts while a request is in flight returns op = 3 (busy) and sets the sticky busy flag.
+DTMCS dmireset or dtmhardreset clears the flag.
+
+<<fig-debug-dmi-cdc>> shows a DMI read of dmstatus.
+At the rising edge of TCK in Update-DR, the DTM stores the request and toggles `req_tgl`.
+The debug module synchronises `req_tgl` with two flops, decodes the request into register flags one clock later (`dmi_req`), does the access one clock after that (`d_req`) and toggles `ack_tgl`.
+The DTM synchronises `ack_tgl` with two TCK flops.
+The next DMI scan captures the response in Capture-DR.
+If the response is not back at Capture-DR (`pending` = 1), the scan returns op = 3 (busy).
+At 10 MHz TCKC (one TCK each 300 ns), the response is back before the Capture-DR of the next scan.
+
+[[fig-debug-dmi-cdc]]
+.DMI request: TCK to the core clock and back (TCK 100 ns), sampled from RTL simulation
+wavedrom::{wave}/debug-dmi-cdc.json[target=debug-dmi-cdc,format=svg,pdfwidth={wave-scale}]
+
+=== Debug module
+
+==== Supported features
+
+* Halt, resume and single step.
+* `ebreak` and `c.ebreak` enter Debug Mode when `dcsr.ebreakm` = 1.
+* Two triggers for each hart (Sdtrig): execute address match on the whole PC, so they work at any code address (<<tab-debug-impl>>, trigger details below).
+* The trigger CSRs and dcsr are accessible by abstract commands. The hart access rules are in the CSR access description below.
+* Abstract register access to x0-x31, mscratch, mtvec, mepc, mtval, dcsr, dpc, tselect, tdata1, tdata2, tinfo, tcontrol, misa and mhartid (<<sec-processor>>).
+* A program buffer of two words with an implicit `ebreak`.
+* Hart reset, halt on reset (`resethaltreq`), `ndmreset` and `ndmresetpending`.
+* System bus access: 8-, 16- and 32-bit, autoincrement, read on address and read on data (<<sec-debug-sba>>).
+
+==== Not supported
+
+* Abstract memory access.
+  Memory access goes through system bus access or the program buffer.
+* Other CSRs through abstract commands. They give cmderr 3. Use the program buffer (`csrr`, `csrw`).
+* 64-bit register access (cmderr 2).
+* `hasel` and the hart array mask (one hart at a time), halt groups, keepalive, authentication.
+* Software breakpoints in the boot ROM and the flash (read only). Use hardware triggers.
+
+[[tab-debug-impl]]
+.Debug Specification 1.0: options and implementation-defined values
+[cols="3,7",options="header"]
+|===
+|Item |This implementation
+
+|`dmstatus` |version 3. impebreak 1. hasresethaltreq 1. authenticated 1 (no authentication). stickyunavail 0: allunavail/anyunavail show the current state (a hart in reset is unavailable). ndmresetpending 1 while ndmreset is 1 and until the system reset (`rst_n_sync`) is released. confstrptrvalid 0.
+|`dmcontrol` |hasel 0. HARTSELLEN 10 (hartsello only; hartselhi reads 0). haltreq reads 0. hartreset implemented. ackunavail, setkeepalive and clrkeepalive have no effect (no keepalive). While an abstract command runs, hartsel and haltreq, resumereq, ackhavereset, setresethaltreq and clrresethaltreq writes are ignored.
+|`abstractcs` |datacount 1. progbufsize 2. relaxedpriv 0 (not implemented).
+|Abstract commands |Access Register only, aarsize 2 (32 bits). aarpostincrement for x1-x30. postexec. Abstract memory access and Quick Access: cmderr 2. A register that does not exist: cmderr 3.
+|`abstractauto` |autoexecdata[0], autoexecprogbuf[1:0].
+|`hartinfo`, `haltsum1`-`3`, `dmcs2`, `confstrptr`, `nextdm`, `authdata` |Read 0 (not implemented).
+|`sbcs` |sbversion 1. sbasize 32. sbaccess8, sbaccess16 and sbaccess32 are 1. sbaccess resets to 2. sberror 1 (timeout) is not used. Only `sbaddress0` and `sbdata0`.
+|`dtmcs` |See <<sec-debug-dtm>>.
+|`dcsr` |debugver 4. prv 3 (hard-wired: M-only hart). ebreakm, step, cause: implemented. stepie 0 (interrupts are masked while stepping). stopcount 0 (the hart has no counters). stoptime 0 (TIMER0 keeps counting; see below). mprven 0 (no `mstatus.MPRV`). nmip 0 (no NMI). v, ebreakvs, ebreakvu, ebreaks, ebreaku, pelp, cetrig, extcause 0 (no H, S, U, Zicfilp, Smdbltrp).
+|`dpc` |Abstract access only. A `csrr dpc` in the program buffer reads 0 and `csrw dpc` has no effect (dpc is UNSPECIFIED during program buffer execution, as the specification allows).
+|`dscratch0`, `dscratch1` |Not implemented (illegal instruction; cmderr 3).
+|Triggers |2 per hart, `tselect` [0]. Type 6 (`mcontrol6`) only; `tinfo` = 0x0100_0040 (version 1, type 6). Execute address match only: match 0 (equal), select 0, size 0, chain 0, timing before (hit0). m only (no S, U, VS, VU). action 0 (breakpoint exception) and 1 (Debug Mode, needs dmode 1). hit0 implemented, hit1 and uncertain read 0. No `tdata3`/`textra32`, no `mcontext`/`scontext` (illegal instruction). tdata2 holds 32 bits.
+|`tcontrol` |mte [3] and mpte [7], reset 0 by a hart reset. A trap (outside Debug Mode) copies mte to mpte and clears mte; `mret` copies mpte to mte. `medeleg` does not exist (all traps go to M-mode).
+|===
+
+With stoptime = 0, TIMER0 (`time`) keeps counting while a hart is halted.
+The watchdog is a platform timer, not a hart counter: it pauses while any hart is halted, independent of `dcsr`.
+
+==== Trigger details
+
+* A trigger matches when execute = 1, m = 1 and the fetch address of an instruction equals tdata2.
+  It fires before the instruction executes (hit0 = 1, dpc or mepc = its address).
+* Action 1 fires unless the hart has just resumed: the first instruction after a resume does not fire action 1 triggers, so the hart can continue from a trigger halt.
+  A single step that ends at a trigger address halts with cause 4 (step); the trigger does not fire.
+* Action 0 fires only while `tcontrol.mte` = 1. The instruction is replaced by `ebreak`: mcause 3, mepc = mtval = its address.
+  A trap clears mte, so the trigger does not fire again in the trap handler; `mret` restores it.
+  An address breakpoint has priority over an instruction access fault, an illegal instruction and `dcsr.ebreakm`.
+* tdata1 is WARL. Writing 0 disables the trigger (type stays 6). A value with an unsupported field (load, store, match ≠ 0, select, size ≠ 0, action > 1, type ≠ 6, or action 1 with dmode 0) leaves the trigger disabled (execute, m and action 0).
+  u, s, vu, vs, chain, uncertainen, hit1 and uncertain are hard-wired to 0 and ignored.
+* dmode is writable from Debug Mode only. M-mode writes to tdata1 and tdata2 of a trigger with dmode = 1 are ignored.
+* A hart reset (any cause) disables triggers with dmode = 0 (M-mode's). Triggers with dmode = 1 (the debugger's) and `dcsr.ebreakm`/`step` stay until the debug module is reset.
+
+==== CSR access from the hart
+
+SERV decodes CSR addresses 0x7A0-0x7BF separately from its own CSRs.
+tselect, tdata1, tdata2, tinfo and tcontrol (0x7A0-0x7A2, 0x7A4, 0x7A5) work in M-mode and in Debug Mode.
+dcsr and dpc (0x7B0, 0x7B1) work in Debug Mode only; in M-mode they are an illegal instruction (mcause 2).
+The other addresses in 0x7A0-0x7BF are an illegal instruction.
+The debug and trigger CSRs are bit serial: the hart reads and writes them one bit per cycle in step with SERV's bit counter, and the debug module streams abstract accesses through the same port.
+
+==== Halt
+
+<<fig-debug-halt>> shows a halt of core 0 while it runs the boot ROM.
+The DMI write of dmcontrol.haltreq gets to the debug module (`dmi_req`), and `haltreq` to the hart goes to 1 one clock later.
+The hart finishes the instruction in progress: a fetch that is in progress always completes.
+The hart then does not issue the fetch of the next instruction and is halted one clock later.
+The halt latency is the remaining time of the current instruction: about 40 clocks in this example, more if the fetch is from a slow memory.
+
+[[fig-debug-halt]]
+.Halt request to core 0 halted, sampled from RTL simulation of the chip (the execution of the current instruction is cut)
+wavedrom::{wave}/debug-halt.json[target=debug-halt,format=svg,pdfwidth={wave-scale}]
+
+==== Method
+
+A hart halts when it does not issue its next instruction fetch.
+The debug module moves registers one byte at a time through the SRAM byte port into an 8-bit buffer, and one bit at a time into data0.
+It does all other work with instructions that it injects into the halted hart.
+To move the PC (a `dpc` write, or the return after the program buffer), the debug module writes the target into the SRAM slot of x0.
+It then injects `jalr x0, 0(x0)` with the `x0real` flag of the hart set.
+For this one instruction, x0 reads its SRAM slot.
+Thus any 32-bit target is possible, and no register changes.
+A `dpc` read returns the fetch address of the halted hart.
+The program buffer runs at address 0 and 4. It must end at 4 x (number of words). Else cmderr = 3.
+Interrupts are masked in Debug Mode and while stepping.
+A trap in the program buffer ends it with cmderr 3; unlike the specification's Debug Mode, it updates mepc, mcause and mtval (not `tcontrol`).
+`fence` and `fence.i` are skipped in the program buffer.
+If a program-buffer access causes a bus error, the hart traps and the command ends with cmderr 3.
+
+[[sec-debug-sba]]
+==== System bus access
+
+The debug module has its own SBUS master (`src/debug/dbg_sba.sv`).
+It is the fifth crossbar master, after the three cores and the DMA.
+The crossbar arbitrates it with the same round-robin as the other masters.
+The debugger uses `sbcs`, `sbaddress0` and `sbdata0` to read and write all crossbar windows.
+The harts can run, be halted or be held in reset.
+
+* Reach: the boot ROM, GRAM, COREMEM, all peripheral register windows (0x4000_0000-0x4000_FFFF), the flash (0x8000_0000) and the PSRAM (0x8100_0000) through the PSM memory bridges.
+* Not reachable: the SRAM of a core (addresses below 0x4000_0000) and the CLIC of a core (0xC000_0000). They are not crossbar windows. To get the SRAM of a held core, use COREMEM.
+* Reads are word frames (byte selects 0xF). The master moves the byte or half-word from its lane to bit 0 of `sbdata0`.
+* Writes send the byte selects of the access. The data is repeated in each byte lane. A peripheral that ignores the byte selects writes the full word.
+* `sbaddress0` increments by the access size after each access that succeeds, if `sbautoincrement` = 1.
+
+[[tab-debug-sberror]]
+.sberror values
+[cols="1,3,6",options="header"]
+|===
+|Value |Name |Cause
+
+|0 |None |-
+|2 |Bad address |The SBUS master or the crossbar gives an error for the address (<<tab-sbus-err>>).
+|3 |Alignment |A 16-bit access to an odd address, or a 32-bit access to an address that is not a multiple of 4.
+|4 |Size |`sbaccess` is not 0, 1 or 2.
+|7 |Other |An error response from the target (<<sec-psm-faults>>), or the system bus is in reset.
+|===
+
+The debug module has no system bus timeout, so sberror 1 is not used (<<sec-sbus-errors>>).
+
+Side effects: the crossbar tells a target that a frame comes from the debug module (`s_dbg`).
+A system bus read of a MAILBOX SEM__k__ register does not set the semaphore.
+A system bus read of UART DATA does not clear RXV.
+Writes are the same as from a core.
+A read of the PSM RXF register still removes a word from the FIFO.
+
+Resets: the master uses the debug module reset.
+The crossbar and the peripherals use `rst_n_sync`.
+While `ndmreset` or the watchdog holds `rst_n_sync`, an access ends with sberror 7.
+An access that the reset interrupts also ends with sberror 7.
+`dmactive` = 0 sets the registers to their reset values. An access in progress continues to its end.
+
+=== Registers
+
+include::../../common/regs/debug.adoc[]
+
+=== Clocks and resets
+
+* TCK: from TCKC through the bridge clock gate. The SDC constrains TCKC at 100 ns (10 MHz). One JTAG bit takes three TCKC cycles.
+* The DTM is in the TCK domain. `trst_n` from the bridge resets it.
+* The debug module is in the core clock domain. `rst_n_por` and `dmactive` = 0 reset it. `ndmreset`, `hartreset` and the watchdog do not reset it.
+* `ndmreset` resets everything else (`rst_n_sync`) and sets SYSCTL RSTCAUSE.DBG. The boot runs again.
+  `dmstatus.ndmresetpending` is 1 until `rst_n_sync` is released.
+* `havereset` is set for every hart reset: `ndmreset`, the watchdog (`rst_n_sync`), `hartreset`, a hold in reset by SYSCTL RUN and MBIST.
+
+=== Test
+
+* cocotb `test_debug`: TAP, DTM and DM features, bit-banged JTAG; dmstatus version 3, ndmresetpending, the dmcontrol bits without effect, dcsr hard-wired bits, tinfo, tdata1 WARL, tcontrol, action 1 triggers.
+* cocotb `test_trigger_native`: action 0 triggers programmed from M-mode, tcontrol mte/mpte, illegal debug CSRs, M-mode writes to dmode 1 triggers, CSR instructions in the program buffer, havereset after a watchdog reset and after `ndmreset`.
+* cocotb `test_debug_blank`: load and start the cores over JTAG with a blank flash.
+* cocotb `test_cjtag`: the cJTAG bridge on the pads.
+* cocotb `test_sba`: system bus access while the cores run. GRAM and peripheral registers, 8-, 16- and 32-bit, block transfers, the flash window, sberror 2, 3, 4 and 7, sbbusyerror, MAILBOX SEM reads without side effects, a halted core, a core held by SYSCTL RUN and `ndmreset`.
+* `make test-sba`: system bus access on the crossbar next to a core master with random traffic (`tb/dbg_sba_tb.sv`).
+* cocotb `test_openocd`: OpenOCD over remote_bitbang, then GDB. The test is skipped if `openocd` is not installed.

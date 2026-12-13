@@ -1,0 +1,206 @@
+[[sec-psm]]
+== Programmable state machines (PSM0, PSM1)
+
+=== Architecture
+
+The chip has two PSMs (`src/psm`).
+A PSM is a small state machine for pin protocols.
+It has its own instruction memory (IMEM), a TX FIFO, an RX FIFO and generic pins.
+The TRM gives the programming model and the instruction set.
+
+Each PSM has a memory bridge (`src/psm/psm_mem_bridge.sv`).
+`src/psm/psm_mem.sv` instantiates one PSM and its bridge.
+The bridge serves an SBUS memory window with a program on the PSM, through the PSM stream ports.
+The program does the device protocol.
+The bridge does the parts that a program cannot do cheaply: sequential detection, byte lanes, commands that hold CS#, and a timeout that ends a request that the PSM does not serve.
+
+<<fig-psm-block>> shows the blocks of one PSM.
+The register block is behind its own SBUS port. This port ends an access after 4095 clocks without an acknowledge.
+The IMEM, the TX FIFO and the RX FIFO are 128 x 32 SRAM macros.
+STREAM.TX_SRC and STREAM.RX_SNK connect each FIFO to the bus or to the memory bridge.
+The state machine reads the IMEM, pulls words from TX into the output shift register (OSR) and pushes the input shift register (ISR) into RX.
+Its pin outputs go to the io_cell registers.
+
+[[fig-psm-block]]
+.PSM block diagram
+image::{dia}/psm-block.drawio.svg[PSM block diagram,pdfwidth={diagram-scale}]
+
+<<fig-psm-bridge-block>> shows the memory bridge.
+The bridge has two SBUS ports: the register window and the memory window.
+The request engine sends the request words to the TX FIFO and takes the response words from the RX FIFO.
+
+[[fig-psm-bridge-block]]
+.PSM memory bridge block diagram
+image::{dia}/psm-bridge-block.drawio.svg[PSM memory bridge block diagram,pdfwidth={diagram-scale}]
+
+[[tab-psm-summary]]
+.PSM summary
+[cols="3,5,5",options="header"]
+|===
+| |PSM0 |PSM1
+
+|Pins |16 (<<tab-pin-functions>>) |8 (<<tab-pin-functions>>)
+|Register windows, memory window |<<tab-sbus-assign>> |<<tab-sbus-assign>>
+|Program |`fw/psm/psram.s`: quad SPI PSRAM (APS6404 class) on pins 0-5 |`fw/psm/flash.s`: SPI flash, READ 0x03, on pins 0-5
+|Who loads the program |Application software |Boot ROM
+|CLIC sources |<<tab-irq-sources>> |<<tab-irq-sources>>
+|MBIST instance IDs |<<tab-mbist-chain>> |<<tab-mbist-chain>>
+|DBG registers |`WITH_DBG` = 1 |`WITH_DBG` = 0 (<<tab-psm-params>>)
+|===
+
+<<sec-extmem>> gives the board connection, the part numbers and the firmware steps for the two memories.
+
+=== Parameters
+
+[[tab-psm-params]]
+.PSM parameters (psm_mem instances)
+[cols="3,2,2,6",options="header"]
+|===
+|Parameter |PSM0 |PSM1 |Function
+
+|`NUM_PINS` |16 |8 |Number of pins.
+|`IMEM_DEPTH` |128 |128 |IMEM words.
+|`FIFO_DEPTH` |128 |128 |Words in each FIFO.
+|`XY_WIDTH` |16 |16 |Width of the X and Y registers.
+|`WITH_DBG` |1 |0 |DBG_* registers.
+|`WITH_MEMWIN` |0 |0 |The PSM memory window is left out. The stream ports serve the bridge.
+|`STREAM_RST` |0x3 |0x3 |Reset value of the PSM STREAM register (0x05C): the bridge owns both FIFOs.
+|`SRAM_COLMUX` |2 |2 |IMEM: `R1W8T_Block_128x32_m2` (494.44 x 190.905 um).
+|`SRAM_FIFO_COLMUX` |1 |1 |FIFOs: `R1W8T_Block_128x32_m1` (293.48 x 324.67 um).
+|===
+
+=== Interfaces
+
+[[tab-psm-if]]
+.PSM interfaces (psm_mem)
+[cols="3,2,6",options="header"]
+|===
+|Signal |Direction |Function
+
+|PSM SBUS port |in/out |PSM register window (IMEM at +0x400).
+|Bridge SBUS ports |in/out |Bridge register window and memory window.
+|`irq_o[1:0]` |out |Interrupt lines to the CLIC.
+|`pin_o_rise`, `pin_o_fall`, `pin_oe` |out |To the io_cell D inputs (rising-edge data, falling-edge data, output enable).
+|`pin_i_rise`, `pin_i_fall` |in |From the io_cell input flops.
+|IEEE 1500 |in/out |MBIST chain: IMEM, TX FIFO, RX FIFO.
+|===
+
+The PSM pins connect at the io_cells only when the GPIO ALT bit of the pad is 1 (<<sec-gpio-alt>>).
+
+=== Behaviour
+
+==== State machine
+
+The state machine runs on the core clock.
+Each cycle it makes one decision for the next cycle at the pads.
+An instruction runs for a step of (1 + DLY) x DIV cycles.
+CLKCTRL.DIV sets the tick length. DIV = 0 is the same as 1.
+The instruction set has seven operations: JMP, WAIT, SHIFT, PUSH/PULL (FIFO), MOV, SET and IRQ.
+Each instruction can also drive up to four side-set lanes (for example SCK and CS#).
+The TRM gives the encoding.
+
+==== Memory bridge
+
+A bus access to the memory window becomes a request word in the PSM TX FIFO.
+A write also sends a data word.
+A read waits for one word from the RX FIFO.
+One request is in flight at a time.
+Writes are posted: the bridge acknowledges a write when both words are in the TX FIFO.
+
+The PSM STREAM register (0x05C: [0] TX_SRC, [1] RX_SNK) selects the owner of each FIFO: the bridge (1) or the TXF/RXF registers (0).
+It is a local change to the PSM (it differs from the upstream PSM it came from): earlier revisions had these bits in CTRL [12] and [13], so each CTRL write also set the owners.
+CTRL writes do not change STREAM, so CTRL = 0 stops the PSM and the bridge keeps the FIFOs.
+STREAM is locked while the PSM runs or a STEP or EXEC is pending: the write is ignored and sets FLAGS.CFG_LOCKED.
+A STREAM write that changes the owner of a FIFO flushes that FIFO.
+
+The bridge flags an access as sequential (SEQ) when all these conditions are true:
+
+* SEQ_EN = 1,
+* the access has the same direction as the previous access,
+* it starts at the next byte after the previous access,
+* it is not at a page start (PAGE),
+* the run is younger than CS_MAX clocks.
+
+The program then runs only the data phase.
+
+<<fig-psm-br-read>> and <<fig-psm-br-data>> show a PSRAM read through the PSM0 bridge, sampled from RTL simulation.
+The bridge sends the request word to the TX FIFO one clock after the bus strobe.
+The program sends the opcode 0xEB, the address and 6 wait clocks, and reads 8 nibbles.
+It pushes the word to the RX FIFO, and the bridge acknowledges the bus access.
+The gaps (`~`) hide some opcode, address, wait and data clocks.
+A read takes 47 clocks from the strobe to the acknowledge. A sequential read takes 22 clocks.
+
+[[fig-psm-br-read]]
+.PSRAM read at 0x8100_0040 through the PSM0 bridge: request and opcode (simulated)
+wavedrom::{wave}/psm-br-read.json[target=psm-br-read,format=svg,pdfwidth={wave-scale}]
+
+[[fig-psm-br-data]]
+.PSRAM read at 0x8100_0040: address, wait clocks, data and response (simulated)
+wavedrom::{wave}/psm-br-data.json[target=psm-br-data,format=svg,pdfwidth={wave-scale}]
+
+[[sec-psm-faults]]
+==== Faults and bounded waits
+
+The bridge and the PSM SBUS port end an access with an SBUS error response (<<sec-sbus-errors>>) in these cases:
+
+* Bridge disabled (EN = 0): every memory-window access ends at once with an error.
+  A write without byte lanes is the only exception. It completes without an error.
+  A CMD write to the bridge registers also ends with an error.
+* Bridge timeout: if the PSM does not take or answer a request in TIMEOUT clocks (reset 1024), the bridge abandons the request with an error.
+  It then sets STATUS.TIMEOUT and clears EN. A read gives no data, and a write is dropped.
+* PSM register window: if the PSM does not acknowledge an access in WAIT_MAX = 4095 clocks, the port ends it with an error.
+  This occurs for a TXF write while TX is full, an RXF read while RX is empty, or a DBG read that waits for a STEP or EXEC.
+  The access has no effect (no push and no pop).
+  The port sets the sticky PSM STATUS bit 12 (TIMEOUT). A write of 1 to STATUS bit 12 clears it.
+  One counter serves the port. It counts from the start of the wait.
+
+The core takes an access fault (<<sec-sbus-errors>>).
+
+Recovery after a bridge timeout does not need a chip reset:
+
+. Stop the PSM and flush its FIFOs.
+. Restart the PSM program.
+. Clear the bridge STATUS.TIMEOUT.
+. Enable the bridge again.
+
+==== Flash program (fw/psm/flash.s)
+
+* Pins: 0 CS#, 1 SCK, 2 IO0 (SI), 3 IO1 (SO), 4 IO2 (WP#), 5 IO3 (HOLD#). IO2 and IO3 are driven high.
+* Reads use READ (0x03), single wire, SPI mode 0.
+* CS# stays low after a read. A sequential read continues the data stream.
+* CS# goes high after IDLE idle turns (IDLE = 1023, about 40 us at 50 MHz).
+* Memory writes are dropped. Program the flash with bridge commands.
+
+==== PSRAM program (fw/psm/psram.s)
+
+* Pins: 0 CS#, 1 SCK, 2-5 IO0-IO3.
+* Read: quad read 0xEB (opcode x1, address x4, 6 wait clocks, data x4).
+* Write: quad write 0x38 (opcode x1, address x4, data x4), 1 to 4 bytes.
+* CS# stays low after an access. It goes high after IDLE idle turns (IDLE = 100 in the source, about 4 us at 50 MHz).
+* The PSRAM must be in SPI mode. The program does not send a mode command.
+
+=== Registers
+
+==== PSM registers
+
+include::../../common/regs/psm.adoc[]
+
+==== Memory bridge registers
+
+include::../../common/regs/psm-bridge.adoc[]
+
+=== Clocks and resets
+
+The PSMs and the bridges use the core clock.
+`clk_ext` and `pin_raw` are not connected.
+The chip reset resets the PSM registers and the bridge.
+The effect of MBIST mode on a PSM is in <<tab-mbist-effect>>.
+
+=== Test
+
+* `make test-psm-flash`, `make test-psm-psram`: each program on the PSM reference model against a device model (Python).
+* cocotb `test_psm`: PSM0 program and configuration over the bus, outputs, inputs into the RX FIFO, IRQ to the CLIC.
+* cocotb `test_flash_mem`: flash reads at 0x8000_0000 and a READ command through the bridge.
+* cocotb `test_psm_psram`: PSRAM through PSM0, sequential runs, page break, CS_MAX, read ID, timeout.
+* cocotb `test_psm_fault`: a disabled or timed-out bridge (load, store and fetch), a PSM register read that waits too long (STATUS bit 12), and recovery of the flash bridge without a chip reset.
+* cocotb `test_mbist`: March C- on the six PSM memories.
