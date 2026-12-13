@@ -1,0 +1,576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Macro Placer</title>
+<style>
+  :root {
+    --bg: #f4f4f2; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #d9d9d4;
+    --die: #fbfbf9; --core: #8a8a84; --macro: #e8e6df; --macro-ink: #3a3a36; --sel: #f2a900;
+    --bad: #d62728; --warn: #e07b00; --ok: #2e8b57;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+         color: var(--ink); background: var(--bg); height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: var(--panel);
+           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; }
+  header .file { color: var(--muted); font-family: ui-monospace, monospace; font-size: 12px; }
+  button, select, input { font: inherit; }
+  button { border: 1px solid var(--line); background: #fff; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button:disabled { opacity: .45; cursor: default; }
+  label.tog { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
+  .spacer { flex: 1; }
+  #status { color: var(--muted); }
+  main { flex: 1; display: flex; min-height: 0; }
+  #wrap { flex: 1; position: relative; min-width: 0; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  aside { width: 320px; background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 10px 12px; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 6px; }
+  .legend div { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  .sw { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+  .n { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+  .mlist div { padding: 3px 6px; border-radius: 4px; cursor: pointer; display: flex; gap: 6px; }
+  .mlist div:hover { background: var(--bg); }
+  .mlist div.sel { background: #fff3cf; }
+  .mlist .flag { margin-left: auto; color: var(--bad); }
+  .insp .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; }
+  .insp input { width: 90px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; }
+  .insp .inst { font-family: ui-monospace, monospace; font-size: 11px; word-break: break-all; color: var(--muted); }
+  .warn { color: var(--bad); margin: 2px 0; }
+  .note { color: var(--muted); font-size: 12px; }
+  table.sides { border-collapse: collapse; font-size: 12px; margin: 4px 0; }
+  table.sides td, table.sides th { padding: 1px 6px; text-align: right; border-bottom: 1px solid var(--line); }
+  .good { color: var(--ok); } .bad { color: var(--bad); }
+  .sug { background: #eef7f0; border-radius: 4px; padding: 4px 6px; margin: 4px 0; font-size: 12px; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Macro placer</h1>
+  <span class="file" id="file"></span>
+  <span class="spacer"></span>
+  <label class="tog">snap <select id="snap">
+    <option value="0.005">0.005</option><option value="0.1">0.1</option><option value="1" selected>1</option>
+    <option value="5">5</option><option value="10">10</option></select> µm</label>
+  <label class="tog"><input type="checkbox" id="t-heat" checked>cells</label>
+  <label class="tog"><input type="checkbox" id="t-fly" checked>links</label>
+  <label class="tog"><input type="checkbox" id="t-strap" checked>Metal5</label>
+  <label class="tog"><input type="checkbox" id="t-pins" checked>pins</label>
+  <label class="tog"><input type="checkbox" id="t-ghost" checked>run pos.</label>
+  <label class="tog">congestion <select id="t-cong"><option value="">off</option><option value="total" selected>all layers</option></select></label>
+  <label class="tog"><input type="checkbox" id="t-hot" checked>hot spots</label>
+  <label class="tog"><input type="checkbox" id="t-drc" checked>DRC</label>
+  <label class="tog"><input type="checkbox" id="t-ant" checked>antenna</label>
+  <label class="tog"><input type="checkbox" id="t-sta" checked>timing</label>
+  <button id="undo" title="Ctrl+Z">Undo</button>
+  <button id="revert">Revert</button>
+  <button id="save" class="primary" title="Ctrl+S">Save</button>
+  <span id="status"></span>
+</header>
+<main>
+  <div id="wrap"><canvas id="cv"></canvas></div>
+  <aside>
+    <div class="insp" id="insp"><p class="note">Click a macro to select it.</p></div>
+    <h2>Routability (live)</h2>
+    <div id="live" class="note"></div>
+    <h2>Checks</h2>
+    <div id="checks"></div>
+    <h2>Macros</h2>
+    <div class="mlist" id="mlist"></div>
+    <h2>Last run: routing</h2>
+    <div id="routing" class="note">loading ...</div>
+    <h2>Cells of the last run</h2>
+    <div class="legend" id="legend"></div>
+    <p class="note" id="runnote"></p>
+    <h2>Pads</h2>
+    <div class="legend" id="padlegend"></div>
+    <h2>Keys</h2>
+    <p class="note">Drag a macro to move it, the background to pan; wheel zooms.
+      <kbd>←↑↓→</kbd> nudge by the snap (<kbd>Shift</kbd> ×10),
+      <kbd>R</kbd> rotate 90° counter-clockwise (N→W→S→E, <kbd>Shift</kbd> clockwise),
+      <kbd>M</kbd> mirror left-right (N↔FN), <kbd>F</kbd> flip top-bottom (N↔FS),
+      <kbd>Ctrl Z</kbd> undo, <kbd>Ctrl S</kbd> save,
+      <kbd>0</kbd> fit.</p>
+  </aside>
+</main>
+<script>
+"use strict";
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+let S = null;               // state from the server
+let macros = [];            // working copy
+let saved = "";             // serialised placements as last loaded/saved
+let hist = [];              // undo stack
+let sel = -1;
+let view = { x: 0, y: 0, k: 0.2 };   // world origin at screen (x, y) offset, k px/µm
+const hidden = new Set();
+let OV = null;              // the run's overlays (congestion, markers, timing)
+let EV = null;              // server evaluation of the current placement: per macro metrics and issues
+let evalBusy = false, evalAgain = false;
+let congImg = {};           // congestion layer -> offscreen canvas
+let sugg = null;            // suggestion for the selected macro
+const $ = (id) => document.getElementById(id);
+
+const short = (m) => {
+  const t = m.inst;
+  const part = /u_rx\./.test(t) ? "RX FIFO" : /u_imem\./.test(t) ? "IMEM" : /u_tx\./.test(t) ? "TX FIFO"
+    : /u_sram\./.test(t) ? "SRAM" : /u_rom\./.test(t) ? "ROM" : t.split(".").pop();
+  return (m.owner ? m.owner + " " : "") + part;
+};
+const placements = () => macros.filter((m) => m.movable).map((m) => ({ inst: m.inst, x: +m.x.toFixed(3), y: +m.y.toFixed(3), orient: m.orient }));
+const ser = () => JSON.stringify(placements());
+const dirty = () => ser() !== saved;
+
+async function load() {
+  S = await (await fetch("/api/state")).json();
+  macros = S.macros.map((m) => ({ ...m }));
+  saved = ser(); hist = [];
+  const when = S.run && S.run.mtime ? new Date(S.run.mtime * 1000).toLocaleString() : "";
+  $("file").textContent = S.macros_file + (S.run && S.run.def ? `  ·  cells: ${S.run.def} (${when})` : "");
+  buildLegend(); fit(); refresh();
+  if (!OV) loadOverlays();
+}
+
+async function loadOverlays() {
+  OV = await (await fetch("/api/overlays")).json();
+  congImg = {};
+  const sel = $("t-cong");
+  if (OV.congestion) for (const l of Object.keys(OV.congestion.layers)) {
+    if (![...sel.options].some((o) => o.value === l)) sel.add(new Option(l, l));
+  }
+  routingPanel(); draw();
+}
+
+// The congestion colour scale of the PNG (macro_placer_analysis.RAMP)
+function ramp(v) {
+  const R = OV.congestion.ramp;
+  if (v < 0) return OV.congestion.blocked;
+  if (v <= R[0][0]) return R[0][1];
+  for (let i = 1; i < R.length; i++) {
+    if (v <= R[i][0]) {
+      const t = (v - R[i - 1][0]) / (R[i][0] - R[i - 1][0]);
+      return R[i - 1][1].map((a, k) => Math.round(a + (R[i][1][k] - a) * t));
+    }
+  }
+  return R[R.length - 1][1];
+}
+function congCanvas(layer) {
+  if (congImg[layer]) return congImg[layer];
+  const c = OV.congestion, raw = atob(layer === "total" ? c.total : c.layers[layer]);
+  const cv2 = document.createElement("canvas"); cv2.width = c.nx; cv2.height = c.ny;
+  const g = cv2.getContext("2d"), im = g.createImageData(c.nx, c.ny);
+  for (let j = 0; j < c.ny; j++) for (let i = 0; i < c.nx; i++) {
+    const b = raw.charCodeAt(j * c.nx + i), col = ramp(b === 255 ? -1 : b / 200);
+    const o = ((c.ny - 1 - j) * c.nx + i) * 4;
+    im.data[o] = col[0]; im.data[o + 1] = col[1]; im.data[o + 2] = col[2]; im.data[o + 3] = col[3];
+  }
+  g.putImageData(im, 0, 0);
+  return (congImg[layer] = cv2);
+}
+
+function routingPanel() {
+  const el = $("routing");
+  if (!OV || !OV.sources) { el.textContent = "No run data."; return; }
+  const s = OV.sources, out = [];
+  out.push(`From ${s.run}. Congestion: ${s.congestion || "none (no GRT ODB, or openroad not on PATH)"}.`);
+  if (OV.congestion) {
+    out.push(Object.entries(OV.congestion.summary).map(([l, v]) => `${l} ${v.usage === null ? "-" : Math.round(v.usage * 100) + "%"} (${v.gcells_overflow} overflow)`).join(", "));
+  }
+  if (OV.hotspots) out.push("<b>Hot spots</b><br>" + OV.hotspots.map((h, n) => `#${n + 1} (${h.x.toFixed(0)}, ${h.y.toFixed(0)}) ${Math.round(h.ratio * 100)}% · ${h.where}`).join("<br>"));
+  if (OV.drt) out.push(`Detailed routing: ${OV.drt.violations} violations after iteration ${OV.drt.iteration}${OV.drt.done ? "" : " (running)"}`);
+  const cnt = {};
+  for (const m of OV.markers || []) cnt[m.src] = (cnt[m.src] || 0) + 1;
+  if (Object.keys(cnt).length) out.push("Markers: " + Object.entries(cnt).map(([k, v]) => `${k} ${v}`).join(", "));
+  if (OV.timing && OV.timing.paths.length) out.push(`Setup ${OV.timing.corner}: worst ${OV.timing.paths[0].slack.toFixed(3)} ns`);
+  out.push("Congestion, markers and timing are the run's; they do not follow a dragged macro (the live figures above do).");
+  el.innerHTML = out.join("<br>");
+}
+
+// ---- server evaluation (same code as --report / --check) ----------------------
+async function requestEval() {
+  if (evalBusy) { evalAgain = true; return; }
+  evalBusy = true;
+  try {
+    const r = await fetch("/api/eval", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ placements: placements() }) });
+    EV = Object.fromEntries((await r.json()).macros.map((e) => [e.inst, e]));
+  } finally { evalBusy = false; }
+  if (evalAgain) { evalAgain = false; requestEval(); return; }
+  panels(); draw();
+}
+
+function snapshot() { hist.push(ser()); if (hist.length > 200) hist.shift(); }
+function undo() {
+  if (!hist.length) return;
+  const st = JSON.parse(hist.pop());
+  for (const p of st) { const m = macros.find((q) => q.inst === p.inst); Object.assign(m, { x: p.x, y: p.y, orient: p.orient }); }
+  refresh();
+}
+
+// ---- geometry ---------------------------------------------------------------
+// DEF orientations: W rotates N by 90 degrees counter-clockwise, E by 90
+// clockwise; F* mirror N/W/S/E left-right. The location is the lower-left
+// corner of the placed (rotated) outline.
+const ROT = { N: "W", W: "S", S: "E", E: "N", FN: "FE", FE: "FS", FS: "FW", FW: "FN" };
+const ROT_CW = Object.fromEntries(Object.entries(ROT).map(([a, b]) => [b, a]));
+const MIRROR = { N: "FN", FN: "N", S: "FS", FS: "S", W: "FW", FW: "W", E: "FE", FE: "E" };
+const FLIP = { N: "FS", FS: "N", S: "FN", FN: "S", W: "FE", FE: "W", E: "FW", FW: "E" };
+const ORIENTS = ["N", "W", "S", "E", "FN", "FW", "FS", "FE"];
+const turned = (o) => /^F?[EW]$/.test(o);
+const dims = (m, o = m.orient) => (turned(o) ? [m.h, m.w] : [m.w, m.h]);
+const rect = (m) => { const [w, h] = dims(m); return [m.x, m.y, m.x + w, m.y + h]; };
+function pinXY(m, p) {
+  const [x, y] = p, w = m.w, h = m.h;
+  const t = { N: [x, y], S: [w - x, h - y], FN: [w - x, y], FS: [x, h - y],
+              W: [h - y, x], E: [y, w - x], FE: [h - y, w - x], FW: [y, x] }[m.orient] || [x, y];
+  return [m.x + t[0], m.y + t[1]];
+}
+// Change the orientation about the macro's centre
+function orient(m, o) {
+  const [w0, h0] = dims(m), [w1, h1] = dims(m, o);
+  m.x = round(m.x + (w0 - w1) / 2); m.y = round(m.y + (h0 - h1) / 2); m.orient = o;
+}
+// The hard-rule issues per macro, from the last server evaluation
+function checks() {
+  return macros.map((m) => (EV && EV[m.inst] ? EV[m.inst].issues : []));
+}
+
+// ---- drawing ----------------------------------------------------------------
+const W = () => cv.clientWidth, H = () => cv.clientHeight;
+const sx = (x) => view.x + x * view.k;
+const sy = (y) => H() - (view.y + y * view.k);
+const wx = (px) => (px - view.x) / view.k;
+const wy = (py) => (H() - py - view.y) / view.k;
+
+function fit() {
+  const d = S.die, pad = 20;
+  view.k = Math.min((W() - 2 * pad) / (d[2] - d[0]), (H() - 2 * pad) / (d[3] - d[1]));
+  view.x = (W() - (d[2] - d[0]) * view.k) / 2 - d[0] * view.k;
+  view.y = (H() - (d[3] - d[1]) * view.k) / 2 - d[1] * view.k;
+}
+
+function box(r, fill, stroke, lw = 1, dash = null) {
+  const x = sx(r[0]), y = sy(r[3]), w = (r[2] - r[0]) * view.k, h = (r[3] - r[1]) * view.k;
+  if (fill) { ctx.fillStyle = fill; ctx.fillRect(x, y, w, h); }
+  if (stroke) { ctx.setLineDash(dash || []); ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeRect(x, y, w, h); ctx.setLineDash([]); }
+}
+function hexA(hex, a) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+}
+
+function draw() {
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== W() * dpr || cv.height !== H() * dpr) { cv.width = W() * dpr; cv.height = H() * dpr; }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W(), H());
+  const cs = getComputedStyle(document.documentElement);
+  const v = (n) => cs.getPropertyValue(n).trim();
+  box(S.die, v("--die"), v("--line"));
+  box(S.core, null, v("--core"), 1, [6, 4]);
+
+  const run = S.run || {};
+  if ($("t-heat").checked && run.groups) {
+    const b = run.bin;
+    for (const g of run.groups) {
+      if (hidden.has(g.name) || !g.bins.length) continue;
+      const counts = g.bins.map((q) => q[2]).sort((a, c) => a - c);
+      const ref = counts[Math.floor(counts.length * 0.95)] || 1;
+      for (const [ix, iy, n] of g.bins) {
+        ctx.fillStyle = hexA(g.color, Math.min(0.85, 0.15 + 0.7 * n / ref));
+        ctx.fillRect(sx(ix * b), sy((iy + 1) * b), b * view.k + 0.5, b * view.k + 0.5);
+      }
+    }
+  }
+  if ($("t-strap").checked && run.straps) {
+    for (const s of run.straps) {
+      ctx.strokeStyle = s.net === "VDD" ? "rgba(214,39,40,.14)" : "rgba(31,119,180,.14)";
+      ctx.lineWidth = Math.max(1, s.w * view.k);
+      ctx.beginPath(); ctx.moveTo(sx(s.x0), sy(s.y)); ctx.lineTo(sx(s.x1), sy(s.y)); ctx.stroke();
+    }
+  }
+  // the run's routing overlays
+  const cl = $("t-cong").value;
+  if (cl && OV && OV.congestion) {
+    const c = OV.congestion;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(congCanvas(cl), sx(c.x0), sy(c.y0 + c.ny * c.dy), c.nx * c.dx * view.k, c.ny * c.dy * view.k);
+  }
+  // pads
+  if (run.pads) {
+    const col = {};
+    for (const g of S.pad_groups) for (const i of g.pads) col[i] = g.color;
+    ctx.font = "10px ui-monospace, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (const p of run.pads) {
+      const r = [p.x, p.y, p.x + p.w, p.y + p.h];
+      box(r, p.idx === null ? "#ececea" : hexA(col[p.idx] || "#7f7f7f", 0.55), v("--line"), 0.5);
+      if (p.idx !== null && view.k > 0.12) {
+        ctx.fillStyle = v("--ink");
+        ctx.fillText(String(p.idx), sx(p.x + p.w / 2), sy(p.y + p.h / 2));
+      }
+    }
+  }
+  ctx.fillStyle = "rgba(227,119,194,.9)";
+  for (const [x, y] of S.iob) ctx.fillRect(sx(x) - 1, sy(y) - 1, 2, 2);
+
+  const issues = checks();
+  if (OV) drawMarkers();
+  // run positions (ghosts)
+  if ($("t-ghost").checked && run.macros) {
+    for (const m of macros) {
+      const g = run.macros[m.inst];
+      if (!g || (Math.abs(g[0] - m.x) < 1e-3 && Math.abs(g[1] - m.y) < 1e-3 && g[2] === m.orient)) continue;
+      const [gw, gh] = dims(m, g[2]);
+      box([g[0], g[1], g[0] + gw, g[1] + gh], null, v("--muted"), 1, [3, 3]);
+    }
+  }
+  // links: macro centre to its block's cell centroid
+  if ($("t-fly").checked && run.groups) {
+    for (const m of macros) {
+      const g = run.groups.find((q) => q.name === m.owner);
+      if (!g || !g.centroid || hidden.has(g.name)) continue;
+      ctx.strokeStyle = hexA(g.color, 0.9); ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(sx(m.x + m.w / 2), sy(m.y + m.h / 2)); ctx.lineTo(sx(g.centroid[0]), sy(g.centroid[1])); ctx.stroke();
+      ctx.fillStyle = g.color; ctx.beginPath(); ctx.arc(sx(g.centroid[0]), sy(g.centroid[1]), 5, 0, 7); ctx.fill();
+    }
+  }
+  // macros
+  ctx.font = "12px -apple-system, sans-serif";
+  macros.forEach((m, i) => {
+    const r = rect(m), bad = issues[i].length > 0;
+    const hx = S.halo[0], hy = S.halo[1];
+    if (m.movable) box([r[0] - hx, r[1] - hy, r[2] + hx, r[3] + hy], null, bad ? v("--bad") : v("--muted"), 0.75, [2, 3]);
+    box(r, m.movable ? hexA("#e8e6df", 0.92) : "#d0d0cc", i === sel ? v("--sel") : bad ? v("--bad") : v("--macro-ink"), i === sel ? 2.5 : 1);
+    if ($("t-pins").checked && m.pins.length) {
+      ctx.fillStyle = "#3a3a36";
+      for (const p of m.pins) { const [x, y] = pinXY(m, p); ctx.fillRect(sx(x) - 1, sy(y) - 1, 2, 2); }
+    }
+    const tall = r[3] - r[1] > r[2] - r[0], len = (tall ? r[3] - r[1] : r[2] - r[0]) * view.k;
+    if (len > 50) {
+      ctx.save();
+      ctx.translate(sx((r[0] + r[2]) / 2), sy((r[1] + r[3]) / 2));
+      if (tall) ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = v("--macro-ink"); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(m.movable ? `${short(m)} · ${m.orient}` : short(m), 0, 0);
+      ctx.restore();
+    }
+  });
+}
+
+function drawMarkers() {
+  for (const m of OV.markers || []) {
+    const kind = m.src === "DRT" ? "t-drc" : m.src === "antenna" ? "t-ant" : "t-drc";
+    if (!$(kind).checked) continue;
+    const x = sx((m.box[0] + m.box[2]) / 2), y = sy((m.box[1] + m.box[3]) / 2);
+    if (m.src === "DRT") {
+      ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.beginPath();
+      ctx.moveTo(x - 4, y - 4); ctx.lineTo(x + 4, y + 4); ctx.moveTo(x - 4, y + 4); ctx.lineTo(x + 4, y - 4); ctx.stroke();
+    } else if (m.src === "antenna") {
+      ctx.fillStyle = "rgba(31,119,180,.85)"; ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x - 5, y + 4); ctx.lineTo(x + 5, y + 4); ctx.fill();
+    } else { ctx.fillStyle = "rgba(255,127,14,.9)"; ctx.fillRect(x - 3.5, y - 3.5, 7, 7); }
+  }
+  if ($("t-sta").checked && OV.timing) {
+    const ps = OV.timing.paths, bad = ps.filter((p) => p.slack < 0);
+    for (const p of (bad.length ? bad : ps.slice(0, 20))) {
+      if (!p.end_xy) continue;
+      ctx.strokeStyle = "#9467bd"; ctx.lineWidth = 3; ctx.beginPath();
+      ctx.arc(sx(p.end_xy[0]), sy(p.end_xy[1]), p.slack < 0 ? 7 : 4, 0, 7); ctx.stroke();
+    }
+  }
+  const cl = $("t-cong").value;
+  const hs = !OV.hotspots ? [] : cl && cl !== "total" ? (OV.hotspots_by_layer[cl] || []) : OV.hotspots;
+  if ($("t-hot").checked) hs.forEach((h, n) => {
+    const x = sx(h.x), y = sy(h.y);
+    ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.strokeStyle = "#000"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, 10, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#000"; ctx.font = "11px -apple-system, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(n + 1), x, y);
+  });
+}
+
+// ---- side panel ---------------------------------------------------------------
+function buildLegend() {
+  const run = S.run || {};
+  $("legend").innerHTML = "";
+  for (const g of run.groups || []) {
+    const d = document.createElement("div");
+    d.innerHTML = `<input type="checkbox" ${hidden.has(g.name) ? "" : "checked"}><span class="sw" style="background:${g.color}"></span>${g.name}<span class="n">${g.n.toLocaleString()}</span>`;
+    d.querySelector("input").onchange = (e) => { e.target.checked ? hidden.delete(g.name) : hidden.add(g.name); draw(); };
+    $("legend").appendChild(d);
+  }
+  $("runnote").textContent = run.groups ? `Cells and Metal5 straps from ${run.def}: the newest placed DEF of any run, re-read on Revert (or a reload) when a newer one exists. Moving a macro does not move its logic. Dashed outlines: where that run placed a macro.` : "No run DEF found: cells, straps and pads are not shown.";
+  $("padlegend").innerHTML = S.pad_groups.map((g) => `<div><span class="sw" style="background:${g.color}"></span>${g.name}</div>`).join("");
+}
+
+function refresh() {
+  requestEval();
+  panels();
+  $("save").disabled = !dirty();
+  $("undo").disabled = !hist.length;
+  $("status").textContent = dirty() ? "unsaved changes" : "";
+  draw();
+}
+
+function panels() {
+  const issues = checks();
+  $("mlist").innerHTML = "";
+  macros.forEach((m, i) => {
+    if (!m.movable) return;
+    const d = document.createElement("div");
+    d.className = i === sel ? "sel" : "";
+    d.innerHTML = `${short(m)}<span class="flag">${issues[i].length ? "⚠ " + issues[i].length : ""}</span>`;
+    d.onclick = () => { sel = i; refresh(); };
+    $("mlist").appendChild(d);
+  });
+  const all = macros.flatMap((m, i) => issues[i].map((t) => `${short(m)}: ${t}`));
+  $("checks").innerHTML = all.length ? [...new Set(all)].map((t) => `<div class="warn">${t}</div>`).join("") : `<div style="color:var(--ok)">No overlaps, all in the core, Metal5 pairs over every macro.</div>`;
+  inspector(issues);
+  live();
+}
+
+const f0 = (v) => (v === undefined || v === null ? "-" : Math.round(v).toLocaleString());
+const SIDE = { L: "left", R: "right", B: "bottom", T: "top" };
+function live() {
+  const el = $("live");
+  if (!EV) { el.textContent = "..."; return; }
+  const ms = Object.values(EV).filter((e) => e.movable && e.wl !== undefined);
+  if (!ms.length) { el.textContent = "No net data (needs the run's ODB and openroad on PATH)."; return; }
+  const tot = ms.reduce((a, e) => a + e.wl, 0), run = ms.reduce((a, e) => a + (e.wl_run ?? e.wl), 0), d = tot - run;
+  el.innerHTML = `Macro nets WL ${f0(tot)} µm <span class="${d > 0 ? "bad" : d < 0 ? "good" : ""}">(${d >= 0 ? "+" : ""}${f0(d)} vs the run)</span>, pin detour ${f0(ms.reduce((a, e) => a + e.detour, 0))} µm. Cells held where the run placed them.`;
+}
+
+function metrics(m) {
+  const e = EV && EV[m.inst];
+  if (!e || !m.movable) return "";
+  const out = [];
+  if (e.wl !== undefined) {
+    const d = e.wl_run !== undefined ? e.wl - e.wl_run : 0;
+    out.push(`<div class="row">WL ${f0(e.wl)} µm <span class="${d > 0 ? "bad" : d < 0 ? "good" : ""}">(${d >= 0 ? "+" : ""}${f0(d)} vs run)</span></div>`);
+    out.push(`<div class="row note">HPWL ${f0(e.hpwl)} + detour ${f0(e.detour)} µm over ${e.nets} signal nets</div>`);
+  }
+  if (e.owner_dist !== undefined) out.push(`<div class="row note">${e.owner} cell centroid ${f0(e.owner_dist)} µm away${e.net_dist !== undefined ? `; its nets' cells ${f0(e.net_dist)} µm` : ""}</div>`);
+  if (e.sides) {
+    out.push(`<table class="sides"><tr><th>side</th><th>pins</th><th>face away</th><th>detour</th></tr>` +
+      Object.entries(e.sides).map(([k, v]) => `<tr><td>${SIDE[k]}</td><td>${v.pins}</td><td class="${v.behind ? "bad" : ""}">${v.behind}</td><td>${f0(v.detour)}</td></tr>`).join("") + `</table>`);
+  }
+  if (e.ring) out.push(`<div class="row note">ring congestion (last run's map, here): ${Math.round(e.ring.avg * 100)}% avg, ${Math.round(e.ring.saturated * 100)}% of gcells ≥90%</div>`);
+  if (e.straps_cut_by_halo && e.straps_cut_by_halo.length) out.push(`<div class="row note">PDN halo cuts Metal5 ${e.straps_cut_by_halo.join(", ")}</div>`);
+  if (e.wl !== undefined) {
+    out.push(`<div class="row"><button id="sugbtn">Suggest orientation / move</button></div>`);
+    if (sugg && sugg.inst === m.inst) {
+      out.push(sugg.s && sugg.s.text.length ? `<div class="sug">${sugg.s.text.join("<br>")}<br><button id="sugapply">Apply</button></div>` : `<div class="sug">No orientation or legal move within 240 µm cuts its WL by >3%.</div>`);
+    }
+  }
+  return out.join("");
+}
+
+function inspector(issues) {
+  const el = $("insp");
+  if (sel < 0) { el.innerHTML = `<p class="note">Click a macro to select it.</p>`; return; }
+  const m = macros[sel], g = S.run && S.run.macros ? S.run.macros[m.inst] : null;
+  el.innerHTML = `<h2 style="margin-top:0">${short(m)}</h2>
+    <div class="inst">${m.inst}</div>
+    <div class="row">${m.cell} · ${m.w} × ${m.h} µm</div>
+    ${m.movable ? `<div class="row">x <input id="ix" value="${m.x}"> y <input id="iy" value="${m.y}"></div>
+    <div class="row">${ORIENTS.slice(0, 4).map((o) => `<button data-o="${o}" ${o === m.orient ? 'class="primary"' : ""}>${o}</button>`).join("")}</div>
+    <div class="row">${ORIENTS.slice(4).map((o) => `<button data-o="${o}" ${o === m.orient ? 'class="primary"' : ""}>${o}</button>`).join("")}</div>
+    <div class="row note">${dims(m).map((d) => +d.toFixed(2)).join(" × ")} µm placed</div>` : `<div class="row note">fixed (not in the placement)</div>`}
+    ${g ? `<div class="row note">last run: (${g[0]}, ${g[1]}) ${g[2]}</div>` : ""}
+    ${issues[sel].map((t) => `<div class="warn">${t}</div>`).join("")}
+    ${metrics(m)}`;
+  const sb = $("sugbtn");
+  if (sb) sb.onclick = async () => {
+    sb.disabled = true; sb.textContent = "searching ...";
+    const r = await fetch("/api/suggest", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ placements: placements(), inst: m.inst }) });
+    sugg = { inst: m.inst, s: (await r.json()).suggestions[0] || null };
+    panels();
+  };
+  const ap = $("sugapply");
+  if (ap) ap.onclick = () => {
+    const s = sugg.s, t = s.move || { x: s.orient.x, y: s.orient.y, orient: s.orient.to };
+    snapshot(); m.x = t.x; m.y = t.y; m.orient = t.orient; sugg = null; refresh();
+  };
+  if (!m.movable) return;
+  const setxy = () => { const x = parseFloat($("ix").value), y = parseFloat($("iy").value); if (isFinite(x) && isFinite(y)) { snapshot(); m.x = x; m.y = y; refresh(); } };
+  $("ix").onchange = setxy; $("iy").onchange = setxy;
+  el.querySelectorAll("button[data-o]").forEach((b) => b.onclick = () => { snapshot(); orient(m, b.dataset.o); refresh(); });
+}
+
+// ---- interaction ------------------------------------------------------------
+const snap = () => parseFloat($("snap").value);
+const round = (v) => { const s = snap(); return +(Math.round(v / s) * s).toFixed(3); };
+let drag = null;
+function hit(px, py) {
+  const x = wx(px), y = wy(py);
+  for (let i = macros.length - 1; i >= 0; i--) { const r = rect(macros[i]); if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) return i; }
+  return -1;
+}
+cv.addEventListener("mousedown", (e) => {
+  const i = hit(e.offsetX, e.offsetY);
+  if (i >= 0) {
+    sel = i;
+    if (macros[i].movable) { snapshot(); drag = { kind: "m", i, dx: wx(e.offsetX) - macros[i].x, dy: wy(e.offsetY) - macros[i].y, moved: false }; }
+    refresh();
+  } else {
+    drag = { kind: "pan", px: e.offsetX, py: e.offsetY, vx: view.x, vy: view.y };
+    if (sel >= 0) { sel = -1; refresh(); }
+  }
+  cv.style.cursor = "grabbing";
+});
+window.addEventListener("mousemove", (e) => {
+  if (!drag) return;
+  const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+  if (drag.kind === "pan") { view.x = drag.vx + (px - drag.px); view.y = drag.vy - (py - drag.py); draw(); return; }
+  const m = macros[drag.i];
+  m.x = round(wx(px) - drag.dx); m.y = round(wy(py) - drag.dy); drag.moved = true;
+  requestEval();
+  draw();
+});
+window.addEventListener("mouseup", () => {
+  if (drag && drag.kind === "m" && !drag.moved) hist.pop();
+  if (drag) refresh();
+  drag = null; cv.style.cursor = "grab";
+});
+cv.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const f = Math.exp(-e.deltaY * 0.0015), x = wx(e.offsetX), y = wy(e.offsetY);
+  view.k *= f; view.x = e.offsetX - x * view.k; view.y = H() - e.offsetY - y * view.k; draw();
+}, { passive: false });
+window.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT") return;
+  if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); undo(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); return; }
+  if (e.key === "0") { fit(); draw(); return; }
+  if (e.key === "Escape") { sel = -1; refresh(); return; }
+  const m = macros[sel];
+  if (!m || !m.movable) return;
+  const st = snap() * (e.shiftKey ? 10 : 1);
+  const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, st], ArrowDown: [0, -st] }[e.key];
+  const k = e.key.toLowerCase();
+  const tab = k === "r" ? (e.shiftKey ? ROT_CW : ROT) : k === "m" ? MIRROR : k === "f" ? FLIP : null;
+  if (mv) { e.preventDefault(); snapshot(); m.x = +(m.x + mv[0]).toFixed(3); m.y = +(m.y + mv[1]).toFixed(3); refresh(); }
+  else if (tab && !e.ctrlKey && !e.metaKey) { snapshot(); orient(m, tab[m.orient] || m.orient); refresh(); }
+});
+window.addEventListener("resize", draw);
+window.addEventListener("beforeunload", (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
+["t-heat", "t-fly", "t-strap", "t-pins", "t-ghost", "t-cong", "t-hot", "t-drc", "t-ant", "t-sta"].forEach((id) => $(id).onchange = draw);
+$("undo").onclick = undo;
+$("revert").onclick = () => { if (!dirty() || confirm("Discard unsaved changes?")) load(); };
+$("save").onclick = save;
+
+async function save() {
+  if (!dirty()) return;
+  const before = Object.fromEntries(JSON.parse(saved).map((p) => [p.inst, p]));
+  const changed = placements().filter((p) => { const o = before[p.inst]; return !o || o.x !== p.x || o.y !== p.y || o.orient !== p.orient; });
+  const r = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ placements: changed }) });
+  const j = await r.json();
+  saved = ser();
+  $("status").textContent = `saved ${j.saved.length} placements to ${S.macros_file}`;
+  $("save").disabled = true;
+}
+load();
+</script>
+</body>
+</html>

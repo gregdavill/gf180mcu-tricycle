@@ -118,7 +118,6 @@ if { $::env(PDN_MULTILAYER) == 1 } {
         {*}$arg_list
 }
 
-# Adds the standard cell rails if enabled.
 if { $::env(PDN_ENABLE_RAILS) == 1 } {
     add_pdn_stripe \
         -grid stdcell_grid \
@@ -132,13 +131,11 @@ if { $::env(PDN_ENABLE_RAILS) == 1 } {
 }
 
 
-# Adds the core ring if enabled.
 if { $::env(PDN_CORE_RING) == 1 } {
     if { $::env(PDN_MULTILAYER) == 1 } {
         set arg_list [list]
         append_if_flag arg_list PDN_CORE_RING_ALLOW_OUT_OF_DIE -allow_out_of_die
         append_if_flag arg_list PDN_CORE_RING_CONNECT_TO_PADS -connect_to_pads
-        #append_if_equals arg_list PDN_EXTEND_TO "boundary" -extend_to_boundary
         append_if_exists_argument arg_list PDN_CORE_RING_CONNECT_TO_PAD_LAYERS -connect_to_pad_layers
 
         set pdn_core_vertical_layer $::env(PDN_VERTICAL_LAYER)
@@ -159,18 +156,6 @@ if { $::env(PDN_CORE_RING) == 1 } {
             -spacings "$::env(PDN_CORE_RING_VSPACING) $::env(PDN_CORE_RING_HSPACING)" \
             -core_offset "$::env(PDN_CORE_RING_VOFFSET) $::env(PDN_CORE_RING_HOFFSET)" \
             {*}$arg_list
-
-        #if { [info exists ::env(PDN_CORE_VERTICAL_LAYER)] } {
-        #    add_pdn_connect \
-        #        -grid stdcell_grid \
-        #        -layers "$::env(PDN_CORE_VERTICAL_LAYER) $::env(PDN_HORIZONTAL_LAYER)"
-        #}
-
-        #if { [info exists ::env(PDN_CORE_HORIZONTAL_LAYER)] } {
-        #    add_pdn_connect \
-        #        -grid stdcell_grid \
-        #        -layers "$::env(PDN_CORE_HORIZONTAL_LAYER) $::env(PDN_VERTICAL_LAYER)"
-        #}
 
         if { [info exists ::env(PDN_CORE_VERTICAL_LAYER)] && [info exists ::env(PDN_CORE_HORIZONTAL_LAYER)] } {
             add_pdn_connect \
@@ -204,14 +189,23 @@ add_pdn_connect \
 
 puts "$::env(SRAM_DEFINE)"
 if { [info exists ::env(SRAM_DEFINE)] } {
-    if {$::env(SRAM_DEFINE) == "SRAM_gf180mcu_ocd_ip_sram"} {
-        # Config for 3V3 SRAM
+    if {$::env(SRAM_DEFINE) == "SRAM_flexmem_r1w"} {
+        source [file join [file dirname [info script]] "pdn_r1w_sram.tcl"]
+        foreach {cell script} {
+            R1W8T_Block_128x32    pdn_r1w_128x32.tcl
+            R1W8T_Block_128x32_m2 pdn_r1w_128x32_m2.tcl
+            R1W8T_Block_128x32_m1 pdn_r1w_128x32_m1.tcl
+        } {
+            if {[[ord::get_db] findMaster $cell] ne "NULL"} {
+                source [file join [file dirname [info script]] $script]
+            }
+        }
+        source [file join [file dirname [info script]] "pdn_rom.tcl"]
+    } elseif {$::env(SRAM_DEFINE) == "SRAM_gf180mcu_ocd_ip_sram"} {
         source [file join [file dirname [info script]] "pdn_3v3_sram.tcl"]
     } else {
-        # Config for 5V SRAM
         source [file join [file dirname [info script]] "pdn_5v_sram.tcl"]
     }
 } else {
-    # Config for 5V SRAM
     source [file join [file dirname [info script]] "pdn_5v_sram.tcl"]
 }

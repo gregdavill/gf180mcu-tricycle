@@ -1,0 +1,202 @@
+MACROS:
+  gf180mcu_ws_ip__qrcode_id:
+    gds:
+      - dir::../ip/gf180mcu_ws_ip__qrcode_id/gds/gf180mcu_ws_ip__qrcode_id.gds
+    lef:
+      - dir::../ip/gf180mcu_ws_ip__qrcode_id/lef/gf180mcu_ws_ip__qrcode_id.lef
+    vh:
+      - dir::../ip/gf180mcu_ws_ip__qrcode_id/vh/gf180mcu_ws_ip__qrcode_id.v
+    lib:
+      "*":
+        - dir::../ip/gf180mcu_ws_ip__qrcode_id/lib/gf180mcu_ws_ip__qrcode_id.lib
+    instances:
+      qrcode_id:
+        location: [26, 26]
+        orientation: N
+
+  gf180mcu_ws_ip__shuttle_id:
+    gds:
+      - dir::../ip/gf180mcu_ws_ip__shuttle_id/gds/gf180mcu_ws_ip__shuttle_id.gds
+    lef:
+      - dir::../ip/gf180mcu_ws_ip__shuttle_id/lef/gf180mcu_ws_ip__shuttle_id.lef
+    vh:
+      - dir::../ip/gf180mcu_ws_ip__shuttle_id/vh/gf180mcu_ws_ip__shuttle_id.v
+    lib:
+      "*":
+        - dir::../ip/gf180mcu_ws_ip__shuttle_id/lib/gf180mcu_ws_ip__shuttle_id.lib
+    instances:
+      shuttle_id:
+        location: [26, 175.6]
+        orientation: E
+
+  gf180mcu_ws_ip__project_id:
+    gds:
+      - dir::../ip/gf180mcu_ws_ip__project_id/gds/gf180mcu_ws_ip__project_id.gds
+    lef:
+      - dir::../ip/gf180mcu_ws_ip__project_id/lef/gf180mcu_ws_ip__project_id.lef
+    vh:
+      - dir::../ip/gf180mcu_ws_ip__project_id/vh/gf180mcu_ws_ip__project_id.v
+    lib:
+      "*":
+        - dir::../ip/gf180mcu_ws_ip__project_id/lib/gf180mcu_ws_ip__project_id.lib
+    instances:
+      project_id:
+        location: [175.6, 26]
+        orientation: N
+
+  gf180mcu_ws_ip__marker:
+    gds:
+      - dir::../ip/gf180mcu_ws_ip__marker/gds/gf180mcu_ws_ip__marker.gds
+    lef:
+      - dir::../ip/gf180mcu_ws_ip__marker/lef/gf180mcu_ws_ip__marker.lef
+    vh:
+      - dir::../ip/gf180mcu_ws_ip__marker/vh/gf180mcu_ws_ip__marker.v
+    lib:
+      "*":
+        - dir::../ip/gf180mcu_ws_ip__marker/lib/gf180mcu_ws_ip__marker.lib
+    instances:
+      marker:
+        location: ["expr::($DIE_AREA[2] - (245 + 36))", "expr::($DIE_AREA[3] - (245 + 36))"]
+        orientation: N
+
+  gf180mcu_ws_ip__logo:
+    gds:
+      - dir::../ip/gf180mcu_ws_ip__logo/gds/gf180mcu_ws_ip__logo.gds
+    lef:
+      - dir::../ip/gf180mcu_ws_ip__logo/lef/gf180mcu_ws_ip__logo.lef
+    vh:
+      - dir::../ip/gf180mcu_ws_ip__logo/vh/gf180mcu_ws_ip__logo.v
+    lib:
+      "*":
+        - dir::../ip/gf180mcu_ws_ip__logo/lib/gf180mcu_ws_ip__logo.lib
+    instances:
+      wafer_space_logo:
+        location: [26, "expr::$DIE_AREA[3] - 169.25"]
+        orientation: N
+
+  gf180mcu_gsd__logo:
+    gds:
+      - dir::../ip/gf180mcu_gsd__logo/gds/gf180mcu_gsd__logo.gds
+    lef:
+      - dir::../ip/gf180mcu_gsd__logo/lef/gf180mcu_gsd__logo.lef
+    vh:
+      - dir::../ip/gf180mcu_gsd__logo/vh/gf180mcu_gsd__logo.v
+    lib:
+      "*":
+        - dir::../ip/gf180mcu_gsd__logo/lib/gf180mcu_gsd__logo.lib
+    instances:
+      gsd_logo:
+        location: ["expr::$DIE_AREA[2] - (26 + 139.5)", 26]
+        orientation: N
+
+  R1W8T_Block_512x8:
+    gds:
+      - dir::../ip/R1W8T_Block_512x8/gds/R1W8T_Block_512x8.gds
+    lef:
+      - dir::../ip/R1W8T_Block_512x8/lef/R1W8T_Block_512x8.lef
+    vh:
+      - dir::../ip/R1W8T_Block_512x8/vh/R1W8T_Block_512x8.v
+    lib:
+      "*_tt_025C_3v30":
+        - dir::../ip/R1W8T_Block_512x8/lib/R1W8T_Block_512x8_tt_025C_3v30.lib
+      "*_ff_n40C_3v60":
+        - dir::../ip/R1W8T_Block_512x8/lib/R1W8T_Block_512x8_ff_n40C_3v60.lib
+      "*_ss_125C_3v00":
+        - dir::../ip/R1W8T_Block_512x8/lib/R1W8T_Block_512x8_ss_125C_3v00.lib
+    instances:
+      u_chip_core.gen_proc_wrapper[0].u_proc_wrapper.u_sram.u_mem.g_mem.u_mem:
+        location: [500, 745]
+        orientation: W
+      u_chip_core.gen_proc_wrapper[1].u_proc_wrapper.u_sram.u_mem.g_mem.u_mem:
+        location: [485, 1320]
+        orientation: W
+      u_chip_core.gen_proc_wrapper[2].u_proc_wrapper.u_sram.u_mem.g_mem.u_mem:
+        location: [2490, 1385]
+        orientation: W
+      u_chip_core.u_gram.g_mem[0].u_mem.u_mem.g_mem.u_mem:
+        location: [3110, 470]
+        orientation: FW
+      u_chip_core.u_gram.g_mem[1].u_mem.u_mem.g_mem.u_mem:
+        location: [3110, 760]
+        orientation: FW
+      u_chip_core.u_gram.g_mem[2].u_mem.u_mem.g_mem.u_mem:
+        location: [3110, 1050]
+        orientation: FW
+      u_chip_core.u_gram.g_mem[3].u_mem.u_mem.g_mem.u_mem:
+        location: [3110, 1345]
+        orientation: FW
+
+  R1W8T_Block_128x32_m2:
+    gds:
+      - dir::../ip/R1W8T_Block_128x32_m2/gds/R1W8T_Block_128x32_m2.gds
+    lef:
+      - dir::../ip/R1W8T_Block_128x32_m2/lef/R1W8T_Block_128x32_m2.lef
+    vh:
+      - dir::../ip/R1W8T_Block_128x32_m2/vh/R1W8T_Block_128x32_m2.v
+    lib:
+      "*_tt_025C_3v30":
+        - dir::../ip/R1W8T_Block_128x32_m2/lib/R1W8T_Block_128x32_m2_tt_025C_3v30.lib
+      "*_ff_n40C_3v60":
+        - dir::../ip/R1W8T_Block_128x32_m2/lib/R1W8T_Block_128x32_m2_ff_n40C_3v60.lib
+      "*_ss_125C_3v00":
+        - dir::../ip/R1W8T_Block_128x32_m2/lib/R1W8T_Block_128x32_m2_ss_125C_3v00.lib
+    instances:
+      u_chip_core.u_psm0.u_sbus.u_psm.u_imem.g_mbist.u_mem.u_mem.g_mem.u_mem:
+        location: [1310, 1460]
+        orientation: S
+      u_chip_core.u_psm1.u_sbus.u_psm.u_imem.g_mbist.u_mem.u_mem.g_mem.u_mem:
+        location: [1720, 1000]
+        orientation: N
+
+  R1W8T_Block_128x32_m1:
+    gds:
+      - dir::../ip/R1W8T_Block_128x32_m1/gds/R1W8T_Block_128x32_m1.gds
+    lef:
+      - dir::../ip/R1W8T_Block_128x32_m1/lef/R1W8T_Block_128x32_m1.lef
+    vh:
+      - dir::../ip/R1W8T_Block_128x32_m1/vh/R1W8T_Block_128x32_m1.v
+    lib:
+      "*_tt_025C_3v30":
+        - dir::../ip/R1W8T_Block_128x32_m1/lib/R1W8T_Block_128x32_m1_tt_025C_3v30.lib
+      "*_ff_n40C_3v60":
+        - dir::../ip/R1W8T_Block_128x32_m1/lib/R1W8T_Block_128x32_m1_ff_n40C_3v60.lib
+      "*_ss_125C_3v00":
+        - dir::../ip/R1W8T_Block_128x32_m1/lib/R1W8T_Block_128x32_m1_ss_125C_3v00.lib
+    instances:
+      u_chip_core.u_psm0.u_sbus.u_psm.u_rx.u_ram.g_mbist.u_mem.u_mem.g_mem.u_mem:
+        location: [1930, 1300]
+        orientation: N
+      u_chip_core.u_psm0.u_sbus.u_psm.u_tx.u_ram.g_mbist.u_mem.u_mem.g_mem.u_mem:
+        location: [900, 1550]
+        orientation: S
+      u_chip_core.u_psm1.u_sbus.u_psm.u_rx.u_ram.g_mbist.u_mem.u_mem.g_mem.u_mem:
+        location: [1240, 660]
+        orientation: W
+      u_chip_core.u_psm1.u_sbus.u_psm.u_tx.u_ram.g_mbist.u_mem.u_mem.g_mem.u_mem:
+        location: [1260, 970]
+        orientation: FE
+
+  ROM_2048x8:
+    gds:
+      - dir::../ip/ROM_2048x8/gds/ROM_2048x8.gds
+    lef:
+      - dir::../ip/ROM_2048x8/lef/ROM_2048x8.lef
+    vh:
+      - dir::../ip/ROM_2048x8/vh/ROM_2048x8.v
+    lib:
+      "*_tt_025C_3v30":
+        - dir::../ip/ROM_2048x8/lib/ROM_2048x8_tt_025C_3v30.lib
+      "*_ff_n40C_3v60":
+        - dir::../ip/ROM_2048x8/lib/ROM_2048x8_ff_n40C_3v60.lib
+      "*_ss_125C_3v00":
+        - dir::../ip/ROM_2048x8/lib/ROM_2048x8_ss_125C_3v00.lib
+    instances:
+      u_chip_core.u_boot_rom.u_rom.u_rom.u_rom.g_mem.g_dflt.u_rom:
+        location: [780, 470]
+        orientation: S
+
+PDN_MACRO_CONNECTIONS:
+- ".*u_sram\\.u_mem\\.g_mem\\.u_mem VDD VSS vdd vss"
+- ".*g_dflt\\.u_rom VDD VSS vdd vss"
+- ".*g_mbist\\.u_mem\\.u_mem\\.g_mem\\.u_mem VDD VSS vdd vss"
+- ".*u_gram\\..*\\.u_mem\\.u_mem\\.g_mem\\.u_mem VDD VSS vdd vss"

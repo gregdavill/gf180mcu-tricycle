@@ -3,100 +3,178 @@ meta:
   flow: Chip
   substituting_steps:
 
-    # Render the layout after sealring insertion
     KLayout.Render: null
     +KLayout.SealRing: KLayout.Render
 
-    # Disable KLayout DRC
-    #KLayout.DRC: null
-    #Checker.KLayoutDRC: null
+    -OpenROAD.RepairDesignPostGPL: Odb.ManualGlobalPlacement
 
-    # Disable KLayout antenna check
-    #KLayout.Antenna: null
-    #Checker.KLayoutAntenna: null
+    +OpenROAD.GlobalPlacement: Tricycle.MergeTieCells
 
-    # Disable KLayout density check
-    #KLayout.Density: null
-    #Checker.KLayoutDensity: null
+    +OpenROAD.DetailedPlacement: Tricycle.TapGuardPostDPL
 
-    # Save time during development
-    # Enable for sign-off
-    #OpenROAD.IRDropReport: null
-    #Magic.DRC: null
-    #Checker.MagicDRC: null
-    #KLayout.XOR: null
-    #Netgen.LVS: null
-    #Checker.LVS: null
+    +OpenROAD.ResizerTimingPostGRT: Tricycle.TapGuardPostGRT
+
+    +OpenROAD.DetailedRouting: Tricycle.RepairDesignPostDRT
 
 DESIGN_NAME: chip_top
 VERILOG_FILES:
+- dir::../src/mbist/mbist_pkg.sv
+- dir::../src/mbist/mbist_cells.sv
+- dir::../src/mbist/mbist_cdc.sv
+- dir::../src/mbist/mbist_clkmux.sv
+- dir::../src/mbist/mbist_1500.sv
+- dir::../src/mbist/mbist_engine.sv
+- dir::../src/mbist/mbist_r1w.sv
+- dir::../src/mbist/sram_r1w.sv
+- dir::../src/mbist/mbist_r1w_wrap.sv
+- dir::../src/mbist/mbist_rom_engine.sv
+- dir::../src/mbist/mbist_rom.sv
+- dir::../src/mbist/rom_block.sv
+- dir::../src/mbist/mbist_rom_wrap.sv
+- dir::../src/cjtag/cjtag_pkg.sv
+- dir::../src/cjtag/cjtag_cells.sv
+- dir::../src/cjtag/cjtag_esc.sv
+- dir::../src/cjtag/cjtag_bridge.sv
+- dir::../src/psm/psm_pkg.sv
+- dir::../src/psm/psm_ram.sv
+- dir::../src/psm/psm_fifo.sv
+- dir::../src/psm/psm_pin_in.sv
+- dir::../src/psm/psm_pin_out.sv
+- dir::../src/psm/psm_in_line.sv
+- dir::../src/psm/psm_fetch.sv
+- dir::../src/psm/psm_sel.sv
+- dir::../src/psm/psm_core.sv
+- dir::../src/psm/psm_regs.sv
+- dir::../src/psm/psm.sv
+- dir::../src/psm/psm_sbus.sv
+- dir::../src/jtag/jtag_tap.sv
+- dir::../src/debug/dbg_dtm.sv
+- dir::../src/debug/dbg_sba.sv
+- dir::../src/debug/dbg_dm.sv
 - dir::../src/chip_top.sv
 - dir::../src/chip_core.sv
+- dir::../src/io/io_cell.sv
+- dir::../src/sbus/sbus_master.sv
+- dir::../src/sbus/sbus_xbar.sv
+- dir::../src/sbus/sbus_port.sv
+- dir::../src/psm/psm_mem_bridge.sv
+- dir::../src/psm/psm_mem.sv
+- dir::../src/core/proc_wrapper.sv
+- dir::../src/timer/timer.sv
+- dir::../src/clic/clic.sv
+- dir::../src/sysctl/sysctl.sv
+- dir::../src/sysctl/coremem.sv
+- dir::../src/gram/gram.sv
+- dir::../src/mailbox/mailbox.sv
+- dir::../src/uart/uart.sv
+- dir::../src/spi/spi.sv
+- dir::../src/i2c/i2c.sv
+- dir::../src/dma/dma.sv
+- dir::../src/gpio/gpio.sv
+- dir::../src/servile/servile_core.v
+- dir::../src/core/boot_rom.sv
+- dir::../src/core/rom_sbus.sv
+- dir::../src/servile/servile.v
+- dir::../src/servile/servile_dbg.sv
+- dir::../src/servile/servile_mux.v
+- dir::../src/servile/servile_arbiter.v
+- dir::../src/servile/servile_rf_mem_if.v
+- dir::../ip/serv/rtl/serv_rf_ram_if.v
+- dir::../src/servile/serv_top.v
+- dir::../src/servile/serv_state.v
+- dir::../ip/serv/rtl/serv_aligner.v
+- dir::../ip/serv/rtl/serv_compdec.v
+- dir::../src/servile/serv_decode.v
+- dir::../ip/serv/rtl/serv_immdec.v
+- dir::../ip/serv/rtl/serv_bufreg.v
+- dir::../src/servile/serv_bufreg2.v
+- dir::../src/servile/serv_ctrl.v
+- dir::../ip/serv/rtl/serv_alu.v
+- dir::../ip/serv/rtl/serv_rf_if.v
+- dir::../ip/serv/rtl/serv_mem_if.v
+- dir::../src/servile/serv_csr.v
 
-# Enable plugin for better SystemVerilog support
-# USE_SLANG: True
-# SLANG_ARGUMENTS: ['--keep-hierarchy']
+LINTER_INCLUDE_PDK_MODELS: True
 
-# Slightly smaller file sizes
+USE_SLANG: True
+SLANG_ARGUMENTS: ['--keep-hierarchy']
+SYNTH_HIERARCHY_MODE: deferred_flatten
+SYNTH_WRITE_NOATTR: false
+
+SYNTH_STRATEGY: "AREA 3"
+SYNTH_SIZING: True
+SYNTH_ABC_BUFFERING: True
+
+SYNTH_LATCH_MAP: dir::latch_map_as_sc_mcu7t3v3.v
+
 PRIMARY_GDSII_STREAMOUT_TOOL: klayout
 
-# SDC files
 PNR_SDC_FILE: dir::chip_top.sdc
 SIGNOFF_SDC_FILE: dir::chip_top.sdc
 FALLBACK_SDC: dir::chip_top.sdc
 
-# Power / ground nets
 VDD_NETS:
 - VDD
 GND_NETS:
 - VSS
 
-# We need to add gf180mcu_fd_io__bi_24t
-# due to the unused Y output for output only pads
 IGNORE_DISCONNECTED_MODULES:
 - gf180mcu_fd_io__bi_24t
+- gf180mcu_ocd_io__bi_24t
 - gf180mcu_ws_ip__qrcode_id
 - gf180mcu_ws_ip__shuttle_id
 - gf180mcu_ws_ip__project_id
 - gf180mcu_ws_ip__logo
 - gf180mcu_ws_ip__marker
+- gf180mcu_gsd__logo
 
-# Clock
 CLOCK_PORT: clk_PAD
 CLOCK_NET: clk_pad/Y
-CLOCK_PERIOD: 40 # 25 MHz
+CLOCK_PERIOD: 20
 
-# Overfix hold violations
-PL_RESIZER_HOLD_SLACK_MARGIN: 0.35
-GRT_RESIZER_HOLD_SLACK_MARGIN: 0.3
+PL_RESIZER_SETUP_SLACK_MARGIN: 0.4
+GRT_RESIZER_SETUP_SLACK_MARGIN: 0.3
 
-# Increase density for more 
-# logic on your die
-PL_TARGET_DENSITY_PCT: 35
-GRT_ALLOW_CONGESTION: true
+PL_RESIZER_HOLD_SLACK_MARGIN: 0.1
+GRT_RESIZER_HOLD_SLACK_MARGIN: 0.1
 
-# Allow a larger Y displacement
+RUN_POST_GRT_RESIZER_TIMING: True
+RUN_POST_GRT_DESIGN_REPAIR: True
+
+PL_TARGET_DENSITY_PCT: 80
+PL_ROUTABILITY_DRIVEN: False
+GRT_ALLOW_CONGESTION: True
+
 PL_MAX_DISPLACEMENT_Y: 200
 
-# Fix antenna violations after DRT
 DRT_ANTENNA_REPAIR_ITERS: 10
-DRT_ANTENNA_REPAIR_MARGIN: 10 # %
+DRT_ANTENNA_REPAIR_MARGIN: 20
+GRT_ANTENNA_REPAIR_MARGIN: 20
 
-# PDN
+MAX_TRANSITION_CONSTRAINT: 1.0
+DESIGN_REPAIR_MAX_SLEW_PCT: 20
+DESIGN_REPAIR_MAX_CAP_PCT: 20
+GRT_DESIGN_REPAIR_MAX_SLEW_PCT: 30
+GRT_DESIGN_REPAIR_MAX_CAP_PCT: 30
+DESIGN_REPAIR_MAX_WIRE_LENGTH: 800
+GRT_DESIGN_REPAIR_MAX_WIRE_LENGTH: 800
+CTS_CLK_MAX_WIRE_LENGTH: 800
+DESIGN_REPAIR_REMOVE_BUFFERS: True
+DESIGN_REPAIR_TIE_FANOUT: False
+
+PAD_CFG: dir::pad_cfg.tcl
+
 PDN_CFG: dir::pdn/pdn_cfg.tcl
 PDN_ENABLE_PINS: False
 
-# PDN - Straps
-PDN_VWIDTH: 5
-PDN_HWIDTH: 5
+PDN_VWIDTH: 10
+PDN_HWIDTH: 15
 PDN_VSPACING: 1
 PDN_HSPACING: 1
-PDN_VPITCH: 75
+PDN_VPITCH: 150
 PDN_HPITCH: 75
 
-# PDN - Core ring
 PDN_CORE_RING: True
-# Maximum metal width without slotting: 30um
 PDN_CORE_RING_VWIDTH: 25
 PDN_CORE_RING_HWIDTH: 25
 PDN_CORE_RING_CONNECT_TO_PADS: True
@@ -104,16 +182,15 @@ PDN_CORE_VERTICAL_LAYER: Metal4
 PDN_CORE_HORIZONTAL_LAYER: Metal3
 PDN_CORE_RING_CONNECT_TO_PAD_LAYERS: [Metal2]
 
-# Do not error on magic DRC violations
-# Note: Passing magic DRC is not required for the submission.
-# However, it is recommended to fix or carefully review all violations.
+FP_MACRO_HORIZONTAL_HALO: 6
+FP_MACRO_VERTICAL_HALO: 6
+FP_PDN_HORIZONTAL_HALO: 4
+FP_PDN_VERTICAL_HALO: 4
+
 ERROR_ON_MAGIC_DRC: False
 
-# Prevent false positive DRC errors in I/O cells
 MAGIC_GDS_FLATGLOB:
-# For contacts
 - "*_CDNS_*"
-# Foundry provided SRAMs
 - "*$$*"
 - "M1_N*"
 - "M1_P*"
@@ -126,8 +203,6 @@ MAGIC_GDS_FLATGLOB:
 - "via1_*"
 - "ypass_gate*"
 - "G_ring_*"
-# These additional cells must be flattened to get rid of 3.3V devices
-# (DUALGATE drawn into high-level cells)
 - "dcap_103*"
 - "din_*"
 - "mux821_*"
@@ -142,32 +217,19 @@ MAGIC_GDS_FLATGLOB:
 - "xdec32_*"
 - "sa_*"
 
-# Since we cannot meet the minimum density limit on Metal2,
-# ignore active metal on previous and subsequent layers
-# (DM.5_DM.7 and DM.4_DM.6). Dummy metal is moved to active
-# metal during the precheck.
 KLAYOUT_FILLER_OPTIONS:
   Metal2_ignore_active: true
 
-# Because we have multiple power pads for one power domain
 MAGIC_EXT_UNIQUE: notopports
 
-# Image render settings
 KLAYOUT_RENDER_RESOLUTION: 2048
 KLAYOUT_RENDER_OVERSAMPLING: 3
 KLAYOUT_PROPERTIES: dir::gf180mcu_render.lyp
 
-# DRC settings
-# A high number of workers increases RAM usage,
-# but can significantly improve the performance.
-# workers * threads should equal the available
-# hardware threads for a best possible utilization.
-
 KLAYOUT_DRC_THREADS: 1
 
-# "max" equals max hardware threads
 KLAYOUT_DRC_OPTIONS:
-  decks: "all,-antenna,-density,-cup" # disable CUP for now
+  decks: "all,-antenna,-density,-cup"
   variant: ref::$PDK
   workers: max
 
