@@ -67,28 +67,42 @@ module jtag_tap #(
     endcase
   end
 
-  always_ff @(posedge tck or negedge trst_n)
-    if (!trst_n) st <= TLR;
-    else st <= nx;
+  always_ff @(posedge tck or negedge trst_n) begin
+    if (!trst_n) begin
+      st <= TLR;
+    end else begin
+      st <= nx;
+    end
+  end
 
   // -- Instruction register ---------------------------------------------------
   logic [IR_W-1:0] ir_sr, ir;
 
-  always_ff @(posedge tck or negedge trst_n)
-    if (!trst_n) ir_sr <= '0;
-    else if (st == CAP_IR) ir_sr <= {{(IR_W - 2) {1'b0}}, 2'b01};
-    else if (st == SH_IR) ir_sr <= {tdi, ir_sr[IR_W-1:1]};
+  always_ff @(posedge tck or negedge trst_n) begin
+    if (!trst_n) begin
+      ir_sr <= '0;
+    end else if (st == CAP_IR) begin
+      ir_sr <= {{(IR_W - 2) {1'b0}}, 2'b01};
+    end else if (st == SH_IR) begin
+      ir_sr <= {tdi, ir_sr[IR_W-1:1]};
+    end
+  end
 
-  always_ff @(negedge tck or negedge trst_n)
-    if (!trst_n) ir <= I_IDCODE;
-    else if (st == TLR) ir <= I_IDCODE;
-    else if (st == UP_IR) ir <= ir_sr;
+  always_ff @(negedge tck or negedge trst_n) begin
+    if (!trst_n) begin
+      ir <= I_IDCODE;
+    end else if (st == TLR) begin
+      ir <= I_IDCODE;
+    end else if (st == UP_IR) begin
+      ir <= ir_sr;
+    end
+  end
 
   // -- Data register capture and shift ----------------------------------------
   logic [31:0] id_sr;
-  logic        byp;
-  logic        clk_sr;
-  logic        is_1500;
+  logic byp;
+  logic clk_sr;
+  logic is_1500;
 
   assign is_1500 = (ir == I_MBIST_WIR) || (ir == I_MBIST_WDR);
 
@@ -104,10 +118,15 @@ module jtag_tap #(
     end
   end
 
-  always_ff @(negedge tck or negedge trst_n)
-    if (!trst_n) tck_sel <= 1'b0;
-    else if (st == TLR) tck_sel <= 1'b0;
-    else if (st == UP_DR && ir == I_MBIST_CLK) tck_sel <= clk_sr;
+  always_ff @(negedge tck or negedge trst_n) begin
+    if (!trst_n) begin
+      tck_sel <= 1'b0;
+    end else if (st == TLR) begin
+      tck_sel <= 1'b0;
+    end else if (st == UP_DR && ir == I_MBIST_CLK) begin
+      tck_sel <= clk_sr;
+    end
+  end
 
   // -- Wrapper interface ------------------------------------------------------
   assign user_ir         = ir;
@@ -122,9 +141,13 @@ module jtag_tap #(
   assign shift_wr        = is_1500 && (st == SH_DR);
   assign update_wr       = is_1500 && (st == UP_DR);
 
-  always_ff @(negedge tck or negedge trst_n)
-    if (!trst_n) wrstn <= 1'b0;
-    else wrstn <= (st != TLR);
+  always_ff @(negedge tck or negedge trst_n) begin
+    if (!trst_n) begin
+      wrstn <= 1'b0;
+    end else begin
+      wrstn <= (st != TLR);
+    end
+  end
 
   // -- TDO output -------------------------------------------------------------
   always_ff @(negedge tck or negedge trst_n) begin
@@ -133,12 +156,19 @@ module jtag_tap #(
       tdo_oe <= 1'b0;
     end else begin
       tdo_oe <= (st == SH_IR) || (st == SH_DR);
-      if (st == SH_IR) tdo <= ir_sr[0];
-      else if (ir == I_IDCODE) tdo <= id_sr[0];
-      else if (is_1500) tdo <= wso;
-      else if (ir == I_MBIST_CLK) tdo <= clk_sr;
-      else if (user_sel) tdo <= user_tdo;
-      else tdo <= byp;
+      if (st == SH_IR) begin
+        tdo <= ir_sr[0];
+      end else if (ir == I_IDCODE) begin
+        tdo <= id_sr[0];
+      end else if (is_1500) begin
+        tdo <= wso;
+      end else if (ir == I_MBIST_CLK) begin
+        tdo <= clk_sr;
+      end else if (user_sel) begin
+        tdo <= user_tdo;
+      end else begin
+        tdo <= byp;
+      end
     end
   end
 

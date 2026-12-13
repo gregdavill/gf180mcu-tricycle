@@ -74,7 +74,7 @@ module dbg_dm #(
       K_HCSR = 3'd1, K_DPC = 3'd2, K_MISA = 3'd3, K_MHARTID = 3'd4, K_BAD = 3'd5;
 
   // -- DMI request capture ----------------------------------------------------
-  (* keep *)logic req_s1;
+  (* keep *) logic req_s1;
   logic req_s2;
   logic dmi_req;
   always_ff @(posedge clk or negedge rst_n) begin
@@ -126,18 +126,18 @@ module dbg_dm #(
       end
     end
   end
-  wire        dmi_wr = d_req && d_wr;
+  wire dmi_wr = d_req && d_wr;
 
   // -- Hart selection ---------------------------------------------------------
-  logic       dmactive;
-  logic       ndm_pend;
+  logic dmactive;
+  logic ndm_pend;
   logic [9:0] hartsel;
   logic [NUM_HARTS-1:0]
       haltreq_r, hartreset_r, resethaltreq_r, havereset, resumeack, resume_pend, resume_sent;
 
   localparam int unsigned SW = $clog2(NUM_HARTS + 1);
-  logic                 sel_exists;
-  logic [       SW-1:0] sel;
+  logic sel_exists;
+  logic [SW-1:0] sel;
   logic [NUM_HARTS-1:0] sel_oh;
 
   logic
@@ -149,7 +149,7 @@ module dbg_dm #(
       sel_csr_rbit,
       sel_inj_beat2;
   logic [31:0] sel_pc_in;
-  logic [ 7:0] sel_cm_rdat;
+  logic [7:0] sel_cm_rdat;
   always_comb begin
     sel_halted    = 1'b0;
     sel_in_reset  = 1'b0;
@@ -174,12 +174,14 @@ module dbg_dm #(
       end
     end
   end
-  wire         sel_unavail = sel_in_reset;
-  wire         sel_running = sel_exists && !sel_halted && !sel_in_reset;
+  wire sel_unavail = sel_in_reset;
+  wire sel_running = sel_exists && !sel_halted && !sel_in_reset;
 
   // -- Hart control outputs ---------------------------------------------------
   logic [31:0] sel_pc;
-  always_ff @(posedge clk) sel_pc <= sel_pc_in;
+  always_ff @(posedge clk) begin
+    sel_pc <= sel_pc_in;
+  end
   wire sel_pc_zero = (sel_pc == 32'd0);
 
   assign hart_dbg_rst      = !dmactive;
@@ -189,15 +191,21 @@ module dbg_dm #(
 
   logic [2:0] settle;
   always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) settle <= '0;
-    else if (!sel_halted) settle <= '0;
-    else if (settle != 3'd7) settle <= settle + 3'd1;
+    if (!rst_n) begin
+      settle <= '0;
+    end else if (!sel_halted) begin
+      settle <= '0;
+    end else if (settle != 3'd7) begin
+      settle <= settle + 3'd1;
+    end
   end
   wire settled = sel_halted && (settle == 3'd7);
 
   // -- Register number decode -------------------------------------------------
   function automatic logic [8:0] decode(input logic [15:0] regno);
-    if (regno[15:5] == 11'h080) return {K_RF, 1'b0, regno[4:0]};
+    if (regno[15:5] == 11'h080) begin
+      return {K_RF, 1'b0, regno[4:0]};
+    end
     case (regno)
       16'h0340: return {K_RF, 6'd32};
       16'h0305: return {K_RF, 6'd33};
@@ -217,16 +225,16 @@ module dbg_dm #(
   endfunction
 
   // -- Abstract command state -------------------------------------------------
-  logic       c_ok;
+  logic c_ok;
   logic [2:0] c_kind;
   logic [5:0] c_idx;
   logic c_write, c_transfer, c_postexec, c_postinc;
 
   logic [2:0] cmderr;
-  logic       busy;
-  logic       autoexec_data;
+  logic busy;
+  logic autoexec_data;
   logic [1:0] autoexec_pb;
-  logic       start;
+  logic start;
 
   // -- Execution state --------------------------------------------------------
   typedef enum logic [3:0] {
@@ -244,32 +252,32 @@ module dbg_dm #(
     X_EXECW,
     X_DONE
   } xstate_t;
-  xstate_t        xstate;
-  xstate_t        x_after;
-  xstate_t        x_ret;
-  xstate_t        x_goto_ret;
-  xstate_t        x_slot_ret;
+  xstate_t xstate;
+  xstate_t x_after;
+  xstate_t x_ret;
+  xstate_t x_goto_ret;
+  xstate_t x_slot_ret;
 
   // -- Datapath registers -----------------------------------------------------
-  logic    [31:0] data0;
-  logic    [31:0] progbuf     [2];
-  logic    [31:0] inj_word;
-  logic    [ 7:0] bbuf;
-  logic    [ 1:0] b_byte;
-  logic    [ 1:0] b_ph;
-  logic    [ 4:0] cnt;
-  logic    [ 1:0] pb_ptr;
-  logic    [ 1:0] pb_ran;
-  logic           slot_pc;
-  logic           x0real;
-  logic           relay;
-  logic           relay_split;
-  logic           beat2_q;
+  logic [31:0] data0;
+  logic [31:0] progbuf[2];
+  logic [31:0] inj_word;
+  logic [7:0] bbuf;
+  logic [1:0] b_byte;
+  logic [1:0] b_ph;
+  logic [4:0] cnt;
+  logic [1:0] pb_ptr;
+  logic [1:0] pb_ran;
+  logic slot_pc;
+  logic x0real;
+  logic relay;
+  logic relay_split;
+  logic beat2_q;
 
   logic [1:0] pb_isend, pb_isfence;
   wire [31:0] pb_word = progbuf[pb_ptr[0]];
-  wire        pb_end = pb_ptr[1] || pb_isend[pb_ptr[0]];
-  wire        pb_fence = pb_isfence[pb_ptr[0]];
+  wire pb_end = pb_ptr[1] || pb_isend[pb_ptr[0]];
+  wire pb_fence = pb_isfence[pb_ptr[0]];
   wire [31:0] slot_src = slot_pc ? sel_pc : data0;
 
   assign
@@ -315,7 +323,9 @@ module dbg_dm #(
   logic [31:0] haltsum0;
   always_comb begin
     haltsum0 = 32'd0;
-    for (int k = 0; k < NUM_HARTS && k < 32; k++) haltsum0[k] = hart_halted[k];
+    for (int k = 0; k < NUM_HARTS && k < 32; k++) begin
+      haltsum0[k] = hart_halted[k];
+    end
   end
 
   wire [31:0] dmi_rdata = ({32{a_data0}} & data0) |
@@ -405,7 +415,9 @@ module dbg_dm #(
         end
       end
 
-      if (d_req) ack_tgl <= req_s2;
+      if (d_req) begin
+        ack_tgl <= req_s2;
+      end
 
       if (dmi_wr && a_dmcontrol) begin
         dmactive <= req_data[0];
@@ -429,15 +441,23 @@ module dbg_dm #(
           hartsel    <= hs;
           sel_exists <= (32'(hs) < NUM_HARTS);
           sel        <= (32'(hs) < NUM_HARTS) ? hs[SW-1:0] : '0;
-          for (int k = 0; k < NUM_HARTS; k++) sel_oh[k] <= (32'(hs) == k);
+          for (int k = 0; k < NUM_HARTS; k++) begin
+            sel_oh[k] <= (32'(hs) == k);
+          end
           ndmreset <= req_data[1];
           if (32'(hs) < NUM_HARTS) begin
             hartreset_r[hs] <= req_data[29];
             if (!busy) begin
               haltreq_r[hs] <= req_data[31];
-              if (req_data[28]) havereset[hs] <= 1'b0;
-              if (req_data[3]) resethaltreq_r[hs] <= 1'b1;
-              if (req_data[2]) resethaltreq_r[hs] <= 1'b0;
+              if (req_data[28]) begin
+                havereset[hs] <= 1'b0;
+              end
+              if (req_data[3]) begin
+                resethaltreq_r[hs] <= 1'b1;
+              end
+              if (req_data[2]) begin
+                resethaltreq_r[hs] <= 1'b0;
+              end
               if (req_data[30] && !req_data[31]) begin
                 resumeack[hs]   <= 1'b0;
                 resume_pend[hs] <= 1'b1;
@@ -450,10 +470,13 @@ module dbg_dm #(
 
       if (dmactive && d_req && busy && cmderr == ERR_NONE &&
           (a_data0 || a_progbuf0 || a_progbuf1 ||
-           (d_wr && (a_command || a_abstractcs || a_abstractauto))))
+           (d_wr && (a_command || a_abstractcs || a_abstractauto)))) begin
         cmderr <= ERR_BUSY;
+      end
 
-      if (dmi_wr_ok && a_abstractcs) cmderr <= cmderr & ~req_data[10:8];
+      if (dmi_wr_ok && a_abstractcs) begin
+        cmderr <= cmderr & ~req_data[10:8];
+      end
       if (dmi_wr_ok && a_abstractauto) begin
         autoexec_data <= req_data[0];
         autoexec_pb   <= req_data[17:16];
@@ -476,33 +499,56 @@ module dbg_dm #(
       end
 
       case (xstate)
-        X_WAIT:
-        if (settled) begin
-          if (!c_transfer) begin
-            xstate <= x_after;
-          end else begin
-            case (c_kind)
-              K_RF: begin
-                if (c_idx == 6'd0) xstate <= x_after;
-                else xstate <= xstate_t'(c_write ? X_WR : X_RD);
-              end
-              K_HCSR:  xstate <= X_CSR;
-              K_DPC: begin
-                if (!c_write) xstate <= x_after;
-                else xstate <= X_SLOT;
-              end
-              default: xstate <= x_after;
-            endcase
+        X_WAIT: begin
+          if (settled) begin
+            if (!c_transfer) begin
+              xstate <= x_after;
+            end else begin
+              case (c_kind)
+                K_RF: begin
+                  if (c_idx == 6'd0) begin
+                    xstate <= x_after;
+                  end else begin
+                    xstate <= xstate_t'(c_write ? X_WR : X_RD);
+                  end
+                end
+                K_HCSR:  xstate <= X_CSR;
+                K_DPC: begin
+                  if (!c_write) begin
+                    xstate <= x_after;
+                  end else begin
+                    xstate <= X_SLOT;
+                  end
+                end
+                default: xstate <= x_after;
+              endcase
+            end
           end
         end
 
-        X_RD:  if (b_ph == 2'd2 && cnt[2:0] == 3'd7 && b_byte == 2'd3) xstate <= x_after;
-        X_WR:  if (b_ph == 2'd3 && b_byte == 2'd3) xstate <= x_after;
-        X_CSR: if (cnt == 5'd31) xstate <= x_after;
+        X_RD: begin
+          if (b_ph == 2'd2 && cnt[2:0] == 3'd7 && b_byte == 2'd3) begin
+            xstate <= x_after;
+          end
+        end
+        X_WR: begin
+          if (b_ph == 2'd3 && b_byte == 2'd3) begin
+            xstate <= x_after;
+          end
+        end
+        X_CSR: begin
+          if (cnt == 5'd31) begin
+            xstate <= x_after;
+          end
+        end
 
         X_PB0: xstate <= X_SLOT;
 
-        X_SLOT: if (b_ph[0] && b_byte == 2'd3) xstate <= x_slot_ret;
+        X_SLOT: begin
+          if (b_ph[0] && b_byte == 2'd3) begin
+            xstate <= x_slot_ret;
+          end
+        end
 
         X_PB: begin
           if (pb_end) begin
@@ -517,7 +563,9 @@ module dbg_dm #(
           if (pb_ran == 2'd0) begin
             xstate <= X_DONE;
           end else begin
-            if (sel_pc != {28'd0, pb_ran, 2'b00}) cmderr <= ERR_EXC;
+            if (sel_pc != {28'd0, pb_ran, 2'b00}) begin
+              cmderr <= ERR_EXC;
+            end
             xstate <= X_GOTO;
           end
         end
@@ -528,11 +576,16 @@ module dbg_dm #(
           xstate    <= X_EXEC;
         end
 
-        X_EXEC: if (!sel_halted) xstate <= X_EXECW;
-        X_EXECW:
-        if (settled) begin
-          xstate <= x_ret;
-          x0real <= 1'b0;
+        X_EXEC: begin
+          if (!sel_halted) begin
+            xstate <= X_EXECW;
+          end
+        end
+        X_EXECW: begin
+          if (settled) begin
+            xstate <= x_ret;
+            x0real <= 1'b0;
+          end
         end
 
         X_DONE: begin
@@ -547,7 +600,9 @@ module dbg_dm #(
   // -- Datapath sequencing ----------------------------------------------------
   always_ff @(posedge clk) begin
     beat2_q <= sel_inj_beat2;
-    if (d_req) rsp_data <= dmi_rdata;
+    if (d_req) begin
+      rsp_data <= dmi_rdata;
+    end
 
     if (dmi_wr && a_dmcontrol && !req_data[0]) begin
       data0      <= '0;
@@ -557,7 +612,9 @@ module dbg_dm #(
       pb_isfence <= '0;
     end
     if (dmi_wr_ok) begin
-      if (a_data0) data0 <= req_data;
+      if (a_data0) begin
+        data0 <= req_data;
+      end
       for (int k = 0; k < 2; k++) begin
         if (k == 0 ? a_progbuf0 : a_progbuf1) begin
           progbuf[k] <= req_data;
@@ -585,23 +642,28 @@ module dbg_dm #(
     end
 
     case (xstate)
-      X_WAIT:
-      if (settled) begin
-        b_byte        <= '0;
-        cnt           <= '0;
-        b_ph          <= c_write ? 2'd2 : 2'd0;
-        slot_pc       <= 1'b0;
-        x_slot_ret    <= X_GOTO;
-        x_goto_ret    <= x_after;
-        hart_csr_addr <= c_idx[3:0];
-        if (c_transfer && !c_write) begin
-          case (c_kind)
-            K_RF:      if (c_idx == 6'd0) data0 <= 32'd0;
-            K_DPC:     data0 <= sel_pc;
-            K_MISA:    data0 <= MISA;
-            K_MHARTID: data0 <= 32'(sel);
-            default:   ;
-          endcase
+      X_WAIT: begin
+        if (settled) begin
+          b_byte        <= '0;
+          cnt           <= '0;
+          b_ph          <= c_write ? 2'd2 : 2'd0;
+          slot_pc       <= 1'b0;
+          x_slot_ret    <= X_GOTO;
+          x_goto_ret    <= x_after;
+          hart_csr_addr <= c_idx[3:0];
+          if (c_transfer && !c_write) begin
+            case (c_kind)
+              K_RF: begin
+                if (c_idx == 6'd0) begin
+                  data0 <= 32'd0;
+                end
+              end
+              K_DPC:     data0 <= sel_pc;
+              K_MISA:    data0 <= MISA;
+              K_MHARTID: data0 <= 32'(sel);
+              default:   ;
+            endcase
+          end
         end
       end
 
@@ -629,7 +691,9 @@ module dbg_dm #(
           bbuf  <= {data0[0], bbuf[7:1]};
           data0 <= {data0[0], data0[31:1]};
           cnt   <= cnt + 5'd1;
-          if (cnt[2:0] == 3'd7) b_ph <= 2'd3;
+          if (cnt[2:0] == 3'd7) begin
+            b_ph <= 2'd3;
+          end
         end else begin
           b_byte <= b_byte + 2'd1;
           b_ph   <= 2'd2;
@@ -687,8 +751,9 @@ module dbg_dm #(
 
       X_DONE: begin
         relay <= 1'b0;
-        if (c_postinc && c_transfer && c_kind == K_RF && c_idx != 6'd0 && c_idx < 6'd31)
+        if (c_postinc && c_transfer && c_kind == K_RF && c_idx != 6'd0 && c_idx < 6'd31) begin
           c_idx <= c_idx + 6'd1;
+        end
       end
       default: ;
     endcase

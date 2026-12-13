@@ -67,7 +67,9 @@ module psm_ram #(
 `ifdef FPGA
     logic [31:0] mem[DEPTH];
     always_ff @(posedge clk) begin
-      if (we1) mem[a1] <= d1;
+      if (we1) begin
+        mem[a1] <= d1;
+      end
       q2 <= mem[a2];
     end
 `else
@@ -168,10 +170,12 @@ module psm_ram #(
     end
 `endif
   end else if (!MACRO) begin : g_flops
-    logic [  31:0] mem  [DEPTH];
+    logic [31:0] mem[DEPTH];
     logic [AW-1:0] a2_q;
     always_ff @(posedge clk) begin
-      if (we1) mem[a1] <= d1;
+      if (we1) begin
+        mem[a1] <= d1;
+      end
       a2_q <= a2;
     end
     assign q2 = mem[a2_q];

@@ -26,9 +26,9 @@ module gram #(
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, rbeat, d, q;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] beat;
+  logic [4:0] beat;
 
   sbus_port #(
     .AW(10),
@@ -58,8 +58,8 @@ module gram #(
   logic [31:0] dat;
   assign q = dat[beat];
 
-  logic       busy;
-  logic [7:0] q1   [4];
+  logic busy;
+  logic [7:0] q1[4];
 
   always_ff @(posedge clk_i or negedge rst_n) begin
     if (!rst_n) begin
@@ -68,7 +68,9 @@ module gram #(
       dat   <= '0;
     end else begin
       ack_o <= 1'b0;
-      if (wbeat) dat <= {d, dat[31:1]};
+      if (wbeat) begin
+        dat <= {d, dat[31:1]};
+      end
       if (!busy) begin
         if (stb_i && !ack_o) begin
           busy  <= !we_i;
@@ -83,7 +85,7 @@ module gram #(
   end
 
   // -- Access control ---------------------------------------------------------
-  wire        go = stb_i && !ack_o && !busy;
+  wire go = stb_i && !ack_o && !busy;
 
   logic [4:0] ws;
   assign ws[0] = wsi;

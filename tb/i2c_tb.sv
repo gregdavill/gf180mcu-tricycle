@@ -3,7 +3,9 @@
 
 module i2c_tb;
   logic clk = 0, rst_n = 0;
-  always #10 clk = ~clk;
+  always begin
+    #10 clk = ~clk;
+  end
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
@@ -38,7 +40,7 @@ module i2c_tb;
     m_sda <= sda_oe;
   end
   logic s_scl = 0, s_sda = 0, rogue = 0;
-  logic                                            r_scl = 0;
+  logic r_scl = 0;
   wire #(150, 5) scl = !(m_scl || s_scl || r_scl);
   wire #(150, 5) sda = !(m_sda || s_sda || rogue);
   always_ff @(posedge clk) begin
@@ -49,11 +51,11 @@ module i2c_tb;
   int starts = 0, stops = 0;
 
   localparam logic [6:0] SADDR = 7'h50;
-  int         stretch = 400;
-  logic [7:0] mem           [256];
+  int stretch = 400;
+  logic [7:0] mem[256];
   logic [7:0] ptr = 0;
   logic [7:0] sh;
-  int         bitn;
+  int bitn;
   logic rw, first;
   typedef enum {
     S_IDLE,
@@ -66,19 +68,21 @@ module i2c_tb;
   } sst_t;
   sst_t st = S_IDLE;
 
-  always @(negedge sda)
+  always @(negedge sda) begin
     if (scl) begin
       starts++;
       st   = S_ADDR;
       bitn = 0;
       s_sda <= #30 0;
     end
-  always @(posedge sda)
+  end
+  always @(posedge sda) begin
     if (scl) begin
       stops++;
       st = S_IDLE;
       s_sda <= #30 0;
     end
+  end
   always @(posedge scl) begin
     case (st)
       S_ADDR, S_WR: begin
@@ -98,13 +102,16 @@ module i2c_tb;
 
   always @(negedge scl) begin
     case (st)
-      S_ADDR:
-      if (bitn == 8) begin
-        if (sh[7:1] == SADDR) begin
-          rw = sh[0];
-          s_sda <= #30 1;
-          st = S_ACK_A;
-        end else st = S_IDLE;
+      S_ADDR: begin
+        if (bitn == 8) begin
+          if (sh[7:1] == SADDR) begin
+            rw = sh[0];
+            s_sda <= #30 1;
+            st = S_ACK_A;
+          end else begin
+            st = S_IDLE;
+          end
+        end
       end
       S_ACK_A: begin
         bitn = 0;
@@ -120,15 +127,17 @@ module i2c_tb;
         end
         do_stretch();
       end
-      S_WR:
-      if (bitn == 8) begin
-        s_sda <= #30 1;
-        st = S_ACK_W;
+      S_WR: begin
+        if (bitn == 8) begin
+          s_sda <= #30 1;
+          st = S_ACK_W;
+        end
       end
       S_ACK_W: begin
         s_sda <= #30 0;
-        if (first) ptr = sh;
-        else begin
+        if (first) begin
+          ptr = sh;
+        end else begin
           mem[ptr] = sh;
           ptr++;
         end
@@ -155,7 +164,9 @@ module i2c_tb;
           s_sda <= #30 !sh[7];
           st = S_TX;
           do_stretch();
-        end else st = S_IDLE;
+        end else begin
+          st = S_IDLE;
+        end
       end
       default: ;
     endcase
@@ -182,7 +193,9 @@ module i2c_tb;
 
   task automatic cmd(input int c, output logic [31:0] stat);
     wr(CMD, 32'(c));
-    while (busy) @(posedge clk);
+    while (busy) begin
+      @(posedge clk);
+    end
     @(posedge clk);
     rd(STAT, stat);
   endtask
@@ -191,18 +204,26 @@ module i2c_tb;
   realtime hi_min = 1e9, lo_min = 1e9, per_last;
   always @(posedge scl) begin
     t_rise = $realtime;
-    if (t_fall > 0 && t_rise - t_fall < lo_min) lo_min = t_rise - t_fall;
-    if (t_rise > 0) per_last = t_rise;
+    if (t_fall > 0 && t_rise - t_fall < lo_min) begin
+      lo_min = t_rise - t_fall;
+    end
+    if (t_rise > 0) begin
+      per_last = t_rise;
+    end
   end
   always @(negedge scl) begin
-    if (t_rise > 0 && $realtime - t_rise < hi_min) hi_min = $realtime - t_rise;
+    if (t_rise > 0 && $realtime - t_rise < hi_min) begin
+      hi_min = $realtime - t_rise;
+    end
     t_fall = $realtime;
   end
 
   logic [31:0] r;
 
   initial begin
-    for (int i = 0; i < 256; i++) mem[i] = 8'(i ^ 8'hFF);
+    for (int i = 0; i < 256; i++) begin
+      mem[i] = 8'(i ^ 8'hFF);
+    end
     repeat (3) @(posedge clk);
     rst_n = 1;
     repeat (3) @(posedge clk);
@@ -334,7 +355,9 @@ module i2c_tb;
     check("no irq", irq, 0);
     wr(CMD, START | WRITE | 8'hA0);
     wr(CMD, STOP);
-    while (busy) @(posedge clk);
+    while (busy) begin
+      @(posedge clk);
+    end
     @(posedge clk);
     check("irq", irq, 1);
     rd(STAT, r);
@@ -378,7 +401,9 @@ module i2c_tb;
       end
       $display("bus free before the START: %0.0f ns", t_start - t_stop);
     end
-    while (busy) @(posedge clk);
+    while (busy) begin
+      @(posedge clk);
+    end
     @(posedge clk);
     rd(STAT, r);
     check("START after the STOP: ACK, HELD, BBUSY", r, 32'h58);
@@ -457,8 +482,11 @@ module i2c_tb;
     check("after the timeouts: write", r, 32'h08);
     check("mem[0x50]", mem[8'h50], 8'h9C);
 
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

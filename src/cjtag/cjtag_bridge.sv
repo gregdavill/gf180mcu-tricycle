@@ -24,10 +24,10 @@ module cjtag_bridge #(
 
   localparam logic [1:0] ST_OFFLINE = 2'd0, ST_ACTIVATE = 2'd1, ST_ONLINE = 2'd2;
 
-  logic [       1:0] st;
-  logic [       1:0] slot;
+  logic [1:0] st;
+  logic [1:0] slot;
   logic [ACT_CW-1:0] act_cnt;
-  logic              act_ok;
+  logic act_ok;
 
   // -- Escape detection -------------------------------------------------------
   localparam logic [ESC_W:0] E_DESEL = (ESC_W + 1)'(cjtag_pkg::ESC_DESEL),
@@ -65,7 +65,9 @@ module cjtag_bridge #(
       st      <= esc_sel ? ST_ACTIVATE : ST_OFFLINE;
       act_cnt <= ACT_CW'(1);
       act_ok  <= (tmsc_i == cjtag_pkg::ACT_OSCAN1[0]);
-      if (esc_rst) trst_n <= 1'b0;
+      if (esc_rst) begin
+        trst_n <= 1'b0;
+      end
     end else begin
       case (st)
         ST_ACTIVATE: begin
@@ -111,7 +113,7 @@ module cjtag_bridge #(
     .gclk(tck)
   );
 
-  always_ff @(negedge tckc or negedge rst_n)
+  always_ff @(negedge tckc or negedge rst_n) begin
     if (!rst_n) begin
       tmsc_o  <= 1'b0;
       tmsc_oe <= 1'b0;
@@ -119,5 +121,6 @@ module cjtag_bridge #(
       tmsc_o  <= tdo;
       tmsc_oe <= online && (slot == cjtag_pkg::SLOT_TDO) && !esc_live;
     end
+  end
 
 endmodule

@@ -17,9 +17,13 @@ module mbist_req_sync (
     .q    (req_s)
   );
 
-  always_ff @(posedge clk or negedge rst_n)
-    if (!rst_n) ack_tgl <= 1'b0;
-    else if (accept || discard) ack_tgl <= req_s;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      ack_tgl <= 1'b0;
+    end else if (accept || discard) begin
+      ack_tgl <= req_s;
+    end
+  end
 
   assign pulse = (req_s ^ ack_tgl) & accept & ~discard;
 endmodule

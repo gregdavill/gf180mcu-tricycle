@@ -70,22 +70,22 @@ module proc_wrapper #(
 
   // -- Memory and halt state --------------------------------------------------
   logic [AW-1:0] proc_sram_waddr;
-  logic [   7:0] proc_sram_wdata;
-  logic          proc_sram_wen;
+  logic [7:0] proc_sram_wdata;
+  logic proc_sram_wen;
   logic [AW-1:0] proc_sram_raddr;
-  logic          proc_sram_ren;
+  logic proc_sram_ren;
 
   logic [AW-1:0] sram_waddr;
-  logic          sram_wen;
-  logic [   7:0] sram_wdata;
+  logic sram_wen;
+  logic [7:0] sram_wdata;
   logic [AW-1:0] sram_raddr;
-  logic [   7:0] sram_rdata;
+  logic [7:0] sram_rdata;
 
-  logic          mbist_mode;
-  logic          held;
+  logic mbist_mode;
+  logic held;
 
   // -- Core reset control -----------------------------------------------------
-  logic          dbg_hold;
+  logic dbg_hold;
   assign held = !i_run & !(i_dbg_haltreq | dbg_hold);
 
   logic core_rst, rst_want, m_idle;
@@ -95,8 +95,11 @@ module proc_wrapper #(
   logic [31:0] wb_rdt;
   assign rst_want = held | mbist_mode | i_rom_mbist | i_dbg_hartreset;
   always_ff @(posedge i_clk or negedge i_rst) begin
-    if (!i_rst) core_rst <= 1'b1;
-    else core_rst <= rst_want & (core_rst | (m_idle & !wb_stb));
+    if (!i_rst) begin
+      core_rst <= 1'b1;
+    end else begin
+      core_rst <= rst_want & (core_rst | (m_idle & !wb_stb));
+    end
   end
   assign o_dbg_reset = core_rst;
 
@@ -160,8 +163,11 @@ module proc_wrapper #(
     end else begin
       l_gnt <= m_req && local_win && !l_own && !l_gnt;
       l_rsp <= l_own && l_tx_vld;
-      if (l_gnt) l_own <= 1'b1;
-      else if (l_rsp && !l_tx_vld) l_own <= 1'b0;
+      if (l_gnt) begin
+        l_own <= 1'b1;
+      end else if (l_rsp && !l_tx_vld) begin
+        l_own <= 1'b0;
+      end
     end
   end
 

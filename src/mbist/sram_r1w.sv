@@ -21,17 +21,26 @@ module sram_r1w #(
 );
 
 `ifdef FPGA
-  logic [WIDTH-1:0] mem  [DEPTH];
-  logic [   AW-1:0] a1_l;
+  logic [WIDTH-1:0] mem[DEPTH];
+  logic [AW-1:0] a1_l;
 
-  always_ff @(posedge clk1)
+  always_ff @(posedge clk1) begin
     if (ce1) begin
-      for (int i = 0; i < WIDTH; i++) if (we1[i/8]) mem[a1][i] <= d1[i];
+      for (int i = 0; i < WIDTH; i++) begin
+        if (we1[i/8]) begin
+          mem[a1][i] <= d1[i];
+        end
+      end
       a1_l <= a1;
     end
+  end
   assign q1 = mem[a1_l];
 
-  always_ff @(posedge clk2) if (ce2) q2 <= mem[a2];
+  always_ff @(posedge clk2) begin
+    if (ce2) begin
+      q2 <= mem[a2];
+    end
+  end
 `else
   `define R1W_MACRO(name) \
       name u_mem (.a1(a1), .d1(d1), .we1(we1), .ce1(ce1), .clk1(clk1), .q1(q1), \

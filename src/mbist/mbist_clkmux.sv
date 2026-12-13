@@ -15,7 +15,7 @@ module mbist_clkmux (
 
   logic a_s1, a_s2, b_s1, b_s2, ga, gb;
 
-  always_ff @(posedge clk_a or negedge rst_a_n)
+  always_ff @(posedge clk_a or negedge rst_a_n) begin
     if (!rst_a_n) begin
       a_s1 <= 1'b0;
       a_s2 <= 1'b0;
@@ -23,12 +23,17 @@ module mbist_clkmux (
       a_s1 <= ~sel & ~b_on;
       a_s2 <= a_s1;
     end
+  end
 
-  always_ff @(negedge clk_a or negedge rst_a_n)
-    if (!rst_a_n) a_on <= 1'b0;
-    else a_on <= a_s2;
+  always_ff @(negedge clk_a or negedge rst_a_n) begin
+    if (!rst_a_n) begin
+      a_on <= 1'b0;
+    end else begin
+      a_on <= a_s2;
+    end
+  end
 
-  always_ff @(posedge clk_b or negedge rst_b_n)
+  always_ff @(posedge clk_b or negedge rst_b_n) begin
     if (!rst_b_n) begin
       b_s1 <= 1'b0;
       b_s2 <= 1'b0;
@@ -36,10 +41,15 @@ module mbist_clkmux (
       b_s1 <= sel & ~a_on;
       b_s2 <= b_s1;
     end
+  end
 
-  always_ff @(negedge clk_b or negedge rst_b_n)
-    if (!rst_b_n) b_on <= 1'b0;
-    else b_on <= b_s2;
+  always_ff @(negedge clk_b or negedge rst_b_n) begin
+    if (!rst_b_n) begin
+      b_on <= 1'b0;
+    end else begin
+      b_on <= b_s2;
+    end
+  end
 
   mbist_icg u_ga (
     .clk (clk_a),

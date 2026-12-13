@@ -41,16 +41,16 @@ module sbus_master (
     ACK,
     ERR
   } state_t;
-  state_t       state;
+  state_t state;
 
-  logic   [5:0] cnt;
-  logic         fetch;
+  logic [5:0] cnt;
+  logic fetch;
 
   // -- Address decode ---------------------------------------------------------
-  wire          reg_win = (wb_adr[31:16] == 16'h4000);
-  wire          mem_win = (wb_adr[31:28] == 4'h8);
-  wire          loc_win = (wb_adr[31:12] == 20'hC0000);
-  wire          on_bus = reg_win || mem_win || (loc_win && !ifetch);
+  wire reg_win = (wb_adr[31:16] == 16'h4000);
+  wire mem_win = (wb_adr[31:28] == 4'h8);
+  wire loc_win = (wb_adr[31:12] == 20'hC0000);
+  wire on_bus = reg_win || mem_win || (loc_win && !ifetch);
 
   assign mem    = wb_adr[31] && !wb_adr[30];
   assign loc    = wb_adr[31] && wb_adr[30];
@@ -63,15 +63,17 @@ module sbus_master (
 
   // -- Serial transmit and receive --------------------------------------------
   wire [26:0] hdr = {wb_adr[23:2], wb_sel, wb_we};
-  wire [ 5:0] hlen = mem ? 6'd27 : 6'd15;
-  wire        dat_ph = (cnt >= hlen);
+  wire [5:0] hlen = mem ? 6'd27 : 6'd15;
+  wire dat_ph = (cnt >= hlen);
   assign tx = tx_vld && (dat_ph ? sq : hdr[cnt[4:0]]);
 
   wire beat_in = (state == RSP) && rx_vld;
   assign sh = (tx_vld && dat_ph) || (beat_in && !wb_we && !fetch);
 
   always_ff @(posedge clk) begin
-    if (beat_in && fetch) rdt <= {rx, rdt[31:1]};
+    if (beat_in && fetch) begin
+      rdt <= {rx, rdt[31:1]};
+    end
   end
   assign sd = rx;
 
@@ -83,29 +85,43 @@ module sbus_master (
       fetch <= 1'b0;
     end else begin
       case (state)
-        IDLE:
-        if (wb_stb) begin
-          cnt   <= '0;
-          fetch <= ifetch;
-          if (on_bus) state <= REQ;
-          else state <= ERR;
+        IDLE: begin
+          if (wb_stb) begin
+            cnt   <= '0;
+            fetch <= ifetch;
+            if (on_bus) begin
+              state <= REQ;
+            end else begin
+              state <= ERR;
+            end
+          end
         end
-        REQ:     if (gnt) state <= TX;
- else if (err) state <= ERR;
-        TX:
-        if (cnt == (wb_we ? hlen + 6'd31 : hlen - 6'd1)) begin
-          cnt   <= '0;
-          state <= RSP;
-        end else begin
-          cnt <= cnt + 1'b1;
+        REQ: begin
+          if (gnt) begin
+            state <= TX;
+          end else if (err) begin
+            state <= ERR;
+          end
         end
-        RSP:
-        if (beat_in) begin
-          if (wb_we && rx) state <= ERR;
-          else if (wb_we || cnt == 6'd31) state <= ACK;
-          cnt <= cnt + 1'b1;
-        end else if (cnt != 6'd0) begin
-          state <= ERR;
+        TX: begin
+          if (cnt == (wb_we ? hlen + 6'd31 : hlen - 6'd1)) begin
+            cnt   <= '0;
+            state <= RSP;
+          end else begin
+            cnt <= cnt + 1'b1;
+          end
+        end
+        RSP: begin
+          if (beat_in) begin
+            if (wb_we && rx) begin
+              state <= ERR;
+            end else if (wb_we || cnt == 6'd31) begin
+              state <= ACK;
+            end
+            cnt <= cnt + 1'b1;
+          end else if (cnt != 6'd0) begin
+            state <= ERR;
+          end
         end
         default: state <= IDLE;
       endcase

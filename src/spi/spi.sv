@@ -22,9 +22,9 @@ module spi (
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, rbeat, d, q, rsp_end;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] bidx;
+  logic [4:0] bidx;
 
   sbus_port #(
     .AW(10),
@@ -54,23 +54,23 @@ module spi (
   logic cpol, cpha, csr, autocs, ie, done;
   logic [7:0] div;
   logic [7:0] sr, rxd;
-  logic       dat_ok;
+  logic dat_ok;
 
-  wire  [1:0] reg_adr = adr_i[3:2];
-  wire        reg_ok = (adr_i[11:4] == '0);
-  wire        wr = wbeat && sel_i[0] && reg_ok;
-  wire        is_data = reg_ok && reg_adr == 2'd0;
-  wire        start = stb_i && !ack_o && we_i && is_data && dat_ok && sel_i[0];
+  wire [1:0] reg_adr = adr_i[3:2];
+  wire reg_ok = (adr_i[11:4] == '0);
+  wire wr = wbeat && sel_i[0] && reg_ok;
+  wire is_data = reg_ok && reg_adr == 2'd0;
+  wire start = stb_i && !ack_o && we_i && is_data && dat_ok && sel_i[0];
 
   // -- Transfer engine --------------------------------------------------------
   logic [7:0] hc;
   logic [4:0] n;
-  logic       sck_q;
+  logic sck_q;
   logic [1:0] cap_d;
-  logic       fin;
+  logic fin;
 
-  wire        tick = busy && !fin && hc == 8'd0;
-  wire        launch = tick && (cpha ? (!n[0] && n != 5'd0) : n[0]);
+  wire tick = busy && !fin && hc == 8'd0;
+  wire launch = tick && (cpha ? (!n[0] && n != 5'd0) : n[0]);
 
   always_ff @(posedge clk_i or negedge rst_n) begin
     if (!rst_n) begin
@@ -93,17 +93,26 @@ module spi (
       ack_o <= stb_i && !ack_o;
       if (wr) begin
         case (reg_adr)
-          2'd0: if (bidx == 5'd0) dat_ok <= !busy;
-          2'd1: if (bidx == 5'd1 && d) done <= 1'b0;
-          2'd2:
-          case (bidx)
-            5'd0:    cpol <= d;
-            5'd1:    cpha <= d;
-            5'd2:    csr <= d;
-            5'd3:    autocs <= d;
-            5'd4:    ie <= d;
-            default: ;
-          endcase
+          2'd0: begin
+            if (bidx == 5'd0) begin
+              dat_ok <= !busy;
+            end
+          end
+          2'd1: begin
+            if (bidx == 5'd1 && d) begin
+              done <= 1'b0;
+            end
+          end
+          2'd2: begin
+            case (bidx)
+              5'd0:    cpol <= d;
+              5'd1:    cpha <= d;
+              5'd2:    csr <= d;
+              5'd3:    autocs <= d;
+              5'd4:    ie <= d;
+              default: ;
+            endcase
+          end
           default: div[bidx[2:0]] <= d;
         endcase
       end
@@ -125,22 +134,31 @@ module spi (
         end else begin
           hc <= div;
           n  <= n + 5'd1;
-          if (n[4]) fin <= 1'b1;
-          else sck_q <= !sck_q;
+          if (n[4]) begin
+            fin <= 1'b1;
+          end else begin
+            sck_q <= !sck_q;
+          end
         end
       end
     end
   end
 
   always_ff @(posedge clk_i or negedge rst_n) begin
-    if (!rst_n) sr <= '0;
-    else if (wr && reg_adr == 2'd0 && bidx[4:3] == 2'd0 && (bidx == 5'd0 ? !busy : dat_ok))
+    if (!rst_n) begin
+      sr <= '0;
+    end else
+        if (wr && reg_adr == 2'd0 && bidx[4:3] == 2'd0 && (bidx == 5'd0 ? !busy : dat_ok)) begin
       sr[bidx[2:0]] <= d;
-    else if (launch) sr <= {sr[6:0], 1'b0};
+    end else if (launch) begin
+      sr <= {sr[6:0], 1'b0};
+    end
   end
 
   always_ff @(posedge clk_i) begin
-    if (cap_d[1]) rxd <= {rxd[6:0], miso};
+    if (cap_d[1]) begin
+      rxd <= {rxd[6:0], miso};
+    end
   end
 
   assign sck  = sck_q ^ cpol;

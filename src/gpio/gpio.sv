@@ -35,9 +35,9 @@ module gpio #(
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, rbeat, s_d_i, s_q_o;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] bidx;
+  logic [4:0] bidx;
 
   sbus_port #(
     .AW(10),
@@ -62,19 +62,22 @@ module gpio #(
     .err    (1'b0),
     .q      (s_q_o)
   );
-  wire        s_sh_i = wbeat || rbeat;
+  wire s_sh_i = wbeat || rbeat;
 
   // -- Register decoding ------------------------------------------------------
-  wire  [9:0] word = adr_i[11:2];
+  wire [9:0] word = adr_i[11:2];
   logic [3:0] rsel;
-  logic       known;
+  logic known;
   always_comb begin
     known = 1'b1;
     rsel  = 4'd0;
-    if (word[9:2] == 8'd0) rsel = 4'd0;
-    else if (word[9:2] == 8'd1) rsel = 4'd1;
-    else if (word[9:5] == 5'd2) rsel = 4'd9;
-    else begin
+    if (word[9:2] == 8'd0) begin
+      rsel = 4'd0;
+    end else if (word[9:2] == 8'd1) begin
+      rsel = 4'd1;
+    end else if (word[9:5] == 5'd2) begin
+      rsel = 4'd9;
+    end else begin
       case (word)
         10'h08:  rsel = 4'd2;
         10'h0c:  rsel = 4'd3;
@@ -97,8 +100,11 @@ module gpio #(
   wire upd = go && we_i && known;
 
   always_ff @(posedge clk_i or negedge rst_n) begin
-    if (!rst_n) ack_o <= 1'b0;
-    else ack_o <= go;
+    if (!rst_n) begin
+      ack_o <= 1'b0;
+    end else begin
+      ack_o <= go;
+    end
   end
 
   // -- Capture chain ----------------------------------------------------------
@@ -107,7 +113,7 @@ module gpio #(
   assign s_q_o    = known && chain[0];
 
   logic [W-1:0] pend;
-  logic [  1:0] line [W];
+  logic [1:0] line[W];
 
   generate
     for (genvar p = 0; p < W; p = p + 1) begin : gen_pin
@@ -145,8 +151,13 @@ module gpio #(
   // -- Read data --------------------------------------------------------------
   always_comb begin
     irq_o = '0;
-    for (int i = 0; i < W; i++)
-    for (int k = 0; k < 4; k++) if (pend[i] && line[i] == 2'(k)) irq_o[k] = 1'b1;
+    for (int i = 0; i < W; i++) begin
+      for (int k = 0; k < 4; k++) begin
+        if (pend[i] && line[i] == 2'(k)) begin
+          irq_o[k] = 1'b1;
+        end
+      end
+    end
   end
 
   logic _unused;

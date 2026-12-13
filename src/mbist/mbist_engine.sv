@@ -59,27 +59,29 @@ module mbist_engine #(
     logic [15:0] w;
     w = 16'h0000;
     case (a)
-      2'd0:
-      case (i)
-        3'd0:    w = 16'h1002;
-        3'd1:    w = 16'h200C;
-        3'd2:    w = 16'h2009;
-        3'd3:    w = 16'hA00C;
-        3'd4:    w = 16'hA009;
-        3'd5:    w = 16'h1000;
-        default: w = 16'h0000;
-      endcase
-      2'd1:
-      case (i)
-        3'd0:    w = 16'h1002;
-        3'd1:    w = 16'h5320;
-        3'd2:    w = 16'h5275;
-        3'd3:    w = 16'hD320;
-        3'd4:    w = 16'hD275;
-        3'd5:    w = 16'h1000;
-        default: w = 16'h0000;
-      endcase
-      2'd2: w = (i == 3'd0) ? 16'h1002 : 16'h0000;
+      2'd0: begin
+        case (i)
+          3'd0:    w = 16'h1002;
+          3'd1:    w = 16'h200C;
+          3'd2:    w = 16'h2009;
+          3'd3:    w = 16'hA00C;
+          3'd4:    w = 16'hA009;
+          3'd5:    w = 16'h1000;
+          default: w = 16'h0000;
+        endcase
+      end
+      2'd1: begin
+        case (i)
+          3'd0:    w = 16'h1002;
+          3'd1:    w = 16'h5320;
+          3'd2:    w = 16'h5275;
+          3'd3:    w = 16'hD320;
+          3'd4:    w = 16'hD275;
+          3'd5:    w = 16'h1000;
+          default: w = 16'h0000;
+        endcase
+      end
+      2'd2:    w = (i == 3'd0) ? 16'h1002 : 16'h0000;
       default: w = (i == 3'd0) ? 16'h1000 : 16'h0000;
     endcase
     rom = w;
@@ -101,8 +103,9 @@ module mbist_engine #(
     last_addr = cur_dir ? (addr == '0) : (addr == ADDR_MAX);
     prog_end  = (cur_n == 3'd0);
 
-    for (int i = 0; i < WIDTH; i++)
-    bgv[i] = (bg_sel == 3'd0) ? 1'b0 : 1'((i >> (bg_sel - 3'd1)) & 1);
+    for (int i = 0; i < WIDTH; i++) begin
+      bgv[i] = (bg_sel == 3'd0) ? 1'b0 : 1'((i >> (bg_sel - 3'd1)) & 1);
+    end
     inv  = (bg_col & addr[0]) ^ (bg_row & addr[RL]);
     data = bgv ^ {WIDTH{inv ^ cur_op[0]}};
 
@@ -114,15 +117,18 @@ module mbist_engine #(
 
   // -- Sequencer advance ------------------------------------------------------
   logic [2:0] adv_opi, adv_elem;
-  logic   [AW-1:0] adv_addr;
-  state_e          adv_st;
+  logic [AW-1:0] adv_addr;
+  state_e adv_st;
 
   always_comb begin
     adv_opi  = last_op ? 3'd0 : opi + 3'd1;
     adv_addr = (last_op && !last_addr) ? (cur_dir ? addr - 1'b1 : addr + 1'b1) : addr;
     adv_elem = (last_op && last_addr) ? elem + 3'd1 : elem;
-    if (last_op && last_addr) adv_st = S_INIT;
-    else adv_st = S_ACC;
+    if (last_op && last_addr) begin
+      adv_st = S_INIT;
+    end else begin
+      adv_st = S_ACC;
+    end
   end
 
   // -- March sequencer --------------------------------------------------------

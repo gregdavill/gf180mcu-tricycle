@@ -22,9 +22,9 @@ module i2c (
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, rbeat, d, q, rsp_end;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] bidx;
+  logic [4:0] bidx;
 
   sbus_port #(
     .AW(10),
@@ -56,15 +56,15 @@ module i2c (
   logic [7:0] tout;
   logic [7:0] sr;
   logic c_start, c_write, c_read, c_stop, c_nack;
-  logic       dat_ok;
+  logic dat_ok;
 
   // -- Register decoding ------------------------------------------------------
-  wire  [1:0] reg_adr = adr_i[3:2];
-  wire        reg_ok = (adr_i[11:4] == '0);
-  wire        bsel = sel_i[bidx[4:3]];
-  wire        wr = wbeat && bsel && reg_ok;
-  wire        is_cmd = reg_ok && reg_adr == 2'd0;
-  wire        start = stb_i && !ack_o && we_i && is_cmd && dat_ok;
+  wire [1:0] reg_adr = adr_i[3:2];
+  wire reg_ok = (adr_i[11:4] == '0);
+  wire bsel = sel_i[bidx[4:3]];
+  wire wr = wbeat && bsel && reg_ok;
+  wire is_cmd = reg_ok && reg_adr == 2'd0;
+  wire start = stb_i && !ack_o && we_i && is_cmd && dat_ok;
 
   typedef enum logic [1:0] {
     S_START,
@@ -72,33 +72,33 @@ module i2c (
     S_STOP,
     S_WAIT
   } step_t;
-  step_t       step;
-  logic  [7:0] qc;
-  logic  [1:0] ph;
-  logic  [3:0] bc;
+  step_t step;
+  logic [7:0] qc;
+  logic [1:0] ph;
+  logic [3:0] bc;
   logic [1:0] scl_s, sda_s;
-  wire         scl = scl_s[1];
-  wire         sda = sda_s[1];
+  wire scl = scl_s[1];
+  wire sda = sda_s[1];
   logic [13:0] tc;
-  logic        stall_q;
+  logic stall_q;
 
   // -- Bus conditions ---------------------------------------------------------
-  wire         bus_start = scl && scl_s[0] && sda && !sda_s[0];
-  wire         bus_stop = scl && scl_s[0] && !sda && sda_s[0];
-  wire         scl_edge = scl ^ scl_s[0];
+  wire bus_start = scl && scl_s[0] && sda && !sda_s[0];
+  wire bus_stop = scl && scl_s[0] && !sda && sda_s[0];
+  wire scl_edge = scl ^ scl_s[0];
 
-  wire         is_wr = c_write;
-  wire         ack_b = (bc == 4'd8);
-  wire  [ 3:0] nb = bc + 4'd1;
-  wire         bit_0 = !is_wr || sr[7];
-  wire         bit_n = (nb == 4'd8) ? (is_wr || c_nack) : (!is_wr || sr[7]);
+  wire is_wr = c_write;
+  wire ack_b = (bc == 4'd8);
+  wire [3:0] nb = bc + 4'd1;
+  wire bit_0 = !is_wr || sr[7];
+  wire bit_n = (nb == 4'd8) ? (is_wr || c_nack) : (!is_wr || sr[7]);
 
-  wire         scl_wait = (ph == 2'd1 || ph == 2'd2) && !scl;
-  wire         bus_nf = step == S_WAIT && (bbusy || !scl || !sda || bus_start);
-  wire         stall = busy && (step == S_WAIT ? bus_nf : scl_wait);
-  wire         q_end = busy && qc == 8'd0 && !stall && !stall_q;
-  wire         t_out = stall && tout != 8'd0 && tc[13:6] == tout;
-  wire         sample = q_end && step == S_BIT && ph == 2'd1;
+  wire scl_wait = (ph == 2'd1 || ph == 2'd2) && !scl;
+  wire bus_nf = step == S_WAIT && (bbusy || !scl || !sda || bus_start);
+  wire stall = busy && (step == S_WAIT ? bus_nf : scl_wait);
+  wire q_end = busy && qc == 8'd0 && !stall && !stall_q;
+  wire t_out = stall && tout != 8'd0 && tc[13:6] == tout;
+  wire sample = q_end && step == S_BIT && ph == 2'd1;
 
   // -- Transfer engine --------------------------------------------------------
   always_ff @(posedge clk_i or negedge rst_n) begin
@@ -137,8 +137,10 @@ module i2c (
       if (wr) begin
         case (reg_adr)
           2'd0: begin
-            if (bidx == 5'd0) dat_ok <= !busy;
-            if (dat_ok)
+            if (bidx == 5'd0) begin
+              dat_ok <= !busy;
+            end
+            if (dat_ok) begin
               case (bidx)
                 5'd8:    c_start <= d;
                 5'd9:    c_write <= d;
@@ -147,27 +149,50 @@ module i2c (
                 5'd12:   c_nack <= d;
                 default: ;
               endcase
+            end
           end
           2'd1: begin
-            if (bidx == 5'd2 && d) al <= 1'b0;
-            if (bidx == 5'd3 && d) done <= 1'b0;
-            if (bidx == 5'd5 && d) to <= 1'b0;
+            if (bidx == 5'd2 && d) begin
+              al <= 1'b0;
+            end
+            if (bidx == 5'd3 && d) begin
+              done <= 1'b0;
+            end
+            if (bidx == 5'd5 && d) begin
+              to <= 1'b0;
+            end
           end
           2'd2: begin
-            if (bidx == 5'd0) ie <= d;
-            if (bidx[4:3] == 2'd1) tout[bidx[2:0]] <= d;
+            if (bidx == 5'd0) begin
+              ie <= d;
+            end
+            if (bidx[4:3] == 2'd1) begin
+              tout[bidx[2:0]] <= d;
+            end
           end
-          default: if (bidx[4:3] == 2'd0) div[bidx[2:0]] <= d;
+          default: begin
+            if (bidx[4:3] == 2'd0) begin
+              div[bidx[2:0]] <= d;
+            end
+          end
         endcase
       end
 
-      if (wr && reg_adr == 2'd1 && bidx == 5'd6 && d) bbusy <= 1'b0;
-      if (bus_start) bbusy <= 1'b1;
-      else if (bus_stop) bbusy <= 1'b0;
+      if (wr && reg_adr == 2'd1 && bidx == 5'd6 && d) begin
+        bbusy <= 1'b0;
+      end
+      if (bus_start) begin
+        bbusy <= 1'b1;
+      end else if (bus_stop) begin
+        bbusy <= 1'b0;
+      end
 
       stall_q <= stall;
-      if (!stall || (step == S_WAIT && scl_edge)) tc <= '0;
-      else if (qc == 8'd0) tc <= tc + 14'd1;
+      if (!stall || (step == S_WAIT && scl_edge)) begin
+        tc <= '0;
+      end else if (qc == 8'd0) begin
+        tc <= tc + 14'd1;
+      end
 
       if (start) begin
         busy <= 1'b1;
@@ -175,10 +200,15 @@ module i2c (
         qc   <= div;
         bc   <= '0;
         ph   <= 2'd0;
-        if (c_write || c_read) nack <= 1'b0;
+        if (c_write || c_read) begin
+          nack <= 1'b0;
+        end
         if (c_start) begin
-          if (held) step <= S_START;
-          else step <= S_WAIT;
+          if (held) begin
+            step <= S_START;
+          end else begin
+            step <= S_WAIT;
+          end
           sda_oe <= 1'b0;
         end else if (c_write || c_read) begin
           step   <= S_BIT;
@@ -201,9 +231,14 @@ module i2c (
         scl_oe <= 1'b0;
         sda_oe <= 1'b0;
       end else if (busy) begin
-        if (qc == 8'd0 || (stall_q && !stall)) qc <= div;
-        else qc <= qc - 8'd1;
-        if (step == S_WAIT && bus_nf) ph <= 2'd0;
+        if (qc == 8'd0 || (stall_q && !stall)) begin
+          qc <= div;
+        end else begin
+          qc <= qc - 8'd1;
+        end
+        if (step == S_WAIT && bus_nf) begin
+          ph <= 2'd0;
+        end
         if (q_end && step == S_WAIT) begin
           ph <= ph + 2'd1;
           if (ph == 2'd3) begin
@@ -215,25 +250,36 @@ module i2c (
           ph <= ph + 2'd1;
           case (ph)
             2'd0: scl_oe <= 1'b0;
-            2'd1:
-            case (step)
-              S_START: sda_oe <= 1'b1;
-              S_STOP:  sda_oe <= 1'b0;
-              default:
-              if (ack_b) begin
-                if (is_wr) nack <= sda;
-              end else if (is_wr && sr[7] && !sda) begin
-                al     <= 1'b1;
-                busy   <= 1'b0;
-                done   <= 1'b1;
-                held   <= 1'b0;
-                sda_oe <= 1'b0;
+            2'd1: begin
+              case (step)
+                S_START: sda_oe <= 1'b1;
+                S_STOP:  sda_oe <= 1'b0;
+                default: begin
+                  if (ack_b) begin
+                    if (is_wr) begin
+                      nack <= sda;
+                    end
+                  end else if (is_wr && sr[7] && !sda) begin
+                    al     <= 1'b1;
+                    busy   <= 1'b0;
+                    done   <= 1'b1;
+                    held   <= 1'b0;
+                    sda_oe <= 1'b0;
+                  end
+                end
+              endcase
+            end
+            2'd2: begin
+              if (step == S_STOP) begin
+                held <= 1'b0;
+              end else begin
+                scl_oe <= 1'b1;
               end
-            endcase
-            2'd2: if (step == S_STOP) held <= 1'b0;
- else scl_oe <= 1'b1;
+            end
             default: begin
-              if (step == S_START) held <= 1'b1;
+              if (step == S_START) begin
+                held <= 1'b1;
+              end
               if (step == S_BIT && !ack_b) begin
                 bc     <= nb;
                 sda_oe <= !bit_n;
@@ -246,7 +292,9 @@ module i2c (
               end else begin
                 busy <= 1'b0;
                 done <= 1'b1;
-                if (step == S_BIT) sda_oe <= 1'b0;
+                if (step == S_BIT) begin
+                  sda_oe <= 1'b0;
+                end
               end
             end
           endcase
@@ -256,10 +304,13 @@ module i2c (
   end
 
   always_ff @(posedge clk_i) begin
-    if (wr && reg_adr == 2'd0 && bidx[4:3] == 2'd0 && (bidx == 5'd0 ? !busy : dat_ok))
+    if (wr && reg_adr == 2'd0 && bidx[4:3] == 2'd0 && (bidx == 5'd0 ? !busy : dat_ok)) begin
       sr[bidx[2:0]] <= d;
-    else if (start && c_read && !c_write) sr <= 8'hFF;
-    else if (sample && !ack_b) sr <= {sr[6:0], sda};
+    end else if (start && c_read && !c_write) begin
+      sr <= 8'hFF;
+    end else if (sample && !ack_b) begin
+      sr <= {sr[6:0], sda};
+    end
   end
 
   // -- Register read ----------------------------------------------------------

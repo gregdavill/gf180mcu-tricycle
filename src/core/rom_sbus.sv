@@ -28,7 +28,7 @@ module rom_sbus #(
   // -- SBUS port --------------------------------------------------------------
   logic stb_i, we_i, ack_o, q;
   logic [11:0] adr_i;
-  logic [ 4:0] beat;
+  logic [4:0] beat;
 
   sbus_port #(
     .AW(10),
@@ -56,8 +56,8 @@ module rom_sbus #(
 
   // -- Read sequencing --------------------------------------------------------
   logic [31:0] dat;
-  logic [ 7:0] rdt;
-  logic [ 1:0] bsel;
+  logic [7:0] rdt;
+  logic [1:0] bsel;
   logic busy, last, rd;
   logic ce;
 
@@ -76,7 +76,9 @@ module rom_sbus #(
       rd    <= ce;
       if (ce) begin
         bsel <= bsel + 2'd1;
-        if (&bsel) last <= 1'b1;
+        if (&bsel) begin
+          last <= 1'b1;
+        end
       end
       if (rd && last) begin
         busy  <= 1'b0;
@@ -84,14 +86,19 @@ module rom_sbus #(
         ack_o <= 1'b1;
       end
       if (!busy && stb_i && !ack_o) begin
-        if (we_i) ack_o <= 1'b1;
-        else busy <= 1'b1;
+        if (we_i) begin
+          ack_o <= 1'b1;
+        end else begin
+          busy <= 1'b1;
+        end
       end
     end
   end
 
   always_ff @(posedge clk_i) begin
-    if (rd) dat <= {rdt, dat[31:8]};
+    if (rd) begin
+      dat <= {rdt, dat[31:8]};
+    end
   end
 
   // -- Boot ROM ---------------------------------------------------------------

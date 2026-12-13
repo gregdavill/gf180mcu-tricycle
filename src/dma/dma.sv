@@ -30,9 +30,9 @@ module dma #(
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, rbeat, d, q, rsp_end;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] bidx;
+  logic [4:0] bidx;
 
   sbus_port #(
     .AW(10),
@@ -63,8 +63,8 @@ module dma #(
   logic [31:0] dst[2];
   logic [15:0] cnt[2];
   logic [1:0] en, sinc, dinc, ie, done, err, errw, algn;
-  logic [2:0] tsel [2];
-  logic [1:0] size [2];
+  logic [2:0] tsel[2];
+  logic [1:0] size[2];
   logic [1:0] busy;
 
   typedef enum logic [2:0] {
@@ -77,58 +77,60 @@ module dma #(
     WTX,
     WRSP
   } state_t;
-  state_t       state;
-  logic         cur;
-  logic         act;
-  logic         last;
-  logic   [5:0] beat;
-  logic   [4:0] rc;
-  logic         rot;
-  logic         rot_rd;
+  state_t state;
+  logic cur;
+  logic act;
+  logic last;
+  logic [5:0] beat;
+  logic [4:0] rc;
+  logic rot;
+  logic rot_rd;
   logic cy, bw;
-  logic        rot_inc;
-  logic [ 1:0] f_lo;
-  logic [ 1:0] f_sl;
+  logic rot_inc;
+  logic [1:0] f_lo;
+  logic [1:0] f_sl;
   logic [31:0] buf_q;
-  logic        sw_hold;
+  logic sw_hold;
 
   always_comb begin
-    for (int c = 0; c < 2; c++) busy[c] = en[c] || (act && cur == 1'(c));
+    for (int c = 0; c < 2; c++) begin
+      busy[c] = en[c] || (act && cur == 1'(c));
+    end
   end
 
   // -- Register decoding ------------------------------------------------------
-  wire         ch = adr_i[5];
-  wire  [ 2:0] reg_adr = adr_i[4:2];
-  wire         reg_ok = (adr_i[11:6] == '0);
-  wire         bsel = sel_i[bidx[4:3]];
-  wire         is_ring = reg_ok && reg_adr <= 3'd2;
-  wire         ring_rd_busy = stb_i && !we_i && is_ring && busy[ch];
-  logic        ok_w;
-  logic        en_w;
+  wire ch = adr_i[5];
+  wire [2:0] reg_adr = adr_i[4:2];
+  wire reg_ok = (adr_i[11:6] == '0);
+  wire bsel = sel_i[bidx[4:3]];
+  wire is_ring = reg_ok && reg_adr <= 3'd2;
+  wire ring_rd_busy = stb_i && !we_i && is_ring && busy[ch];
+  logic ok_w;
+  logic en_w;
 
-  wire         acc_bit = (reg_adr == 3'd2) ? !bidx[4] : 1'b1;
-  wire         bus_rot_w = wbeat && is_ring && acc_bit && (bidx == 5'd0 ? !busy[ch] : ok_w);
-  wire         bus_rot_r = rbeat && is_ring && acc_bit;
+  wire acc_bit = (reg_adr == 3'd2) ? !bidx[4] : 1'b1;
+  wire bus_rot_w = wbeat && is_ring && acc_bit && (bidx == 5'd0 ? !busy[ch] : ok_w);
+  wire bus_rot_r = rbeat && is_ring && acc_bit;
 
   // -- Address checks ---------------------------------------------------------
-  wire  [31:0] s_a = src[cur];
-  wire  [31:0] d_a = dst[cur];
-  wire         s_mem = s_a[31] && !s_a[30];
-  wire         d_mem = d_a[31] && !d_a[30];
-  wire         s_reg = (s_a[31:16] == 16'h4000);
-  wire         d_reg = (d_a[31:16] == 16'h4000);
-  wire  [ 3:0] s_idx = s_mem ? s_a[27:24] : s_a[15:12];
-  wire  [ 3:0] d_idx = d_mem ? d_a[27:24] : d_a[15:12];
-  wire         s_ok = (s_a[31:28] == 4'h8 || s_reg) && !(s_reg && s_idx == OWN_IDX);
-  wire         d_ok = (d_a[31:28] == 4'h8 || d_reg) && !(d_reg && d_idx == OWN_IDX);
+  wire [31:0] s_a = src[cur];
+  wire [31:0] d_a = dst[cur];
+  wire s_mem = s_a[31] && !s_a[30];
+  wire d_mem = d_a[31] && !d_a[30];
+  wire s_reg = (s_a[31:16] == 16'h4000);
+  wire d_reg = (d_a[31:16] == 16'h4000);
+  wire [3:0] s_idx = s_mem ? s_a[27:24] : s_a[15:12];
+  wire [3:0] d_idx = d_mem ? d_a[27:24] : d_a[15:12];
+  wire s_ok = (s_a[31:28] == 4'h8 || s_reg) && !(s_reg && s_idx == OWN_IDX);
+  wire d_ok = (d_a[31:28] == 4'h8 || d_reg) && !(d_reg && d_idx == OWN_IDX);
 
-  wire         sz_b = size[cur][0];
-  wire         sz_h = size[cur] == 2'd2;
-  wire  [ 1:0] inc_k = sz_b ? 2'd0 : sz_h ? 2'd1 : 2'd2;
-  wire         s_mis = sz_h ? s_a[0] : !sz_b && s_a[1:0] != 2'd0;
-  wire         d_mis = sz_h ? d_a[0] : !sz_b && d_a[1:0] != 2'd0;
-  wire         s_bad = !s_ok || s_mis;
-  wire         d_bad = !d_ok || d_mis;
+  wire sz_b = size[cur][0];
+  wire sz_h = size[cur] == 2'd2;
+  wire [1:0] inc_k = sz_b ? 2'd0 : sz_h ? 2'd1 : 2'd2;
+  wire s_mis = sz_h ? s_a[0] : !sz_b && s_a[1:0] != 2'd0;
+  wire d_mis = sz_h ? d_a[0] : !sz_b && d_a[1:0] != 2'd0;
+  wire s_bad = !s_ok || s_mis;
+  wire d_bad = !d_ok || d_mis;
 
   // -- Arbitration ------------------------------------------------------------
   logic [1:0] trig_ok, zero, rdy;
@@ -146,26 +148,31 @@ module dma #(
       rdy[c]  = en[c] && (trig_ok[c] || zero[c]);
     end
   end
-  wire        arb_go = (state == ARB) && !rot && !sw_hold && !ring_rd_busy && rdy != 2'b00;
-  wire        pick = rdy[!last] ? !last : last;
+  wire arb_go = (state == ARB) && !rot && !sw_hold && !ring_rd_busy && rdy != 2'b00;
+  wire pick = rdy[!last] ? !last : last;
 
   // -- Bus requests -----------------------------------------------------------
-  wire        rd_ph = (state == RTX || state == RRSP);
-  logic       f_mem;
-  wire  [5:0] hlen = f_mem ? 6'd27 : 6'd15;
+  wire rd_ph = (state == RTX || state == RRSP);
+  logic f_mem;
+  wire [5:0] hlen = f_mem ? 6'd27 : 6'd15;
 
   assign m_req    = (state == RREQ || state == WREQ);
   assign m_idx    = (state == RREQ) ? s_idx : d_idx;
   assign m_mem    = (state == RREQ) ? s_mem : d_mem;
   assign m_tx_vld = (state == RTX || state == WTX);
   wire [1:0] lane = 2'(beat[1:0] - 2'd1);
-  wire       sel_b = sz_b ? lane == f_lo : sz_h ? lane[1] == f_lo[1] : 1'b1;
+  wire sel_b = sz_b ? lane == f_lo : sz_h ? lane[1] == f_lo[1] : 1'b1;
   wire [1:0] shift = f_sl - f_lo;
   always_comb begin
-    if (beat == 6'd0) m_tx = (state == WTX);
-    else if (beat < 6'd5) m_tx = sel_b;
-    else if (beat < hlen) m_tx = rd_ph ? s_a[0] : d_a[0];
-    else m_tx = buf_q[{shift, 3'b000}];
+    if (beat == 6'd0) begin
+      m_tx = (state == WTX);
+    end else if (beat < 6'd5) begin
+      m_tx = sel_b;
+    end else if (beat < hlen) begin
+      m_tx = rd_ph ? s_a[0] : d_a[0];
+    end else begin
+      m_tx = buf_q[{shift, 3'b000}];
+    end
   end
 
   // -- Rotation datapath ------------------------------------------------------
@@ -185,18 +192,27 @@ module dma #(
   // -- Transfer engine --------------------------------------------------------
   always_ff @(posedge clk_i) begin
     for (int c = 0; c < 2; c++) begin
-      if (rot_s && cur == 1'(c)) src[c] <= {src[c][0] ^ cy_in, src[c][31:1]};
-      else if ((bus_rot_w || bus_rot_r) && ch == 1'(c) && reg_adr == 3'd0)
+      if (rot_s && cur == 1'(c)) begin
+        src[c] <= {src[c][0] ^ cy_in, src[c][31:1]};
+      end else if ((bus_rot_w || bus_rot_r) && ch == 1'(c) && reg_adr == 3'd0) begin
         src[c] <= {(bus_rot_w && bsel) ? d : src[c][0], src[c][31:1]};
-      if (rot_d && cur == 1'(c)) dst[c] <= {dst[c][0] ^ cy_in, dst[c][31:1]};
-      else if ((bus_rot_w || bus_rot_r) && ch == 1'(c) && reg_adr == 3'd1)
+      end
+      if (rot_d && cur == 1'(c)) begin
+        dst[c] <= {dst[c][0] ^ cy_in, dst[c][31:1]};
+      end else if ((bus_rot_w || bus_rot_r) && ch == 1'(c) && reg_adr == 3'd1) begin
         dst[c] <= {(bus_rot_w && bsel) ? d : dst[c][0], dst[c][31:1]};
-      if (rot_c && cur == 1'(c)) cnt[c] <= {cnt[c][0] ^ bw_in, cnt[c][15:1]};
-      else if ((bus_rot_w || bus_rot_r) && ch == 1'(c) && reg_adr == 3'd2)
+      end
+      if (rot_c && cur == 1'(c)) begin
+        cnt[c] <= {cnt[c][0] ^ bw_in, cnt[c][15:1]};
+      end else if ((bus_rot_w || bus_rot_r) && ch == 1'(c) && reg_adr == 3'd2) begin
         cnt[c] <= {(bus_rot_w && bsel) ? d : cnt[c][0], cnt[c][15:1]};
+      end
     end
-    if (state == RRSP && m_rx_vld) buf_q <= {m_rx, buf_q[31:1]};
-    else if (state == WTX && beat >= hlen) buf_q <= {buf_q[0], buf_q[31:1]};
+    if (state == RRSP && m_rx_vld) begin
+      buf_q <= {m_rx, buf_q[31:1]};
+    end else if (state == WTX && beat >= hlen) begin
+      buf_q <= {buf_q[0], buf_q[31:1]};
+    end
   end
 
   // -- Register read ----------------------------------------------------------
@@ -209,16 +225,21 @@ module dma #(
     endcase
   end
   always_comb begin
-    if (!reg_ok) q = 1'b0;
-    else if (is_ring) begin
-      if (!acc_bit) q = 1'b0;
-      else
+    if (!reg_ok) begin
+      q = 1'b0;
+    end else if (is_ring) begin
+      if (!acc_bit) begin
+        q = 1'b0;
+      end else begin
         case (reg_adr)
           3'd0:    q = src[ch][0];
           3'd1:    q = dst[ch][0];
           default: q = cnt[ch][0];
         endcase
-    end else q = bidx < 5'd9 && rd[bidx[3:0]];
+      end
+    end else begin
+      q = bidx < 5'd9 && rd[bidx[3:0]];
+    end
   end
 
   // -- Register writes --------------------------------------------------------
@@ -258,27 +279,36 @@ module dma #(
       bw      <= 1'b0;
     end else begin
       ack_o <= stb_i && !ack_o && (!ring_rd_busy || (state == ARB && !rot));
-      if (ring_rd_busy && !ack_o && state == ARB && !rot) sw_hold <= 1'b1;
-      if (rsp_end) sw_hold <= 1'b0;
+      if (ring_rd_busy && !ack_o && state == ARB && !rot) begin
+        sw_hold <= 1'b1;
+      end
+      if (rsp_end) begin
+        sw_hold <= 1'b0;
+      end
 
-      if (wbeat && bidx == 5'd0) ok_w <= !busy[ch];
+      if (wbeat && bidx == 5'd0) begin
+        ok_w <= !busy[ch];
+      end
       if (wr) begin
         case (reg_adr)
-          3'd3:
-          case (bidx)
-            5'd0:    en_w <= d;
-            5'd1:    sinc[ch] <= d;
-            5'd2:    dinc[ch] <= d;
-            5'd3:    tsel[ch][0] <= d;
-            5'd4:    tsel[ch][1] <= d;
-            5'd5:    tsel[ch][2] <= d;
-            5'd6:    ie[ch] <= d;
-            5'd7:    size[ch][0] <= d;
-            5'd8:    size[ch][1] <= d;
-            default: ;
-          endcase
+          3'd3: begin
+            case (bidx)
+              5'd0:    en_w <= d;
+              5'd1:    sinc[ch] <= d;
+              5'd2:    dinc[ch] <= d;
+              5'd3:    tsel[ch][0] <= d;
+              5'd4:    tsel[ch][1] <= d;
+              5'd5:    tsel[ch][2] <= d;
+              5'd6:    ie[ch] <= d;
+              5'd7:    size[ch][0] <= d;
+              5'd8:    size[ch][1] <= d;
+              default: ;
+            endcase
+          end
           3'd4: begin
-            if (bidx == 5'd1 && d) done[ch] <= 1'b0;
+            if (bidx == 5'd1 && d) begin
+              done[ch] <= 1'b0;
+            end
             if (bidx == 5'd2 && d) begin
               err[ch]  <= 1'b0;
               algn[ch] <= 1'b0;
@@ -308,12 +338,13 @@ module dma #(
       end
 
       case (state)
-        ARB:
-        if (arb_go) begin
-          cur   <= pick;
-          last  <= pick;
-          act   <= 1'b1;
-          state <= CHK;
+        ARB: begin
+          if (arb_go) begin
+            cur   <= pick;
+            last  <= pick;
+            act   <= 1'b1;
+            state <= CHK;
+          end
         end
         CHK: begin
           if (zero[cur]) begin
@@ -328,50 +359,68 @@ module dma #(
             en[cur]   <= 1'b0;
             act       <= 1'b0;
             state     <= ARB;
-          end else state <= RREQ;
+          end else begin
+            state <= RREQ;
+          end
         end
-        RREQ, WREQ:
-        if (m_gnt) begin
-          beat  <= '0;
-          f_mem <= m_mem;
-          f_lo  <= (state == RREQ) ? s_a[1:0] : d_a[1:0];
-          if (state == RREQ) f_sl <= s_a[1:0];
-          if (state == RREQ) state <= RTX;
-          else state <= WTX;
-        end else if (m_err) begin
-          err[cur]  <= 1'b1;
-          errw[cur] <= (state == WREQ);
-          en[cur]   <= 1'b0;
-          act       <= 1'b0;
-          state     <= ARB;
-        end
-        RTX, WTX:
-        if (beat == ((state == WTX) ? hlen + 6'd31 : hlen - 6'd1)) begin
-          beat <= '0;
-          if (state == RTX) state <= RRSP;
-          else state <= WRSP;
-        end else beat <= beat + 6'd1;
-        RRSP:
-        if (m_rx_vld) beat <= beat + 6'd1;
-        else if (beat != 6'd0) begin
-          if (beat == 6'd32) state <= WREQ;
-          else begin
+        RREQ, WREQ: begin
+          if (m_gnt) begin
+            beat  <= '0;
+            f_mem <= m_mem;
+            f_lo  <= (state == RREQ) ? s_a[1:0] : d_a[1:0];
+            if (state == RREQ) begin
+              f_sl <= s_a[1:0];
+            end
+            if (state == RREQ) begin
+              state <= RTX;
+            end else begin
+              state <= WTX;
+            end
+          end else if (m_err) begin
             err[cur]  <= 1'b1;
-            errw[cur] <= 1'b0;
+            errw[cur] <= (state == WREQ);
             en[cur]   <= 1'b0;
             act       <= 1'b0;
             state     <= ARB;
           end
         end
-        default:
-        if (m_rx_vld) begin
-          if (m_rx) begin
-            err[cur]  <= 1'b1;
-            errw[cur] <= 1'b1;
-            en[cur]   <= 1'b0;
+        RTX, WTX: begin
+          if (beat == ((state == WTX) ? hlen + 6'd31 : hlen - 6'd1)) begin
+            beat <= '0;
+            if (state == RTX) begin
+              state <= RRSP;
+            end else begin
+              state <= WRSP;
+            end
+          end else begin
+            beat <= beat + 6'd1;
           end
-          act   <= 1'b0;
-          state <= ARB;
+        end
+        RRSP: begin
+          if (m_rx_vld) begin
+            beat <= beat + 6'd1;
+          end else if (beat != 6'd0) begin
+            if (beat == 6'd32) begin
+              state <= WREQ;
+            end else begin
+              err[cur]  <= 1'b1;
+              errw[cur] <= 1'b0;
+              en[cur]   <= 1'b0;
+              act       <= 1'b0;
+              state     <= ARB;
+            end
+          end
+        end
+        default: begin
+          if (m_rx_vld) begin
+            if (m_rx) begin
+              err[cur]  <= 1'b1;
+              errw[cur] <= 1'b1;
+              en[cur]   <= 1'b0;
+            end
+            act   <= 1'b0;
+            state <= ARB;
+          end
         end
       endcase
     end

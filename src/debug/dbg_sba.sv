@@ -47,13 +47,13 @@ module dbg_sba (
   // -- Control registers ------------------------------------------------------
   logic busyerror, readonaddr, autoinc, readondata;
   logic [2:0] access, sberror;
-  logic        we;
-  logic [ 5:0] cnt;
+  logic we;
+  logic [5:0] cnt;
   logic [31:0] addr;
   logic [31:0] data;
 
   // -- Register decode --------------------------------------------------------
-  wire         busy = (state != S_IDLE);
+  wire busy = (state != S_IDLE);
 
   assign hit = (req_addr == A_SBCS) || (req_addr == A_SBADDRESS0) || (req_addr == A_SBDATA0);
 
@@ -79,11 +79,17 @@ module dbg_sba (
   wire mem_win = (a_new[31:28] == 4'h8);
   logic [2:0] chk;
   always_comb begin
-    if (access > 3'd2) chk = E_SIZE;
-    else if ((access == 3'd1 && a_new[0]) || (access == 3'd2 && a_new[1:0] != 2'b00)) chk = E_ALIGN;
-    else if (!reg_win && !mem_win) chk = E_ADDR;
-    else if (!sys_rst_n) chk = E_OTHER;
-    else chk = E_NONE;
+    if (access > 3'd2) begin
+      chk = E_SIZE;
+    end else if ((access == 3'd1 && a_new[0]) || (access == 3'd2 && a_new[1:0] != 2'b00)) begin
+      chk = E_ALIGN;
+    end else if (!reg_win && !mem_win) begin
+      chk = E_ADDR;
+    end else if (!sys_rst_n) begin
+      chk = E_OTHER;
+    end else begin
+      chk = E_NONE;
+    end
   end
 
   logic _unused;
@@ -113,12 +119,14 @@ module dbg_sba (
       2'd1:    sel = addr[1] ? 4'b1100 : 4'b0011;
       default: sel = 4'b1111;
     endcase
-    if (!we) sel = 4'b1111;
+    if (!we) begin
+      sel = 4'b1111;
+    end
   end
 
   wire [26:0] hdr = {addr[23:2], sel, we};
-  wire [ 5:0] hlen = m_mem ? 6'd27 : 6'd15;
-  wire        dat_ph = (cnt >= hlen);
+  wire [5:0] hlen = m_mem ? 6'd27 : 6'd15;
+  wire dat_ph = (cnt >= hlen);
   assign m_tx = m_tx_vld && (dat_ph ? data[0] : hdr[cnt[4:0]]);
 
   // -- Data alignment ---------------------------------------------------------
@@ -135,12 +143,12 @@ module dbg_sba (
     endcase
   end
 
-  wire  [31:0] addr_inc = addr + (32'd1 << access[1:0]);
+  wire [31:0] addr_inc = addr + (32'd1 << access[1:0]);
 
   // -- Completion logic -------------------------------------------------------
-  logic        done;
-  logic        fail;
-  logic [ 2:0] fail_err;
+  logic done;
+  logic fail;
+  logic [2:0] fail_err;
 
   always_comb begin
     done     = 1'b0;
@@ -150,21 +158,32 @@ module dbg_sba (
       fail = 1'b1;
     end else begin
       case (state)
-        S_REQ:
-        if (!m_gnt && m_err) begin
-          fail     = 1'b1;
-          fail_err = E_ADDR;
+        S_REQ: begin
+          if (!m_gnt && m_err) begin
+            fail     = 1'b1;
+            fail_err = E_ADDR;
+          end
         end
-        S_RSP:
-        if (m_rx_vld) begin
-          if (we) begin
-            if (m_rx) fail = 1'b1;
-            else done = 1'b1;
-          end else if (cnt == 6'd31 && lane == 2'd0) done = 1'b1;
-        end else if (cnt != 6'd0) begin
-          fail = 1'b1;
+        S_RSP: begin
+          if (m_rx_vld) begin
+            if (we) begin
+              if (m_rx) begin
+                fail = 1'b1;
+              end else begin
+                done = 1'b1;
+              end
+            end else if (cnt == 6'd31 && lane == 2'd0) begin
+              done = 1'b1;
+            end
+          end else if (cnt != 6'd0) begin
+            fail = 1'b1;
+          end
         end
-        S_ALIGN: if (cnt == rot_last) done = 1'b1;
+        S_ALIGN: begin
+          if (cnt == rot_last) begin
+            done = 1'b1;
+          end
+        end
         default: ;
       endcase
     end
@@ -196,10 +215,14 @@ module dbg_sba (
         access     <= req_data[19:17];
         autoinc    <= req_data[16];
         readondata <= req_data[15];
-        if (req_data[22]) busyerror <= 1'b0;
+        if (req_data[22]) begin
+          busyerror <= 1'b0;
+        end
         sberror <= sberror & ~req_data[14:12];
       end
-      if (busy && (wr_addr || wr_data || rd_data)) busyerror <= 1'b1;
+      if (busy && (wr_addr || wr_data || rd_data)) begin
+        busyerror <= 1'b1;
+      end
 
       if (go) begin
         if (chk != E_NONE) begin
@@ -210,34 +233,43 @@ module dbg_sba (
         end
       end
 
-      if (done || fail) state <= S_IDLE;
-      if (fail) sberror <= fail_err;
+      if (done || fail) begin
+        state <= S_IDLE;
+      end
+      if (fail) begin
+        sberror <= fail_err;
+      end
 
       case (state)
-        S_REQ:
-        if (m_gnt) begin
-          cnt   <= '0;
-          state <= S_TX;
-        end
-        S_TX:
-        if (cnt == (we ? hlen + 6'd31 : hlen - 6'd1)) begin
-          cnt   <= '0;
-          state <= S_RSP;
-        end else begin
-          cnt <= cnt + 6'd1;
-        end
-        S_RSP:
-        if (m_rx_vld) begin
-          cnt <= cnt + 6'd1;
-          if (!we && cnt == 6'd31 && lane != 2'd0) begin
+        S_REQ: begin
+          if (m_gnt) begin
             cnt   <= '0;
-            state <= S_ALIGN;
+            state <= S_TX;
+          end
+        end
+        S_TX: begin
+          if (cnt == (we ? hlen + 6'd31 : hlen - 6'd1)) begin
+            cnt   <= '0;
+            state <= S_RSP;
+          end else begin
+            cnt <= cnt + 6'd1;
+          end
+        end
+        S_RSP: begin
+          if (m_rx_vld) begin
+            cnt <= cnt + 6'd1;
+            if (!we && cnt == 6'd31 && lane != 2'd0) begin
+              cnt   <= '0;
+              state <= S_ALIGN;
+            end
           end
         end
         S_ALIGN: cnt <= cnt + 6'd1;
         default: ;
       endcase
-      if (done || fail) state <= S_IDLE;
+      if (done || fail) begin
+        state <= S_IDLE;
+      end
     end
   end
 
@@ -247,15 +279,33 @@ module dbg_sba (
       addr <= '0;
       data <= '0;
     end
-    if (wr_addr && !busy) addr <= req_data;
-    if (wr_data && !busy) data <= req_data;
+    if (wr_addr && !busy) begin
+      addr <= req_data;
+    end
+    if (wr_data && !busy) begin
+      data <= req_data;
+    end
 
-    if (done && autoinc) addr <= addr_inc;
+    if (done && autoinc) begin
+      addr <= addr_inc;
+    end
 
     case (state)
-      S_REQ:   if (we) data <= data_rep;
-      S_TX:    if (dat_ph) data <= {data[0], data[31:1]};
-      S_RSP:   if (m_rx_vld && !we) data <= {m_rx, data[31:1]};
+      S_REQ: begin
+        if (we) begin
+          data <= data_rep;
+        end
+      end
+      S_TX: begin
+        if (dat_ph) begin
+          data <= {data[0], data[31:1]};
+        end
+      end
+      S_RSP: begin
+        if (m_rx_vld && !we) begin
+          data <= {m_rx, data[31:1]};
+        end
+      end
       S_ALIGN: data <= {data[0], data[31:1]};
       default: ;
     endcase

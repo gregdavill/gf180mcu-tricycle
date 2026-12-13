@@ -50,8 +50,8 @@ module chip_top #(
 );
 
   // -- Pad nets ---------------------------------------------------------------
-  wire                      clk_pad2core;
-  wire                      rst_n_pad2core;
+  wire clk_pad2core;
+  wire rst_n_pad2core;
 
   wire [NUM_BIDIR_PADS-1:0] bidir_pad2core;
   wire [NUM_BIDIR_PADS-1:0] bidir_core2pad;

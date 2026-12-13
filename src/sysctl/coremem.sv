@@ -29,9 +29,9 @@ module coremem #(
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, rbeat, d, q;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] beat;
+  logic [4:0] beat;
 
   sbus_port #(
     .AW(10),
@@ -60,17 +60,19 @@ module coremem #(
   // -- Data register ----------------------------------------------------------
   logic [31:0] dat_i, dat_o;
   always_ff @(posedge clk_i) begin
-    if (wbeat) dat_i <= {d, dat_i[31:1]};
+    if (wbeat) begin
+      dat_i <= {d, dat_i[31:1]};
+    end
   end
   assign q = dat_o[beat];
 
   // -- Byte sequencing --------------------------------------------------------
-  logic       busy;
+  logic busy;
   logic [2:0] bidx;
-  logic       pend;
+  logic pend;
   logic [1:0] bsel, cidx;
   logic [2:0] core;
-  logic       valid;
+  logic valid;
 
   assign core    = adr_i[11:9];
   assign valid   = (32'(core) < NUM_CORES) && core_held[core];
@@ -83,7 +85,9 @@ module coremem #(
 
   always_comb begin
     cm_sel = '0;
-    if (busy && valid && !hold) cm_sel[core] = we_i ? sel_i[bsel] : !bidx[2];
+    if (busy && valid && !hold) begin
+      cm_sel[core] = we_i ? sel_i[bsel] : !bidx[2];
+    end
   end
 
   wire last = we_i ? (bsel == 2'd3) : bidx[2];
@@ -107,10 +111,16 @@ module coremem #(
         end
       end else if (hold) begin
         pend <= 1'b0;
-        if (pend) bidx <= bidx - 3'd1;
+        if (pend) begin
+          bidx <= bidx - 3'd1;
+        end
       end else begin
-        if (pend && valid) dat_o[cidx*8+:8] <= cm_rdat[core];
-        if (we_i || !bidx[2]) bidx <= bidx + 3'd1;
+        if (pend && valid) begin
+          dat_o[cidx*8+:8] <= cm_rdat[core];
+        end
+        if (we_i || !bidx[2]) begin
+          bidx <= bidx + 3'd1;
+        end
         pend <= !we_i && !bidx[2];
         if (last) begin
           busy  <= 1'b0;

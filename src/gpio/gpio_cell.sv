@@ -56,8 +56,11 @@ module gpio_cell #(
   end
 
   always_ff @(posedge clk) begin
-    if (cap) so <= sel_bit;
-    else if (shift) so <= si;
+    if (cap) begin
+      so <= sel_bit;
+    end else if (shift) begin
+      so <= si;
+    end
   end
 
   always_ff @(posedge clk or negedge rst_n) begin
@@ -96,7 +99,9 @@ module gpio_cell #(
       mode <= 2'd0;
       pend <= 1'b0;
     end else begin
-      if (cfg_wr) mode <= cfg[1:0];
+      if (cfg_wr) begin
+        mode <= cfg[1:0];
+      end
       pend <= !cfg_wr && ((mode == 2'd1) ? lvl : (mode[1] && ((pend && !clr) || edge_ev)));
     end
   end

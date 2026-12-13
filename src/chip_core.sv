@@ -41,10 +41,10 @@ module chip_core #(
 
   // -- Reset synchroniser -----------------------------------------------------
   logic [1:0] rst_n_sync_r;
-  logic       rst_n_por;
-  logic       rst_n_sync;
-  logic       dbg_ndmreset;
-  logic       wdt_rst;
+  logic rst_n_por;
+  logic rst_n_sync;
+  logic dbg_ndmreset;
+  logic wdt_rst;
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -98,20 +98,20 @@ module chip_core #(
   localparam integer NUM_MASTERS = NUM_PROC_CORES + 2;
   localparam integer DMA_M = NUM_PROC_CORES;
   localparam integer DBG_M = NUM_PROC_CORES + 1;
-  logic       sb_req     [NUM_MASTERS];
-  logic [3:0] sb_idx     [NUM_MASTERS];
-  logic       sb_mem     [NUM_MASTERS];
-  logic       sb_gnt     [NUM_MASTERS];
-  logic       sb_err     [NUM_MASTERS];
-  logic       sb_tx_vld  [NUM_MASTERS];
-  logic       sb_tx      [NUM_MASTERS];
-  logic       sb_rx_vld  [NUM_MASTERS];
-  logic       sb_rx      [NUM_MASTERS];
-  logic       sb_s_rx_vld[         32];
-  logic       sb_s_rx    [         32];
-  logic       sb_s_tx_vld[         32];
-  logic       sb_s_tx    [         32];
-  logic       sb_s_dbg   [         32];
+  logic sb_req[NUM_MASTERS];
+  logic [3:0] sb_idx[NUM_MASTERS];
+  logic sb_mem[NUM_MASTERS];
+  logic sb_gnt[NUM_MASTERS];
+  logic sb_err[NUM_MASTERS];
+  logic sb_tx_vld[NUM_MASTERS];
+  logic sb_tx[NUM_MASTERS];
+  logic sb_rx_vld[NUM_MASTERS];
+  logic sb_rx[NUM_MASTERS];
+  logic sb_s_rx_vld[32];
+  logic sb_s_rx[32];
+  logic sb_s_tx_vld[32];
+  logic sb_s_tx[32];
+  logic sb_s_dbg[32];
 
   // -- Interrupt nets ---------------------------------------------------------
   logic irq_ser, irq_sof;
@@ -121,16 +121,18 @@ module chip_core #(
   logic [3:0] gpio_a_irq, gpio_b_irq;
   localparam integer MBOX_IRQS = NUM_PROC_CORES < 3 ? NUM_PROC_CORES : 3;
   if (NUM_PROC_CORES > 3) begin : g_mbox_irq_limit
-    initial $warning("mailbox: only cores 0-2 have a doorbell interrupt (CLIC sources 13-15)");
+    initial begin
+      $warning("mailbox: only cores 0-2 have a doorbell interrupt (CLIC sources 13-15)");
+    end
   end
 
   // -- Core control and core memory nets --------------------------------------
   logic [NUM_PROC_CORES-1:0] core_run;
   logic [NUM_PROC_CORES-1:0] cm_sel;
-  logic                      cm_we;
-  logic [            AW-1:0] cm_adr;
-  logic [               7:0] cm_wdat;
-  logic [               7:0] cm_rdat  [NUM_PROC_CORES];
+  logic cm_we;
+  logic [AW-1:0] cm_adr;
+  logic [7:0] cm_wdat;
+  logic [7:0] cm_rdat[NUM_PROC_CORES];
 
   // -- JTAG, cJTAG and MBIST test access --------------------------------------
   logic jtag_tckc, jtag_tmsc_i, jtag_tmsc_o, jtag_tmsc_oe, jtag_online;
@@ -142,7 +144,7 @@ module chip_core #(
   logic jtag_user_sel, jtag_user_tdo;
   logic mbist_wrck, mbist_wrstn, mbist_select_wir;
   logic mbist_capture_wr, mbist_shift_wr, mbist_update_wr;
-  logic mbist_ws      [NUM_PROC_CORES + 5];
+  logic mbist_ws[NUM_PROC_CORES + 5];
   logic rom_mbist;
   logic mbist_tck_sel;
 
@@ -222,7 +224,7 @@ module chip_core #(
   logic [3:0] dbg_csr_addr;
   logic [4:0] dbg_csr_pos;
 
-  logic       dbg_cm_req;
+  logic dbg_cm_req;
   logic [NUM_PROC_CORES-1:0] dbg_cm_sel, coremem_sel;
   logic dbg_cm_we, coremem_we;
   logic [AW-1:0] dbg_cm_adr, coremem_adr;
@@ -665,7 +667,7 @@ module chip_core #(
 
   logic [7:0] timer0_out;
   logic [7:0] timer0_in;
-  logic       timer0_time_irq;
+  logic timer0_time_irq;
   generate
     if (WITH_TIMER) begin : g_timer0
       timer #(
@@ -758,7 +760,7 @@ module chip_core #(
   );
 
   // -- Interrupt serialiser ---------------------------------------------------
-  logic [ 4:0] irq_cnt;
+  logic [4:0] irq_cnt;
   logic [31:0] irq_sreg;
   always_ff @(posedge clk or negedge rst_n_sync) begin
     if (!rst_n_sync) begin

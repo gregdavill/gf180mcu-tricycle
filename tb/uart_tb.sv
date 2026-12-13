@@ -3,7 +3,9 @@
 
 module uart_tb;
   logic clk = 0, rst_n = 0;
-  always #5 clk = ~clk;
+  always begin
+    #5 clk = ~clk;
+  end
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
@@ -16,7 +18,7 @@ module uart_tb;
 
   wire txd, irq_rx, irq_tx;
   logic rxd_m = 1'b1, loop = 1'b0;
-  wire  rxd = loop ? txd : rxd_m;
+  wire rxd = loop ? txd : rxd_m;
 
   logic dbg = 1'b0;
   uart dut (
@@ -62,8 +64,8 @@ module uart_tb;
   endtask
 
   logic [31:0] r;
-  logic [ 7:0] b;
-  real         bitlen;
+  logic [7:0] b;
+  real bitlen;
 
   task automatic sample_tx(input real bit_clks, output logic [7:0] v, output logic stop);
     @(negedge txd);
@@ -111,7 +113,10 @@ module uart_tb;
       fork
         begin
           for (int k = 0; k < 16; k++) begin
-            do rd(STAT, r); while (!r[0]);
+            rd(STAT, r);
+            while (!r[0]) begin
+              rd(STAT, r);
+            end
             wr(DATA, 32'h00);
           end
         end
@@ -200,8 +205,11 @@ module uart_tb;
     wr(CTRL, 32'h0);
     check("TX irq off", irq_tx, 0);
 
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

@@ -31,7 +31,7 @@ module mbist_rom_wrap #(
 );
 
   logic m_clk, m_ce;
-  logic [   AW-1:0] m_a;
+  logic [AW-1:0] m_a;
   logic [WIDTH-1:0] m_q;
 
   mbist_rom #(

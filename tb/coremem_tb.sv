@@ -5,7 +5,9 @@ module coremem_tb;
   localparam int N = 3;
 
   logic clk = 0, rst_n = 0;
-  always #5 clk = ~clk;
+  always begin
+    #5 clk = ~clk;
+  end
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv #(
@@ -19,12 +21,12 @@ module coremem_tb;
   );
 
   logic [N-1:0] core_held = '1;
-  logic         hold = 1'b0;
-  wire  [N-1:0] cm_sel;
-  wire          cm_we;
-  wire  [  8:0] cm_adr;
-  wire  [  7:0] cm_wdat;
-  logic [  7:0] cm_rdat        [N];
+  logic hold = 1'b0;
+  wire [N-1:0] cm_sel;
+  wire cm_we;
+  wire [8:0] cm_adr;
+  wire [7:0] cm_wdat;
+  logic [7:0] cm_rdat[N];
 
   coremem #(
     .NUM_CORES(N),
@@ -45,16 +47,20 @@ module coremem_tb;
     .cm_rdat  (cm_rdat)
   );
 
-  logic [  8:0] dbg_adr = 9'h0;
-  wire  [N-1:0] p_sel = hold ? '1 : cm_sel;
-  wire          p_we = hold ? 1'b0 : cm_we;
-  wire  [  8:0] p_adr = hold ? dbg_adr : cm_adr;
+  logic [8:0] dbg_adr = 9'h0;
+  wire [N-1:0] p_sel = hold ? '1 : cm_sel;
+  wire p_we = hold ? 1'b0 : cm_we;
+  wire [8:0] p_adr = hold ? dbg_adr : cm_adr;
 
-  logic [  7:0] mem                             [N][512];
+  logic [7:0] mem[N][512];
   for (genvar k = 0; k < N; k++) begin : g_core
     always @(posedge clk) begin
-      if (p_sel[k] && p_we) mem[k][p_adr] <= cm_wdat;
-      if (p_sel[k]) cm_rdat[k] <= #2 mem[k][p_adr];
+      if (p_sel[k] && p_we) begin
+        mem[k][p_adr] <= cm_wdat;
+      end
+      if (p_sel[k]) begin
+        cm_rdat[k] <= #2 mem[k][p_adr];
+      end
     end
   end
 
@@ -68,7 +74,9 @@ module coremem_tb;
 
   int cnt_busy = 0;
   always @(posedge clk) begin
-    if (dut.busy && !hold) cnt_busy <= cnt_busy + 1;
+    if (dut.busy && !hold) begin
+      cnt_busy <= cnt_busy + 1;
+    end
   end
 
   int hold_mode = 0, hold_at = 0, hold_len = 1, hold_pct = 30;
@@ -100,7 +108,11 @@ module coremem_tb;
   int c0;
 
   initial begin
-    for (int k = 0; k < N; k++) for (int i = 0; i < 512; i++) mem[k][i] = 8'($urandom);
+    for (int k = 0; k < N; k++) begin
+      for (int i = 0; i < 512; i++) begin
+        mem[k][i] = 8'($urandom);
+      end
+    end
     repeat (4) @(negedge clk);
     rst_n = 1;
     repeat (4) @(negedge clk);
@@ -120,7 +132,9 @@ module coremem_tb;
         exp = word(core, off);
         for (int b = 0; b < 4; b++) begin
           sl[b] = (off / 4 + b) % 3 != 0;
-          if (sl[b]) exp[b*8+:8] = d[b*8+:8];
+          if (sl[b]) begin
+            exp[b*8+:8] = d[b*8+:8];
+          end
         end
         cm_wr(core, off, sl, d);
         check($sformatf("write core %0d off %0d", core, off), word(core, off), exp);
@@ -197,8 +211,11 @@ module coremem_tb;
     hold_mode = 0;
 
     repeat (4) @(negedge clk);
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

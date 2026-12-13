@@ -10,8 +10,12 @@ module mbist_sync #(
   output logic q
 );
   logic [STAGES-1:0] s;
-  always_ff @(posedge clk or negedge rst_n)
-    if (!rst_n) s <= {STAGES{RESET_VAL}};
-    else s <= {s[STAGES-2:0], d};
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      s <= {STAGES{RESET_VAL}};
+    end else begin
+      s <= {s[STAGES-2:0], d};
+    end
+  end
   assign q = s[STAGES-1];
 endmodule

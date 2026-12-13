@@ -52,13 +52,13 @@ module mbist_rom #(
   logic [CTRL_W-1:0] ctrl;
   logic start_tgl, ack_t, pending;
   logic [STAT_W-1:0] status;
-  logic [ SIG_W-1:0] exp_sig;
+  logic [SIG_W-1:0] exp_sig;
 
   logic rst_n, en_s, start, ack_tgl;
   logic busy, done, fail;
   logic [SIG_W-1:0] sig;
-  logic             b_ce;
-  logic [   AW-1:0] b_a;
+  logic b_ce;
+  logic [AW-1:0] b_a;
 
   // -- IEEE 1500 wrapper ------------------------------------------------------
   mbist_1500 #(

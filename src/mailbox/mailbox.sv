@@ -21,9 +21,9 @@ module mailbox #(
   localparam int unsigned N = NUM_CORES;
 
   logic stb_i, we_i, ack_o, wbeat, d, q;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] bidx;
+  logic [4:0] bidx;
 
   sbus_port #(
     .AW(10),
@@ -49,19 +49,19 @@ module mailbox #(
     .q      (q)
   );
 
-  logic [ 31:0] msg                                                      [N];
+  logic [31:0] msg[N];
   logic [N-1:0] pend;
-  logic [  7:0] sem;
-  logic         sem_q;
+  logic [7:0] sem;
+  logic sem_q;
 
-  wire  [  9:0] reg_adr = adr_i[11:2];
-  wire          is_msg = (reg_adr[9:4] == '0) && (32'(reg_adr[3:0]) < N);
-  wire          is_pend = (reg_adr == 10'h010);
-  wire          is_set = (reg_adr == 10'h011);
-  wire          is_clr = (reg_adr == 10'h012);
-  wire          is_sem = (reg_adr[9:3] == 7'h04);
-  wire          bsel = sel_i[bidx[4:3]];
-  wire          core_bit = (32'(bidx) < N);
+  wire [9:0] reg_adr = adr_i[11:2];
+  wire is_msg = (reg_adr[9:4] == '0) && (32'(reg_adr[3:0]) < N);
+  wire is_pend = (reg_adr == 10'h010);
+  wire is_set = (reg_adr == 10'h011);
+  wire is_clr = (reg_adr == 10'h012);
+  wire is_sem = (reg_adr[9:3] == 7'h04);
+  wire bsel = sel_i[bidx[4:3]];
+  wire core_bit = (32'(bidx) < N);
 
   assign irq_o = pend;
 
@@ -71,18 +71,30 @@ module mailbox #(
       pend  <= '0;
       sem   <= '0;
       sem_q <= 1'b0;
-      for (int n = 0; n < N; n++) msg[n] <= '0;
+      for (int n = 0; n < N; n++) begin
+        msg[n] <= '0;
+      end
     end else begin
       ack_o <= stb_i && !ack_o;
       if (wbeat && bsel) begin
-        if (is_msg) msg[reg_adr[3:0]][bidx] <= d;
-        if (core_bit && d && is_set) pend[bidx] <= 1'b1;
-        if (core_bit && d && is_clr) pend[bidx] <= 1'b0;
-        if (is_sem && bidx == 5'd0) sem[reg_adr[2:0]] <= d;
+        if (is_msg) begin
+          msg[reg_adr[3:0]][bidx] <= d;
+        end
+        if (core_bit && d && is_set) begin
+          pend[bidx] <= 1'b1;
+        end
+        if (core_bit && d && is_clr) begin
+          pend[bidx] <= 1'b0;
+        end
+        if (is_sem && bidx == 5'd0) begin
+          sem[reg_adr[2:0]] <= d;
+        end
       end
       if (stb_i && !ack_o && !we_i && is_sem) begin
         sem_q <= sem[reg_adr[2:0]];
-        if (!dbg) sem[reg_adr[2:0]] <= 1'b1;
+        if (!dbg) begin
+          sem[reg_adr[2:0]] <= 1'b1;
+        end
       end
     end
   end

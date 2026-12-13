@@ -9,7 +9,9 @@ module io_cell_tb;
   logic rst_n = 1'b0;
   logic o_rise = 1'b0, o_fall = 1'b0, oe = 1'b0, pad_y = 1'b0;
 
-  always #(T / 2) clk = ~clk;
+  always begin
+    #(T / 2) clk = ~clk;
+  end
 
   wire ddr_a, ddr_oe, ddr_i_rise, ddr_i_fall;
   wire sdr_a, sdr_oe, sdr_i_rise, sdr_i_fall;
@@ -51,17 +53,23 @@ module io_cell_tb;
   task automatic check(input string what, input logic got, input logic exp);
     if (got !== exp) begin
       errors++;
-      if (errors <= 10) $display("ERROR %0t: %s = %b, expected %b", $time, what, got, exp);
+      if (errors <= 10) begin
+        $display("ERROR %0t: %s = %b, expected %b", $time, what, got, exp);
+      end
     end
   endtask
 
   int ddr_toggles = 0;
   bit count_toggles = 0;
-  always @(ddr_a) if (count_toggles) ddr_toggles++;
+  always @(ddr_a) begin
+    if (count_toggles) begin
+      ddr_toggles++;
+    end
+  end
 
   logic exp_rise, exp_fall, exp_oe, y_hi, y_lo, prev_y_hi, prev_y_lo;
   logic last_a;
-  int   sdr_changes = 0;
+  int sdr_changes = 0;
 
   initial begin
     repeat (3) @(posedge clk);
@@ -93,7 +101,9 @@ module io_cell_tb;
         count_toggles = 1;
         last_a        = ddr_a;
       end else if (count_toggles) begin
-        if (exp_rise !== last_a) sdr_changes++;
+        if (exp_rise !== last_a) begin
+          sdr_changes++;
+        end
         last_a = exp_rise;
       end
 
@@ -129,9 +139,11 @@ module io_cell_tb;
                sdr_changes);
     end
 
-    if (errors == 0)
+    if (errors == 0) begin
       $display("PASS: %0d cycles, %0d SDR-mode toggles on the DDR cell", N, ddr_toggles);
-    else $display("FAIL: %0d errors", errors);
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

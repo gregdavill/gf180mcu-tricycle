@@ -14,9 +14,15 @@ module rom_block #(
 
 `ifdef FPGA
   logic [WIDTH-1:0] mem[DEPTH];
-  initial $readmemh(INIT_FILE, mem);
+  initial begin
+    $readmemh(INIT_FILE, mem);
+  end
 
-  always_ff @(posedge clk) if (ce) q <= mem[a];
+  always_ff @(posedge clk) begin
+    if (ce) begin
+      q <= mem[a];
+    end
+  end
 `else
 
   `define ROM_MACRO(name) \

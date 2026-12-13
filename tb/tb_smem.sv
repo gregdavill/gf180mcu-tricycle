@@ -16,36 +16,40 @@ module tb_smem #(
   output logic dbg_seen
 );
   logic stb, we, wbeat, d, rbeat, ack, q;
-  logic [   3:0] sel;
+  logic [3:0] sel;
   logic [AW+1:0] adr;
-  logic [   4:0] bidx;
+  logic [4:0] bidx;
   sbus_port #(
     .AW(AW),
     .DW(32)
   ) u_port (
-    .clk(clk),
-    .rst_n(rst_n),
-    .rx_vld(rx_vld),
-    .rx(rx),
-    .tx_vld(tx_vld),
-    .tx(tx),
-    .stb(stb),
-    .we(we),
-    .sel(sel),
-    .adr(adr),
-    .wbeat(wbeat),
-    .d(d),
-    .rbeat(rbeat),
-    .bidx(bidx),
+    .clk    (clk),
+    .rst_n  (rst_n),
+    .rx_vld (rx_vld),
+    .rx     (rx),
+    .tx_vld (tx_vld),
+    .tx     (tx),
+    .stb    (stb),
+    .we     (we),
+    .sel    (sel),
+    .adr    (adr),
+    .wbeat  (wbeat),
+    .d      (d),
+    .rbeat  (rbeat),
+    .bidx   (bidx),
     .rsp_end(),
-    .ack(ack),
+    .ack    (ack),
     .err    (ERR),
-    .q(q)
+    .q      (q)
   );
   logic [31:0] mem[256];
   logic [31:0] wd;
-  int          w;
-  always_ff @(posedge clk) if (wbeat) wd[bidx] <= d;
+  int w;
+  always_ff @(posedge clk) begin
+    if (wbeat) begin
+      wd[bidx] <= d;
+    end
+  end
   assign q = mem[adr[9:2]][bidx];
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -58,8 +62,16 @@ module tb_smem #(
           ack      <= 1;
           w        <= 0;
           dbg_seen <= dbg;
-          if (we) for (int b = 0; b < 4; b++) if (sel[b]) mem[adr[9:2]][8*b+:8] <= wd[8*b+:8];
-        end else w <= w + 1;
+          if (we) begin
+            for (int b = 0; b < 4; b++) begin
+              if (sel[b]) begin
+                mem[adr[9:2]][8*b+:8] <= wd[8*b+:8];
+              end
+            end
+          end
+        end else begin
+          w <= w + 1;
+        end
       end
     end
   end

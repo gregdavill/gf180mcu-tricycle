@@ -191,7 +191,11 @@ module mbist_r1w #(
   assign s_a2  = bist2 ? b_a : f_a2;
   assign f_q2  = s_q2;
 
-  always_ff @(posedge clk) if (bist2) q2_r <= s_q2;
+  always_ff @(posedge clk) begin
+    if (bist2) begin
+      q2_r <= s_q2;
+    end
+  end
 
   assign mbist_mode = en_s | p2_on;
 

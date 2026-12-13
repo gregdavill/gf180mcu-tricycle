@@ -71,24 +71,24 @@ module psm_core #(
   localparam int unsigned PB    = $clog2(NP);
 
   logic [PCW-1:0] pc_q;
-  logic           cur_v_q;
-  logic           cur_forced_q;
-  logic           fresh_q;
-  logic           forced_q;
-  logic [   31:0] instr_q;
-  logic           ppx_q;
-  logic           xmode_e_q;
-  logic           step_busy_q;
-  logic [    3:0] kq;
-  logic [   15:0] jq;
-  logic           pre_q;
-  logic [    3:0] dly_q;
-  logic           wait_q;
-  logic [ XW-1:0] steps_q;
-  logic           wait_armed_q;
-  logic           irq_set_q;
-  logic           in_rst_q;
-  logic           stall_q;
+  logic cur_v_q;
+  logic cur_forced_q;
+  logic fresh_q;
+  logic forced_q;
+  logic [31:0] instr_q;
+  logic ppx_q;
+  logic xmode_e_q;
+  logic step_busy_q;
+  logic [3:0] kq;
+  logic [15:0] jq;
+  logic pre_q;
+  logic [3:0] dly_q;
+  logic wait_q;
+  logic [XW-1:0] steps_q;
+  logic wait_armed_q;
+  logic irq_set_q;
+  logic in_rst_q;
+  logic stall_q;
   logic [XW-1:0] x_q, y_q;
   logic [31:0] osr_q, isr_q;
   logic [5:0] ocnt_q, icnt_q;
@@ -131,10 +131,10 @@ module psm_core #(
   end
 
   // -- Receive path -----------------------------------------------------------
-  logic        decide;
+  logic decide;
   logic [CW:0] rxc0;
-  logic [ 2:0] rx_lt;
-  logic [ 1:0] r_rxk;
+  logic [2:0] rx_lt;
+  logic [1:0] r_rxk;
   logic r_room, r_pp, r_pushed, r_overrun, r_flush;
   logic [31:0] r_isr, r_word, r_v;
   logic [5:0] r_icnt;
@@ -200,7 +200,9 @@ module psm_core #(
               r_pushed = 1'b1;
               r_rxk    = r_rxk + 1'b1;
               r_room   = rx_lt[r_rxk];
-            end else r_overrun = 1'b1;
+            end else begin
+              r_overrun = 1'b1;
+            end
           end else begin
             r_overrun = 1'b1;
             if (!cfg.rx_nostall && !r_pp && !r_pushed) begin
@@ -218,7 +220,7 @@ module psm_core #(
 
   // -- Receive hold or decide -------------------------------------------------
   logic [31:0] h_isr;
-  logic [ 5:0] h_icnt;
+  logic [5:0] h_icnt;
   logic h_rxw_v, h_room;
   assign h_isr   = isr_q;
   assign h_icnt  = icnt_q;
@@ -250,15 +252,15 @@ module psm_core #(
   logic [7:0] e_irqf;
   logic e_rxw_v, e_rxw_pp;
   logic [31:0] e_rxw;
-  logic [ 1:0] e_mode;
+  logic [1:0] e_mode;
   logic e_first, e_second;
   logic [4:0] e_fl;
   logic e_tx_pop, e_pw_v, e_pw_d, e_in_start, e_in_req, e_mov_pc;
   logic [PB-1:0] pw_base;
-  logic [   5:0] pw_cnt;
+  logic [5:0] pw_cnt;
   logic [31:0] pw_r, pw_f;
   logic [31:0] instr;
-  logic [ 3:0] op;
+  logic [3:0] op;
   logic [11:0] a;
   logic fresh, forced, tx_empty;
 
@@ -332,12 +334,14 @@ module psm_core #(
     next_pc      = pc_q;
 
     if (fresh) begin
-      if (!(op == psm_pkg::OP_WAIT && a[7]))
-        for (int l = 0; l < 4; l++)
-        if (instr[14+3*l]) begin
-          e_lane_r[l] = instr[13+3*l];
-          e_lane_f[l] = instr[12+3*l];
+      if (!(op == psm_pkg::OP_WAIT && a[7])) begin
+        for (int l = 0; l < 4; l++) begin
+          if (instr[14+3*l]) begin
+            e_lane_r[l] = instr[13+3*l];
+            e_lane_f[l] = instr[12+3*l];
+          end
         end
+      end
       e_steps      = (a[4:0] != '0) ? XW'(a[4:0] - 5'd1) : y_q;
       e_wait_armed = 1'b0;
       e_irq_set    = 1'b0;
@@ -353,25 +357,35 @@ module psm_core #(
               if (psm_pkg::bit_at(32'(rstream), a[4:0]) != a[11]) begin
                 e_wait_armed = 1'b1;
                 blocked      = 1'b1;
-              end else blocked = !e_wait_armed;
+              end else begin
+                blocked = !e_wait_armed;
+              end
             end
           endcase
         end
         psm_pkg::OP_SHIFT: begin
-          if (r_pp) blocked = 1'b1;
-          else if (a[11] && cfg.autopull && e_ocnt >= cfg.pull_thr && tx_empty) begin
+          if (r_pp) begin
+            blocked = 1'b1;
+          end else if (a[11] && cfg.autopull && e_ocnt >= cfg.pull_thr && tx_empty) begin
             e_fl[psm_pkg::F_TX_UNDERRUN] = 1'b1;
             blocked                      = !cfg.tx_nostall;
           end
         end
         psm_pkg::OP_FIFO: begin
           if (!a[11]) begin
-            if (pending) blocked = 1'b1;
-            else if (a[10] && e_icnt == '0) blocked = 1'b0;
-            else blocked = a[9] && !e_room;
+            if (pending) begin
+              blocked = 1'b1;
+            end else if (a[10] && e_icnt == '0) begin
+              blocked = 1'b0;
+            end else begin
+              blocked = a[9] && !e_room;
+            end
           end else begin
-            if (a[10] && e_ocnt < cfg.pull_thr) blocked = 1'b0;
-            else blocked = a[9] && tx_empty;
+            if (a[10] && e_ocnt < cfg.pull_thr) begin
+              blocked = 1'b0;
+            end else begin
+              blocked = a[9] && tx_empty;
+            end
           end
         end
         psm_pkg::OP_MOV:
@@ -429,18 +443,24 @@ module psm_core #(
             4'd11:   take = !rx_lt[0];
             default: e_fl[psm_pkg::F_ILLEGAL] = 1'b1;
           endcase
-          if (take) next_pc = a[PCW-1:0];
+          if (take) begin
+            next_pc = a[PCW-1:0];
+          end
           jumped = take;
         end
 
         psm_pkg::OP_WAIT: begin
-          if (a[7])
-            for (int l = 0; l < 4; l++)
-            if (instr[14+3*l]) begin
-              e_lane_r[l] = instr[13+3*l];
-              e_lane_f[l] = instr[12+3*l];
+          if (a[7]) begin
+            for (int l = 0; l < 4; l++) begin
+              if (instr[14+3*l]) begin
+                e_lane_r[l] = instr[13+3*l];
+                e_lane_f[l] = instr[12+3*l];
+              end
             end
-          if (a[10:9] == psm_pkg::WAIT_IRQ && a[8]) e_irqf[a[2:0]] = 1'b0;
+          end
+          if (a[10:9] == psm_pkg::WAIT_IRQ && a[8]) begin
+            e_irqf[a[2:0]] = 1'b0;
+          end
         end
 
         psm_pkg::OP_SHIFT: begin
@@ -457,7 +477,9 @@ module psm_core #(
                     psm_pkg::bitrev(e_osr) & psm_pkg::wmask(w);
                 e_osr = psm_pkg::shl(e_osr, '0, a[9:8], cfg.wide);
                 e_ocnt = (7'(e_ocnt) + 7'(w) > 7'd32) ? 6'd32 : e_ocnt + w;
-                if (k == 0) v0 = v;
+                if (k == 0) begin
+                  v0 = v;
+                end
                 v1 = v;
               end
             end
@@ -489,14 +511,17 @@ module psm_core #(
         psm_pkg::OP_FIFO: begin
           if (!a[11]) begin
             if (!(a[10] && e_icnt == '0)) begin
-              if (!e_room) e_fl[psm_pkg::F_PUSH_DROP] = 1'b1;
-              else if (!e_pushed) begin
+              if (!e_room) begin
+                e_fl[psm_pkg::F_PUSH_DROP] = 1'b1;
+              end else if (!e_pushed) begin
                 e_rxw_v  = 1'b1;
                 e_rxw_pp = 1'b0;
                 e_rxw    = cfg.in_left ? e_isr : psm_pkg::bitrev(e_isr);
                 e_pushed = 1'b1;
                 e_rxk    = e_rxk + 1'b1;
-              end else e_fl[psm_pkg::F_RX_OVERRUN] = 1'b1;
+              end else begin
+                e_fl[psm_pkg::F_RX_OVERRUN] = 1'b1;
+              end
               e_isr  = '0;
               e_icnt = '0;
             end
@@ -534,7 +559,9 @@ module psm_core #(
               (a[6:4] == psm_pkg::MOV_OSR && !cfg.out_left) ^ (a[8:7] == 2'd2) ^
               (a[11:9] == psm_pkg::MOV_ISR && !cfg.in_left) ^
               (a[11:9] == psm_pkg::MOV_OSR && !cfg.out_left);
-          if (mrev) v = psm_pkg::bitrev(v);
+          if (mrev) begin
+            v = psm_pkg::bitrev(v);
+          end
           case (a[11:9])
             psm_pkg::MOV_PINS, psm_pkg::MOV_PINDIRS: begin
               e_pw_v  = a[11:9] == psm_pkg::MOV_PINS;
@@ -579,16 +606,23 @@ module psm_core #(
         end
 
         psm_pkg::OP_IRQ: begin
-          if (a[11:10] == 2'd0) e_irqf[a[2:0]] = 1'b1;
-          if (a[11:10] == 2'd1) e_irqf[a[2:0]] = 1'b0;
+          if (a[11:10] == 2'd0) begin
+            e_irqf[a[2:0]] = 1'b1;
+          end
+          if (a[11:10] == 2'd1) begin
+            e_irqf[a[2:0]] = 1'b0;
+          end
         end
 
         default: ;
       endcase
 
       if (done) begin
-        if (forced && !xmode_e_q) e_pc = jumped ? next_pc : pc_q;
-        else e_pc = next_pc;
+        if (forced && !xmode_e_q) begin
+          e_pc = jumped ? next_pc : pc_q;
+        end else begin
+          e_pc = next_pc;
+        end
         e_cur_v      = 1'b0;
         e_cur_forced = 1'b0;
       end
@@ -606,7 +640,7 @@ module psm_core #(
 
   // -- Next state selection ---------------------------------------------------
   logic prst, begin_ok, pr_push;
-  logic [ 3:0] c_k;
+  logic [3:0] c_k;
   logic [15:0] c_j;
   logic c_first, c_second, c_last;
   assign prst = cfg.rst_en && psm_pkg::bit_at(32'(rstream), cfg.rst_pin) == cfg.rst_pol;
@@ -630,7 +664,7 @@ module psm_core #(
   logic [7:0] n_irqf;
   logic n_rxw_v, n_rxw_pp;
   logic [31:0] n_rxw;
-  logic [ 1:0] mode;
+  logic [1:0] mode;
   logic first, second;
   logic [4:0] fl;
   logic in_start, in_req;
@@ -680,7 +714,9 @@ module psm_core #(
             n_rxw_v  = 1'b1;
             n_rxw_pp = 1'b0;
             n_rxw    = cfg.in_left ? n_isr : psm_pkg::bitrev(n_isr);
-          end else fl[psm_pkg::F_RX_OVERRUN] = 1'b1;
+          end else begin
+            fl[psm_pkg::F_RX_OVERRUN] = 1'b1;
+          end
         end
         n_in_rst = 1'b1;
         mode     = psm_pkg::M_HALT;
@@ -697,7 +733,9 @@ module psm_core #(
           {first, second} = {c_first, c_second};
           n_step_busy     = !c_last;
         end else begin
-          if (fresh && forced) exec_take = 1'b1;
+          if (fresh && forced) begin
+            exec_take = 1'b1;
+          end
           if (fresh && !forced && !ir_v) begin
             mode = psm_pkg::M_STALL;
           end else if (fresh && op > psm_pkg::OP_IRQ) begin
@@ -759,8 +797,12 @@ module psm_core #(
   logic [5:0] u_lt;
   logic [2:0] rx_depth_lt;
   always_comb begin
-    for (int s = -1; s <= 4; s++) u_lt[s+1] = int'(rx_used) < int'(DEPTH) - s;
-    for (int k = 0; k < 3; k++) rx_depth_lt[k] = DEPTH > k;
+    for (int s = -1; s <= 4; s++) begin
+      u_lt[s+1] = int'(rx_used) < int'(DEPTH) - s;
+    end
+    for (int k = 0; k < 3; k++) begin
+      rx_depth_lt[k] = DEPTH > k;
+    end
   end
 
   // -- Selection stage --------------------------------------------------------
@@ -977,7 +1019,9 @@ module psm_core #(
       irqf_q       <= '0;
       rxw_v_q      <= 1'b0;
       rxw_pp_q     <= 1'b0;
-      for (int k = 0; k < 3; k++) rx_lt[k] <= DEPTH > k;
+      for (int k = 0; k < 3; k++) begin
+        rx_lt[k] <= DEPTH > k;
+      end
     end else begin
       rx_lt        <= f_rx_lt;
       fresh_q      <= xmode_next || !nx_cur_v;
@@ -1018,7 +1062,9 @@ module psm_core #(
         icnt_q       <= '0;
         lane_r_q     <= cfg.lane_idle;
         lane_f_q     <= cfg.lane_idle;
-        if (n_rxw_pp) rxw_v_q <= 1'b0;
+        if (n_rxw_pp) begin
+          rxw_v_q <= 1'b0;
+        end
         rxw_pp_q <= 1'b0;
         if (restart) begin
           in_rst_q <= 1'b0;
@@ -1040,9 +1086,13 @@ module psm_core #(
   end
 
   // -- Receive and instruction registers --------------------------------------
-  always_ff @(posedge clk) rxw_q <= n_rxw;
+  always_ff @(posedge clk) begin
+    rxw_q <= n_rxw;
+  end
 
-  always_ff @(posedge clk) instr_q <= forced_d ? exec_word_next : ir_next;
+  always_ff @(posedge clk) begin
+    instr_q <= forced_d ? exec_word_next : ir_next;
+  end
 
   assign flags_set = fl;
   assign irqf      = irqf_q;

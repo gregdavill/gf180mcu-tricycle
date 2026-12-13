@@ -3,7 +3,9 @@
 
 module dbg_sba_tb;
   logic clk = 0, rst_n = 0, sys_rst_n = 1;
-  always #10 clk = ~clk;
+  always begin
+    #10 clk = ~clk;
+  end
 
   logic m_req[2], m_mem[2], m_gnt[2], m_err[2], m_tx_vld[2], m_tx[2], m_rx_vld[2], m_rx[2];
   logic [3:0] m_idx[2];
@@ -121,7 +123,11 @@ module dbg_sba_tb;
     .rx_vld(m_rx_vld[0]),
     .rx    (m_rx[0])
   );
-  always @(posedge clk) if (c_sh) c_buf <= {c_sd, c_buf[31:1]};
+  always @(posedge clk) begin
+    if (c_sh) begin
+      c_buf <= {c_sd, c_buf[31:1]};
+    end
+  end
 
   task automatic core_acc(input bit w, input logic [31:0] a, input logic [31:0] dat,
                           output logic [31:0] r);
@@ -131,7 +137,10 @@ module dbg_sba_tb;
     c_we  = w;
     c_buf = dat;
     c_stb = 1;
-    do @(posedge clk); while (!c_ack && !c_err);
+    @(posedge clk);
+    while (!c_ack && !c_err) begin
+      @(posedge clk);
+    end
     @(negedge clk);
     c_stb = 0;
     r     = c_buf;
@@ -161,10 +170,10 @@ module dbg_sba_tb;
   logic req_tgl = 0, ack_tgl;
   logic [6:0] req_addr;
   logic [31:0] req_data, rsp_data;
-  logic [ 1:0] req_op;
-  logic        ndmreset;
-  logic [31:0] hart_pc  [1];
-  logic [ 7:0] cm_rdat  [1];
+  logic [1:0] req_op;
+  logic ndmreset;
+  logic [31:0] hart_pc[1];
+  logic [7:0] cm_rdat[1];
   assign hart_pc[0] = 0;
   assign cm_rdat[0] = 0;
 
@@ -230,7 +239,9 @@ module dbg_sba_tb;
     req_data = d;
     req_op   = op;
     req_tgl  = ~req_tgl;
-    while (ack_tgl !== req_tgl) @(negedge clk);
+    while (ack_tgl !== req_tgl) begin
+      @(negedge clk);
+    end
     r = rsp_data;
     repeat (4) @(negedge clk);
   endtask
@@ -251,10 +262,12 @@ module dbg_sba_tb;
 
   task automatic wait_idle(output logic [31:0] cs);
     int n = 0;
-    do begin
+    drd(SBCS, cs);
+    n++;
+    while (cs[21] && n < 1000) begin
       drd(SBCS, cs);
       n++;
-    end while (cs[21] && n < 1000);
+    end
     if (cs[21]) begin
       errors++;
       $display("ERROR %0t: sbbusy stuck", $time);
@@ -283,7 +296,9 @@ module dbg_sba_tb;
     logic [31:0] cs;
     dwr(SBCS, acc(sz) | (w ? 0 : RONADDR));
     dwr(SBADDR, a);
-    if (w) dwr(SBDATA, 32'h5555_5555);
+    if (w) begin
+      dwr(SBDATA, 32'h5555_5555);
+    end
     wait_idle(cs);
     check($sformatf("%s %h sberror", w ? "write" : "read", a), cs[14:12], 32'(e));
     dwr(SBADDR, 32'h4000_1000);
@@ -348,12 +363,16 @@ module dbg_sba_tb;
     end
     drd(SBADDR, r);
     check("sbaddress0 after 8 autoincrement writes", r, 32'h4000_1060);
-    for (int k = 0; k < 8; k++) check("block write", u_r1.mem[16+k], 32'hB10C_0000 + k);
+    for (int k = 0; k < 8; k++) begin
+      check("block write", u_r1.mem[16+k], 32'hB10C_0000 + k);
+    end
     dwr(SBCS, acc(2) | AUTOINC | RONADDR | RONDATA);
     dwr(SBADDR, 32'h4000_1040);
     for (int k = 0; k < 8; k++) begin
       wait_idle(cs);
-      if (k == 7) dwr(SBCS, acc(2) | AUTOINC);
+      if (k == 7) begin
+        dwr(SBCS, acc(2) | AUTOINC);
+      end
       drd(SBDATA, r);
       check($sformatf("block read %0d", k), r, 32'hB10C_0000 + k);
     end
@@ -461,8 +480,11 @@ module dbg_sba_tb;
       errors++;
       $display("ERROR: too few core accesses");
     end
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

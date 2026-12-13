@@ -27,9 +27,9 @@ module sysctl #(
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, rbeat, d, q;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] bidx;
+  logic [4:0] bidx;
 
   sbus_port #(
     .AW(10),
@@ -70,7 +70,7 @@ module sysctl #(
 
   // -- Register decoding ------------------------------------------------------
   wire [9:0] reg_adr = adr_i[11:2];
-  wire       wb_active = stb_i && !ack_o;
+  wire wb_active = stb_i && !ack_o;
 
   logic [NUM_CORES-1:0] run_wr, run_nxt;
   logic booted;
@@ -82,7 +82,9 @@ module sysctl #(
       RUN_CLR: run_nxt = core_run & ~run_wr;
       default: run_nxt = run_wr;
     endcase
-    if (run_nxt == '0) run_nxt[0] = 1'b1;
+    if (run_nxt == '0) begin
+      run_nxt[0] = 1'b1;
+    end
   end
 
   always_ff @(posedge clk_i or negedge rst_n) begin
@@ -93,9 +95,15 @@ module sysctl #(
       booted   <= 1'b0;
     end else begin
       ack_o <= wb_active;
-      if (wbeat && 32'(bidx) < NUM_CORES) run_wr[bidx[2:0]] <= d;
-      if (run_acc) core_run <= run_nxt;
-      if (wb_active && we_i && sel_i[0] && reg_adr == BOOT && run_wr[0]) booted <= 1'b1;
+      if (wbeat && 32'(bidx) < NUM_CORES) begin
+        run_wr[bidx[2:0]] <= d;
+      end
+      if (run_acc) begin
+        core_run <= run_nxt;
+      end
+      if (wb_active && we_i && sel_i[0] && reg_adr == BOOT && run_wr[0]) begin
+        booted <= 1'b1;
+      end
     end
   end
 
@@ -111,13 +119,13 @@ module sysctl #(
   logic [1:0] cause;
   logic [4:0] pulse;
 
-  wire        go_wr = wb_active && we_i;
-  wire        ctrl_wr = go_wr && reg_adr == WDT_CTRL && key_ok && !wd_lock;
-  wire        kick_wr = go_wr && reg_adr == WDT_KICK;
-  wire        kick = kick_wr && kick_ok;
-  wire        bad = kick_wr && !kick_ok && wd_en;
-  wire        tick = wd_en && !halted && pre == '1;
-  wire        expire = (wd_en && wd_cnt == 16'd0) || bad;
+  wire go_wr = wb_active && we_i;
+  wire ctrl_wr = go_wr && reg_adr == WDT_CTRL && key_ok && !wd_lock;
+  wire kick_wr = go_wr && reg_adr == WDT_KICK;
+  wire kick = kick_wr && kick_ok;
+  wire bad = kick_wr && !kick_ok && wd_en;
+  wire tick = wd_en && !halted && pre == '1;
+  wire expire = (wd_en && wd_cnt == 16'd0) || bad;
 
   always_ff @(posedge clk_i or negedge rst_n) begin
     if (!rst_n) begin
@@ -136,13 +144,25 @@ module sysctl #(
           key_ok  <= 1'b1;
           kick_ok <= 1'b1;
         end
-        if (bidx < 5'd3) wr_lo[bidx[1:0]] <= d;
-        if (bidx >= 5'd24 && d != KEY[bidx[2:0]]) key_ok <= 1'b0;
-        if (bidx < 5'd16 && d != KICK[bidx[3:0]]) kick_ok <= 1'b0;
-        if (reg_adr == WDT_LOAD && !wd_lock && bidx < 5'd16) wd_load[bidx[3:0]] <= d;
+        if (bidx < 5'd3) begin
+          wr_lo[bidx[1:0]] <= d;
+        end
+        if (bidx >= 5'd24 && d != KEY[bidx[2:0]]) begin
+          key_ok <= 1'b0;
+        end
+        if (bidx < 5'd16 && d != KICK[bidx[3:0]]) begin
+          kick_ok <= 1'b0;
+        end
+        if (reg_adr == WDT_LOAD && !wd_lock && bidx < 5'd16) begin
+          wd_load[bidx[3:0]] <= d;
+        end
       end
-      if (wd_en && !halted) pre <= pre + 1'b1;
-      if (tick && wd_cnt != 16'd0) wd_cnt <= wd_cnt - 16'd1;
+      if (wd_en && !halted) begin
+        pre <= pre + 1'b1;
+      end
+      if (tick && wd_cnt != 16'd0) begin
+        wd_cnt <= wd_cnt - 16'd1;
+      end
       if (ctrl_wr) begin
         wd_en    <= wr_lo[0];
         wd_lock  <= wr_lo[1];
@@ -164,11 +184,20 @@ module sysctl #(
       cause <= '0;
       pulse <= '0;
     end else begin
-      if (pulse != 5'd0) pulse <= pulse - 5'd1;
-      else if (expire) pulse <= 5'd16;
-      if (cause_clr) cause <= cause & ~{wr_lo[1], wr_lo[0]};
-      if (pulse == 5'd0 && expire) cause[0] <= 1'b1;
-      if (ndmreset) cause[1] <= 1'b1;
+      if (pulse != 5'd0) begin
+        pulse <= pulse - 5'd1;
+      end else if (expire) begin
+        pulse <= 5'd16;
+      end
+      if (cause_clr) begin
+        cause <= cause & ~{wr_lo[1], wr_lo[0]};
+      end
+      if (pulse == 5'd0 && expire) begin
+        cause[0] <= 1'b1;
+      end
+      if (ndmreset) begin
+        cause[1] <= 1'b1;
+      end
     end
   end
   assign wdt_rst = pulse != 5'd0;

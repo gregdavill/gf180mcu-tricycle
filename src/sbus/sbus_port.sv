@@ -32,9 +32,9 @@ module sbus_port #(
   localparam int unsigned HW = 5 + AW;
 
   logic [HW-1:0] hdr;
-  logic          rx_q;
-  logic [   5:0] cnt;
-  logic          rerr;
+  logic rx_q;
+  logic [5:0] cnt;
+  logic rerr;
 
   assign we      = hdr[0];
   assign sel     = hdr[4:1];
@@ -56,7 +56,9 @@ module sbus_port #(
       rerr   <= 1'b0;
     end else begin
       rx_q <= rx_vld;
-      if (rx_vld) cnt <= cnt + 1'b1;
+      if (rx_vld) begin
+        cnt <= cnt + 1'b1;
+      end
       if (rx_q && !rx_vld) begin
         stb <= 1'b1;
         cnt <= '0;
@@ -79,7 +81,9 @@ module sbus_port #(
   end
 
   always_ff @(posedge clk) begin
-    if (rx_vld && cnt < 6'(HW)) hdr <= {rx, hdr[HW-1:1]};
+    if (rx_vld && cnt < 6'(HW)) begin
+      hdr <= {rx, hdr[HW-1:1]};
+    end
   end
 
 endmodule

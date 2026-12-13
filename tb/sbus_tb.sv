@@ -6,7 +6,9 @@ module sbus_tb;
   localparam logic [31:0] WIN = {16'(PRESENT & MEM), 16'(PRESENT & ~MEM)};
 
   logic clk = 0, rst_n = 0;
-  always #5 clk = ~clk;
+  always begin
+    #5 clk = ~clk;
+  end
 
   logic m_req[NM], m_mem[NM], m_gnt[NM], m_err[NM], m_tx_vld[NM], m_rx_vld[NM];
   logic [3:0] m_idx[NM];
@@ -42,7 +44,7 @@ module sbus_tb;
       localparam int AW   = (s >= 16) ? 22 : 10;
       localparam bit ERRW = (s == 0);
       logic stb, we, ack;
-      logic [   3:0] sel;
+      logic [3:0] sel;
       logic [AW+1:0] adr;
       logic [DW-1:0] wdat, rdat;
       logic wbeat, d;
@@ -70,7 +72,11 @@ module sbus_tb;
         .err    (ERRW && adr[5:2] == 4'hf),
         .q      (rdat[bidx])
       );
-      always_ff @(posedge clk) if (wbeat) wdat <= {d, wdat[DW-1:1]};
+      always_ff @(posedge clk) begin
+        if (wbeat) begin
+          wdat <= {d, wdat[DW-1:1]};
+        end
+      end
       mem_periph #(
         .SEED(s % 16 + 1),
         .DW  (DW),
@@ -97,26 +103,31 @@ module sbus_tb;
   integer e[NM], d[NM];
   logic hammer = 0;
   integer g0[NM], wmax[NM], wcur[NM];
-  always_ff @(posedge clk)
+  always_ff @(posedge clk) begin
     if (!hammer) begin
       for (int m = 0; m < NM; m++) begin
         g0[m]   <= 0;
         wmax[m] <= 0;
         wcur[m] <= 0;
       end
-    end else
+    end else begin
       for (int m = 0; m < NM; m++) begin
         if (m_gnt[m] && m_idx[m] == 0 && !m_mem[m]) begin
           g0[m]   <= g0[m] + 1;
           wcur[m] <= 0;
         end else if (m_req[m]) begin
-          for (int o = 0; o < NM; o++)
-          if (o != m && m_gnt[o] && m_idx[o] == 0 && !m_mem[o]) begin
-            wcur[m] <= wcur[m] + 1;
-            if (wcur[m] + 1 > wmax[m]) wmax[m] <= wcur[m] + 1;
+          for (int o = 0; o < NM; o++) begin
+            if (o != m && m_gnt[o] && m_idx[o] == 0 && !m_mem[o]) begin
+              wcur[m] <= wcur[m] + 1;
+              if (wcur[m] + 1 > wmax[m]) begin
+                wmax[m] <= wcur[m] + 1;
+              end
+            end
           end
         end
       end
+    end
+  end
   for (genvar m = 0; m < NM; m++) begin : ms
     logic [31:0] adr, wdt, buf2;
     logic [3:0] sel;
@@ -152,29 +163,38 @@ module sbus_tb;
     integer k, s2;
     logic [31:0] r, expd, mask;
     logic [31:0] shadow[4][16];
-    initial
-      for (s2 = 0; s2 < 4; s2++)
-        for (k = 0; k < 16; k++)
+    initial begin
+      for (s2 = 0; s2 < 4; s2++) begin
+        for (k = 0; k < 16; k++) begin
           shadow[s2][k] = ((m * 16 + k) * 32'h9e3779b1 ^ (s2 + 1)) &
               (s2 == 3 ? 32'hffff : 32'hffffffff);
+        end
+      end
+    end
 
-    always @(posedge clk or negedge rst_n)
+    always @(posedge clk or negedge rst_n) begin
       if (!rst_n) begin
         stb <= 0;
         seed = m * 7919 + 13;
         e[m] <= 0;
         d[m] <= 0;
       end else begin
-        if (sh) buf2 <= {sd, buf2[31:1]};
+        if (sh) begin
+          buf2 <= {sd, buf2[31:1]};
+        end
         if (stb && (ack || err)) begin
           stb  <= 0;
           d[m] <= d[m] + 1;
           if (err != bad) begin
             e[m] <= e[m] + 1;
-            if (e[m] < 3) $display("m%0d adr %h: err %0d, expected %0d", m, adr, err, bad);
+            if (e[m] < 3) begin
+              $display("m%0d adr %h: err %0d, expected %0d", m, adr, err, bad);
+            end
           end else if (!we && !bad && buf2 !== expd) begin
             e[m] <= e[m] + 1;
-            if (e[m] < 3) $display("m%0d adr %h got %h exp %h", m, adr, buf2, expd);
+            if (e[m] < 3) begin
+              $display("m%0d adr %h got %h exp %h", m, adr, buf2, expd);
+            end
           end
         end else if (!stb) begin
           seed = xorshift(seed);
@@ -200,9 +220,13 @@ module sbus_tb;
               lo    = 12'({m[2:0], r[13:10], 2'b00});
               other = (r[25:22] == 1);
               out   = (r[29:26] == 0);
-              if (out) adr <= {4'hc, 4'(s2), upper(lo[11:2]), lo};
-              else if (MEM[s2] ^ other) adr <= {4'h8, 4'(s2), upper(lo[11:2]), lo};
-              else adr <= {16'h4000, 4'(s2), lo};
+              if (out) begin
+                adr <= {4'hc, 4'(s2), upper(lo[11:2]), lo};
+              end else if (MEM[s2] ^ other) begin
+                adr <= {4'h8, 4'(s2), upper(lo[11:2]), lo};
+              end else begin
+                adr <= {16'h4000, 4'(s2), lo};
+              end
               bad <= !PRESENT[s2] || out || other || (s2 == 0 && r[13:10] == 4'hf && !hammer);
             end
             if (PRESENT[s2] && r[29:26] != 0 && r[25:22] != 1) begin
@@ -211,13 +235,16 @@ module sbus_tb;
                 mask = {
                   {8{r[20] | r[19]}}, {8{r[20] | r[18]}}, {8{r[20] | r[17]}}, {8{r[20] | r[16]}}
                 };
-                if (s2 == 3) mask &= 32'hffff;
+                if (s2 == 3) begin
+                  mask &= 32'hffff;
+                end
                 shadow[s2][r[13:10]] = (expd & ~mask) | (wdt & mask);
               end
             end
           end
         end
       end
+    end
   end
 
   integer errs, done;
@@ -235,7 +262,9 @@ module sbus_tb;
     rst_n = 1;
     repeat (200000) @(negedge clk);
     $display("%0d transactions, %0d bad reads, %0d bad addresses", done, errs, adr_errs[17]);
-    if (errs != 0 || adr_errs[17] != 0 || done < 1000) $fatal(1, "FAIL");
+    if (errs != 0 || adr_errs[17] != 0 || done < 1000) begin
+      $fatal(1, "FAIL");
+    end
     hammer = 1;
     repeat (50000) @(negedge clk);
     begin
@@ -245,13 +274,23 @@ module sbus_tb;
       wworst = 0;
       for (int m = 0; m < NM; m++) begin
         $display("hammer: master %0d %0d grants, longest wait %0d", m, g0[m], wmax[m]);
-        if (g0[m] < gmin) gmin = g0[m];
-        if (g0[m] > gmax) gmax = g0[m];
-        if (wmax[m] > wworst) wworst = wmax[m];
+        if (g0[m] < gmin) begin
+          gmin = g0[m];
+        end
+        if (g0[m] > gmax) begin
+          gmax = g0[m];
+        end
+        if (wmax[m] > wworst) begin
+          wworst = wmax[m];
+        end
       end
-      if (gmin < 100 || gmax - gmin > 2 || wworst > NM - 1) $fatal(1, "FAIL: unfair");
+      if (gmin < 100 || gmax - gmin > 2 || wworst > NM - 1) begin
+        $fatal(1, "FAIL: unfair");
+      end
     end
-    if (errs != 0) $fatal(1, "FAIL");
+    if (errs != 0) begin
+      $fatal(1, "FAIL");
+    end
     $display("PASS");
     $finish;
   end

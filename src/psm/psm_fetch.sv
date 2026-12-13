@@ -62,7 +62,9 @@ module psm_fetch #(
       n_ir   = imem_q2;
       n_ir_v = rd_ok && a2_q == t_pc;
     end
-    if (!soft_rst && ((imem_we && imem_wa == t_pc) || mov_pc)) n_ir_v = 1'b0;
+    if (!soft_rst && ((imem_we && imem_wa == t_pc) || mov_pc)) begin
+      n_ir_v = 1'b0;
+    end
 
     case (n_ir[11:8])
       4'd0:    take = 1'b1;
@@ -82,9 +84,13 @@ module psm_fetch #(
     nxt = (n_ir[31:28] == psm_pkg::OP_JMP && take) ? n_ir[PCW-1:0] :
         PCW'(psm_pkg::seq(7'(t_pc), cfg.wrap_top, cfg.wrap_bot));
 
-    if (!n_ir_v) imem_a2 = t_pc;
-    else if (en || restart) imem_a2 = nxt;
-    else imem_a2 = start;
+    if (!n_ir_v) begin
+      imem_a2 = t_pc;
+    end else if (en || restart) begin
+      imem_a2 = nxt;
+    end else begin
+      imem_a2 = start;
+    end
   end
 
   // -- Register update --------------------------------------------------------
@@ -102,8 +108,11 @@ module psm_fetch #(
       a2_ok_q <= !imem_bus;
       we_q    <= imem_we;
       jpin_q  <= fw_pin;
-      if (imem_we && (imem_wa == start_pc_q || imem_wa == start)) start_v_q <= 1'b0;
-      else if (start_rd) start_v_q <= 1'b1;
+      if (imem_we && (imem_wa == start_pc_q || imem_wa == start)) begin
+        start_v_q <= 1'b0;
+      end else if (start_rd) begin
+        start_v_q <= 1'b1;
+      end
     end
   end
 

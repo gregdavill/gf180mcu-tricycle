@@ -123,7 +123,9 @@ package psm_pkg;
   endfunction
 
   function automatic logic [31:0] bitrev(input logic [31:0] v);
-    for (int i = 0; i < 32; i++) bitrev[i] = v[31-i];
+    for (int i = 0; i < 32; i++) begin
+      bitrev[i] = v[31-i];
+    end
   endfunction
 
   /* verilator lint_off UNUSEDSIGNAL */

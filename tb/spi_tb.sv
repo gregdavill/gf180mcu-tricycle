@@ -3,7 +3,9 @@
 
 module spi_tb;
   logic clk = 0, rst_n = 0;
-  always #10 clk = ~clk;
+  always begin
+    #10 clk = ~clk;
+  end
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
@@ -46,19 +48,23 @@ module spi_tb;
   wire #(TOUT) mosi_p = mosi_q;
   wire #(TOUT) cs_p = cs_q;
   wire #(TIN) miso_in = miso_pin;
-  always_ff @(posedge clk) miso_q <= miso_in;
+  always_ff @(posedge clk) begin
+    miso_q <= miso_in;
+  end
 
   logic s_cpol = 0, s_cpha = 0;
   logic [7:0] s_tx = 8'h00, s_rx;
   logic [7:0] s_sh;
-  int         s_bits;
-  int         s_edges;
+  int s_bits;
+  int s_edges;
 
   always @(negedge cs_p) begin
     s_sh    = s_tx;
     s_bits  = 0;
     s_edges = 0;
-    if (!s_cpha) miso_pin <= #(TV) s_sh[7];
+    if (!s_cpha) begin
+      miso_pin <= #(TV) s_sh[7];
+    end
   end
   always @(sck_p) begin
     if (!cs_p && $time > 0) begin
@@ -69,12 +75,15 @@ module spi_tb;
         s_rx = {s_rx[6:0], mosi_p};
         s_bits++;
       end else begin
-        if (s_cpha) miso_pin <= #(TV) s_sh[7];
-        else begin
+        if (s_cpha) begin
+          miso_pin <= #(TV) s_sh[7];
+        end else begin
           s_sh = {s_sh[6:0], 1'b0};
           miso_pin <= #(TV) s_sh[7];
         end
-        if (s_cpha) s_sh = {s_sh[6:0], 1'b0};
+        if (s_cpha) begin
+          s_sh = {s_sh[6:0], 1'b0};
+        end
       end
     end
   end
@@ -98,7 +107,11 @@ module spi_tb;
   endtask
 
   realtime t_edge[$];
-  always @(sck_p) if (!cs_p) t_edge.push_back($realtime);
+  always @(sck_p) begin
+    if (!cs_p) begin
+      t_edge.push_back($realtime);
+    end
+  end
 
   logic [31:0] r;
 
@@ -196,8 +209,11 @@ module spi_tb;
     rd(STAT, r);
     check("DONE cleared", r, 32'h0);
 
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

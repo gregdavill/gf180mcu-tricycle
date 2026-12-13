@@ -110,7 +110,11 @@ module psm_sel #(
       rst_now ? (pr_push || (r_rxw_v && !r_rxw_pp)) : sa_q ? (r_rxw_v && !r_rxw_pp) : 1'b0;
   assign push = rxw_in || (sa_q && r_flush);
   assign ix = 3'd1 + 3'(push) + 3'(term) - 3'(rx_pop);
-  always_comb for (int k = 0; k < 3; k++) f_rx_lt[k] = rx_flush ? rx_depth_lt[k] : u_lt[ix+3'(k)];
+  always_comb begin
+    for (int k = 0; k < 3; k++) begin
+      f_rx_lt[k] = rx_flush ? rx_depth_lt[k] : u_lt[ix+3'(k)];
+    end
+  end
 
   // -- Pin and lane selection -------------------------------------------------
   assign p_pin_r  = nxt ? pin_f_q : pin_r_q;

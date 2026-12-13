@@ -31,7 +31,7 @@ module psm_mem_bridge (
   // -- Register port ----------------------------------------------------------
   logic r_stb, r_we, r_wbeat, r_d, r_ack, r_err;
   logic [11:0] r_adr;
-  logic [ 4:0] r_bidx;
+  logic [4:0] r_bidx;
   logic [31:0] r_buf, r_rdata;
 
   sbus_port #(
@@ -59,15 +59,19 @@ module psm_mem_bridge (
   );
 
   always_ff @(posedge clk) begin
-    if (r_wbeat) r_buf[r_bidx] <= r_d;
-    if (r_stb && r_ack && !r_we) r_buf <= r_rdata;
+    if (r_wbeat) begin
+      r_buf[r_bidx] <= r_d;
+    end
+    if (r_stb && r_ack && !r_we) begin
+      r_buf <= r_rdata;
+    end
   end
 
   // -- Memory port ------------------------------------------------------------
   logic m_stb, m_we, m_wbeat, m_d, m_ack, m_err;
-  logic [ 3:0] m_sel;
+  logic [3:0] m_sel;
   logic [23:0] m_adr;
-  logic [ 4:0] m_bidx;
+  logic [4:0] m_bidx;
   logic [31:0] m_buf, m_rdata;
 
   sbus_port #(
@@ -95,8 +99,12 @@ module psm_mem_bridge (
   );
 
   always_ff @(posedge clk) begin
-    if (m_wbeat) m_buf[m_bidx] <= m_d;
-    if (m_stb && m_ack && !m_we) m_buf <= m_rdata;
+    if (m_wbeat) begin
+      m_buf[m_bidx] <= m_d;
+    end
+    if (m_stb && m_ack && !m_we) begin
+      m_buf <= m_rdata;
+    end
   end
 
   // -- Bridge registers -------------------------------------------------------
@@ -106,8 +114,8 @@ module psm_mem_bridge (
   logic [31:0] cmd_data, rsp;
 
   wire [2:0] r_reg = r_adr[4:2];
-  wire       r_hi = |r_adr[11:5];
-  wire       r_cmd = r_stb && r_we && !r_hi && r_reg == 3'd5;
+  wire r_hi = |r_adr[11:5];
+  wire r_cmd = r_stb && r_we && !r_hi && r_reg == 3'd5;
 
   always_comb begin
     r_rdata = '0;
@@ -141,12 +149,16 @@ module psm_mem_bridge (
   assign busy = st != IDLE;
 
   // -- Byte lane selection ----------------------------------------------------
-  logic [ 1:0] k;
-  logic [ 2:0] n;
+  logic [1:0] k;
+  logic [2:0] n;
   logic [23:0] start;
   always_comb begin
     k = 2'd0;
-    for (int b = 3; b >= 0; b--) if (m_sel[b]) k = 2'(b);
+    for (int b = 3; b >= 0; b--) begin
+      if (m_sel[b]) begin
+        k = 2'(b);
+      end
+    end
     n = 3'(m_sel[0]) + 3'(m_sel[1]) + 3'(m_sel[2]) + 3'(m_sel[3]);
     if (!m_we) begin
       k = 2'd0;
@@ -225,7 +237,11 @@ module psm_mem_bridge (
       if (r_stb && r_we && r_ack && !r_hi) begin
         unique case (r_reg)
           3'd0:    {page, seq_en, en} <= r_buf[3:0];
-          3'd1:    if (r_buf[0]) timeout_f <= 1'b0;
+          3'd1: begin
+            if (r_buf[0]) begin
+              timeout_f <= 1'b0;
+            end
+          end
           3'd2:    timeout_q <= r_buf[15:0];
           3'd3:    cs_max <= r_buf[15:0];
           3'd4:    cmd_data <= r_buf;
@@ -233,7 +249,9 @@ module psm_mem_bridge (
         endcase
       end
 
-      if (run_v && run_age != 16'hFFFF) run_age <= run_age + 16'd1;
+      if (run_v && run_age != 16'hFFFF) begin
+        run_age <= run_age + 16'd1;
+      end
       wait_cnt <= busy ? wait_cnt + 17'd1 : 17'd0;
 
       unique case (st)
@@ -247,7 +265,9 @@ module psm_mem_bridge (
             run_v   <= 1'b1;
             run_we  <= m_we;
             run_nxt <= start + 24'(n);
-            if (!seq) run_age <= '0;
+            if (!seq) begin
+              run_age <= '0;
+            end
           end else if (cmd_go && en) begin
             st     <= HDR;
             is_cmd <= 1'b1;
@@ -260,23 +280,41 @@ module psm_mem_bridge (
             rsp <= 32'hFFFF_FFFF;
           end
         end
-        HDR:
-        if (txs_ready) begin
-          if (is_wr) st <= DATA;
-          else st <= RSP;
+        HDR: begin
+          if (txs_ready) begin
+            if (is_wr) begin
+              st <= DATA;
+            end else begin
+              st <= RSP;
+            end
+          end
         end
-        DATA:
-        if (txs_ready) begin
-          if (is_cmd) st <= RSP;
-          else st <= IDLE;
+        DATA: begin
+          if (txs_ready) begin
+            if (is_cmd) begin
+              st <= RSP;
+            end else begin
+              st <= IDLE;
+            end
+          end
         end
-        RSP:
-        if (rxs_valid) begin
-          if (is_cmd && !hold) st <= REL;
-          else st <= IDLE;
-          if (is_cmd) rsp <= rxs_data;
+        RSP: begin
+          if (rxs_valid) begin
+            if (is_cmd && !hold) begin
+              st <= REL;
+            end else begin
+              st <= IDLE;
+            end
+            if (is_cmd) begin
+              rsp <= rxs_data;
+            end
+          end
         end
-        REL:     if (txs_ready) st <= IDLE;
+        REL: begin
+          if (txs_ready) begin
+            st <= IDLE;
+          end
+        end
         default: st <= IDLE;
       endcase
 
@@ -285,7 +323,9 @@ module psm_mem_bridge (
         en        <= 1'b0;
         timeout_f <= 1'b1;
         run_v     <= 1'b0;
-        if (is_cmd) rsp <= 32'hFFFF_FFFF;
+        if (is_cmd) begin
+          rsp <= 32'hFFFF_FFFF;
+        end
       end
     end
   end

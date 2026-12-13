@@ -97,7 +97,7 @@ module psm #(
       illegal_halt,
       stalled;
   logic [31:0] exec_word_next;
-  logic [ 4:0] flags_set;
+  logic [4:0] flags_set;
   logic [7:0] irqf_set, irqf_clr, irqf;
   logic [PCW-1:0] pc, core_a2, imem_a1, imem_ra;
   logic imem_we, imem_rd;

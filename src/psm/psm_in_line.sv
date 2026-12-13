@@ -48,8 +48,8 @@ module psm_in_line #(
   logic [3:0] lf_v_q, lr_v_q;
   logic f_vx_q, r_vx_q;
   logic [3:0][1:0] lf_aux_q, lf_w_q, lr_aux_q, lr_w_q;
-  logic [ 3:0][XW-1:0] lx_q;
-  logic [13:0]         ctl_q;
+  logic [3:0][XW-1:0] lx_q;
+  logic [13:0] ctl_q;
 
   logic n_sreq_v, n_sreq_ddr, n_sreq_ins1;
   logic [1:0] n_sreq_aux, n_sreq_w;
@@ -129,7 +129,9 @@ module psm_in_line #(
           n_lr_aux[si] = n_sreq_aux;
           n_lr_w[si]   = n_sreq_w;
         end
-        if (n_sreq_aux == psm_pkg::AUX_X) n_lx[si] = x;
+        if (n_sreq_aux == psm_pkg::AUX_X) begin
+          n_lx[si] = x;
+        end
       end
     end
   end

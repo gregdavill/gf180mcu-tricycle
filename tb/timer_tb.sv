@@ -5,7 +5,9 @@ module timer_tb;
   localparam int W = 16, CH = 4;
 
   logic clk = 0, rst_n = 0;
-  always #5 clk = ~clk;
+  always begin
+    #5 clk = ~clk;
+  end
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
@@ -17,8 +19,8 @@ module timer_tb;
   );
 
   logic [7:0] tin = 0;
-  wire        irq_time;
-  wire  [7:0] tout;
+  wire irq_time;
+  wire [7:0] tout;
 
   timer #(
     .W  (W),
@@ -81,7 +83,9 @@ module timer_tb;
     forever begin
       @(posedge clk);
       t++;
-      if (tout[bit_i] == level && prev != level) break;
+      if (tout[bit_i] == level && prev != level) begin
+        break;
+      end
       prev = tout[bit_i];
     end
   endtask
@@ -253,7 +257,9 @@ module timer_tb;
     end
 
     wr(CTRL, 32'h0);
-    for (int c = 0; c < 4; c++) wr(CFG(c), 32'h0);
+    for (int c = 0; c < 4; c++) begin
+      wr(CFG(c), 32'h0);
+    end
     wr(12'h88, 32'h5);
     rd(CTRL, r);
     check("CTRL_SET", r, 5);
@@ -280,8 +286,11 @@ module timer_tb;
     check("CTRL_CLR all", r, 0);
     wr(CFG(0), 32'h0);
 
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

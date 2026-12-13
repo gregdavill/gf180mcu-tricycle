@@ -47,10 +47,11 @@ module psm_pin_out #(
       mask[j] = 6'(j) < pw_cnt;
       fr[j]   = pw_r[j];
       ff[j]   = pw_f[j];
-      for (int k = 1; k < 32 / NP; k++)
-      if (6'(j + NP * k) < pw_cnt) begin
-        fr[j] = pw_r[j+NP*k];
-        ff[j] = pw_f[j+NP*k];
+      for (int k = 1; k < 32 / NP; k++) begin
+        if (6'(j + NP * k) < pw_cnt) begin
+          fr[j] = pw_r[j+NP*k];
+          ff[j] = pw_f[j+NP*k];
+        end
       end
     end
     wm       = rotl(mask, pw_base);
@@ -67,7 +68,7 @@ module psm_pin_out #(
   logic lr, lf;
   logic [4:0] lpin;
   logic [3:0] lane_en, lane_idle;
-  logic [  19:0] lane_pin;
+  logic [19:0] lane_pin;
   logic [NP-1:0] od;
   assign lane_en   = cfg.lane_en;
   assign lane_idle = cfg.lane_idle;

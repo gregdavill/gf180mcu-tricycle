@@ -3,7 +3,9 @@
 
 module dma_tb;
   logic clk = 0, rst_n = 0;
-  always #10 clk = ~clk;
+  always begin
+    #10 clk = ~clk;
+  end
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
@@ -105,7 +107,7 @@ module dma_tb;
   );
 
   logic [4:1] trig = 0;
-  wire  [1:0] irq;
+  wire [1:0] irq;
   dma dut (
     .clk_i   (clk),
     .rst_n   (rst_n),
@@ -155,7 +157,10 @@ module dma_tb;
   endtask
 
   task automatic wait_idle(input int c, output logic [31:0] st);
-    do rd(c, STAT, st); while (st[0]);
+    rd(c, STAT, st);
+    while (st[0]) begin
+      rd(c, STAT, st);
+    end
   endtask
 
   bit rx_src = 0;
@@ -175,7 +180,11 @@ module dma_tb;
   end
 
   int order[$];
-  always @(posedge clk) if (m_gnt[0] && dut.state == dut.WREQ) order.push_back(dut.cur);
+  always @(posedge clk) begin
+    if (m_gnt[0] && dut.state == dut.WREQ) begin
+      order.push_back(dut.cur);
+    end
+  end
 
   logic [31:0] r, st;
   longint t0;
@@ -219,9 +228,10 @@ module dma_tb;
     wait (irq[0]);
     $display("register -> memory window: %0d words in %0d clks (%.1f clks a word)", 16,
              ($time - t0) / 20, ($time - t0) / 20.0 / 16);
-    for (int i = 0; i < 18; i++)
-    check($sformatf("copy word %0d", i), u_m16.mem[32+i-1],
-          (i == 0 || i == 17) ? 32'hDEAD_BEEF : u_r10.mem[16+i-1]);
+    for (int i = 0; i < 18; i++) begin
+      check($sformatf("copy word %0d", i), u_m16.mem[32+i-1],
+            (i == 0 || i == 17) ? 32'hDEAD_BEEF : u_r10.mem[16+i-1]);
+    end
     rd(0, STAT, r);
     check("DONE", r, 32'h2);
     rd(0, CTRL, r);
@@ -238,7 +248,9 @@ module dma_tb;
     setup(1, M16 + 32'h84, R10 + 32'h200, 4, EN | DINC);
     wait_idle(1, st);
     check("fixed source DONE", st, 32'h2);
-    for (int i = 0; i < 4; i++) check("fixed source", u_r10.mem[128+i], u_m16.mem[33]);
+    for (int i = 0; i < 4; i++) begin
+      check("fixed source", u_r10.mem[128+i], u_m16.mem[33]);
+    end
     rd(1, SRC, r);
     check("SRC fixed", r, M16 + 32'h84);
 
@@ -255,7 +267,11 @@ module dma_tb;
     end
     begin
       int alt = 0;
-      for (int i = 1; i < order.size(); i++) if (order[i] != order[i-1]) alt++;
+      for (int i = 1; i < order.size(); i++) begin
+        if (order[i] != order[i-1]) begin
+          alt++;
+        end
+      end
       if (alt < 12) begin
         errors++;
         $display("ERROR: words not interleaved (%0d changes)", alt);
@@ -272,7 +288,9 @@ module dma_tb;
     trig[1] <= 1;
     wait_idle(0, st);
     check("receiver DONE", st, 2);
-    for (int i = 0; i < 6; i++) check("received", u_m16.mem[64+i], 32'h55);
+    for (int i = 0; i < 6; i++) begin
+      check("received", u_m16.mem[64+i], 32'h55);
+    end
     trig[2] <= 1;
     setup(1, M16 + 32'h80, R3 + 4, 5, EN | SINC | (2 << 3));
     wait_idle(1, st);
@@ -319,7 +337,9 @@ module dma_tb;
     wait_idle(1, st);
     check("COUNT 0: DONE", st, 2);
 
-    for (int i = 0; i < 16; i++) u_r3.mem[i] = 32'h3000 + i;
+    for (int i = 0; i < 16; i++) begin
+      u_r3.mem[i] = 32'h3000 + i;
+    end
     setup(1, R3, M16 + 32'h280, 16, EN | SINC | DINC);
     begin
       logic [31:0] prev = 17;
@@ -345,77 +365,90 @@ module dma_tb;
         errors++;
         $display("ERROR: stop: COUNT %0d, before %0d", r, prev);
       end
-      for (int i = 0; i < 16 - r; i++)
-      check("copied before the stop", u_m16.mem[160+i], 32'h3000 + i);
+      for (int i = 0; i < 16 - r; i++) begin
+        check("copied before the stop", u_m16.mem[160+i], 32'h3000 + i);
+      end
       rd(1, SRC, st);
       check("SRC write ignored", st, R3 + 4 * (16 - r));
     end
 
-    for (int so = 0; so < 4; so++)
-    for (int dof = 0; dof < 4; dof++) begin
-      logic [31:0] sa, da;
-      int n;
-      sa = R10 + 32'h200 + 32'(so);
-      da = M16 + 32'h300 + 32'(dof);
-      n  = 9 + so;
-      for (int i = 0; i < 256; i++) u_r10.mem[i] = 32'h0302_0100 + i * 32'h0404_0404;
-      for (int i = 191; i < 201; i++) u_m16.mem[i] = 32'hEEEE_EEEE;
-      u_r10.acc.delete();
-      u_m16.acc.delete();
-      setup(0, sa, da, n, EN | SINC | DINC | BYTE);
-      wait_idle(0, st);
-      check($sformatf("byte copy %0d->%0d DONE", so, dof), st, 2);
-      for (int i = -1; i <= n; i++) begin
-        int sb, db;
-        logic [7:0] got, exp;
-        sb  = 32'h200 + so + i;
-        db  = 32'h300 + dof + i;
-        got = u_m16.mem[db>>2][8*(db&3)+:8];
-        exp = (i < 0 || i == n) ? 8'hEE : u_r10.mem[sb>>2][8*(sb&3)+:8];
-        check($sformatf("byte copy %0d->%0d byte %0d", so, dof, i), 32'(got), 32'(exp));
+    for (int so = 0; so < 4; so++) begin
+      for (int dof = 0; dof < 4; dof++) begin
+        logic [31:0] sa, da;
+        int n;
+        sa = R10 + 32'h200 + 32'(so);
+        da = M16 + 32'h300 + 32'(dof);
+        n  = 9 + so;
+        for (int i = 0; i < 256; i++) begin
+          u_r10.mem[i] = 32'h0302_0100 + i * 32'h0404_0404;
+        end
+        for (int i = 191; i < 201; i++) begin
+          u_m16.mem[i] = 32'hEEEE_EEEE;
+        end
+        u_r10.acc.delete();
+        u_m16.acc.delete();
+        setup(0, sa, da, n, EN | SINC | DINC | BYTE);
+        wait_idle(0, st);
+        check($sformatf("byte copy %0d->%0d DONE", so, dof), st, 2);
+        for (int i = -1; i <= n; i++) begin
+          int sb, db;
+          logic [7:0] got, exp;
+          sb  = 32'h200 + so + i;
+          db  = 32'h300 + dof + i;
+          got = u_m16.mem[db>>2][8*(db&3)+:8];
+          exp = (i < 0 || i == n) ? 8'hEE : u_r10.mem[sb>>2][8*(sb&3)+:8];
+          check($sformatf("byte copy %0d->%0d byte %0d", so, dof, i), 32'(got), 32'(exp));
+        end
+        for (int i = 0; i < n; i++) begin
+          check("byte read sel", 32'(u_r10.acc[i]), 32'(1 << ((so + i) & 3)));
+          check("byte write sel", 32'(u_m16.acc[i]), 32'h10 | 32'(1 << ((dof + i) & 3)));
+        end
+        rd(0, SRC, r);
+        check("byte SRC after", r, sa + 32'(n));
+        rd(0, DST, r);
+        check("byte DST after", r, da + 32'(n));
       end
-      for (int i = 0; i < n; i++) begin
-        check("byte read sel", 32'(u_r10.acc[i]), 32'(1 << ((so + i) & 3)));
-        check("byte write sel", 32'(u_m16.acc[i]), 32'h10 | 32'(1 << ((dof + i) & 3)));
-      end
-      rd(0, SRC, r);
-      check("byte SRC after", r, sa + 32'(n));
-      rd(0, DST, r);
-      check("byte DST after", r, da + 32'(n));
     end
 
-    for (int so = 0; so < 4; so += 2)
-    for (int dof = 0; dof < 4; dof += 2) begin
-      logic [31:0] sa, da;
-      sa = M16 + 32'h20 + 32'(so);
-      da = R10 + 32'h2C0 + 32'(dof);
-      for (int i = 0; i < 32; i++) u_m16.mem[8+i] = 32'hB0B1_0000 + i * 32'h0001_0101;
-      for (int i = 175; i < 182; i++) u_r10.mem[i] = 32'h7777_7777;
-      u_m16.acc.delete();
-      u_r10.acc.delete();
-      setup(1, sa, da, 7, EN | SINC | DINC | HALF);
-      wait_idle(1, st);
-      check("half copy DONE", st, 2);
-      for (int i = -1; i <= 7; i++) begin
-        int sb, db;
-        logic [15:0] got, exp;
-        sb  = 32'h20 + so + 2 * i;
-        db  = 32'h2C0 + dof + 2 * i;
-        got = u_r10.mem[db>>2][8*(db&3)+:16];
-        exp = (i < 0 || i == 7) ? 16'h7777 : u_m16.mem[sb>>2][8*(sb&3)+:16];
-        check($sformatf("half copy %0d->%0d half %0d", so, dof, i), 32'(got), 32'(exp));
+    for (int so = 0; so < 4; so += 2) begin
+      for (int dof = 0; dof < 4; dof += 2) begin
+        logic [31:0] sa, da;
+        sa = M16 + 32'h20 + 32'(so);
+        da = R10 + 32'h2C0 + 32'(dof);
+        for (int i = 0; i < 32; i++) begin
+          u_m16.mem[8+i] = 32'hB0B1_0000 + i * 32'h0001_0101;
+        end
+        for (int i = 175; i < 182; i++) begin
+          u_r10.mem[i] = 32'h7777_7777;
+        end
+        u_m16.acc.delete();
+        u_r10.acc.delete();
+        setup(1, sa, da, 7, EN | SINC | DINC | HALF);
+        wait_idle(1, st);
+        check("half copy DONE", st, 2);
+        for (int i = -1; i <= 7; i++) begin
+          int sb, db;
+          logic [15:0] got, exp;
+          sb  = 32'h20 + so + 2 * i;
+          db  = 32'h2C0 + dof + 2 * i;
+          got = u_r10.mem[db>>2][8*(db&3)+:16];
+          exp = (i < 0 || i == 7) ? 16'h7777 : u_m16.mem[sb>>2][8*(sb&3)+:16];
+          check($sformatf("half copy %0d->%0d half %0d", so, dof, i), 32'(got), 32'(exp));
+        end
+        for (int i = 0; i < 7; i++) begin
+          check("half read sel", 32'(u_m16.acc[i]), ((so + 2 * i) & 2) ? 32'hC : 32'h3);
+          check("half write sel", 32'(u_r10.acc[i]), ((dof + 2 * i) & 2) ? 32'h1C : 32'h13);
+        end
+        rd(1, SRC, r);
+        check("half SRC after", r, sa + 14);
+        rd(1, DST, r);
+        check("half DST after", r, da + 14);
       end
-      for (int i = 0; i < 7; i++) begin
-        check("half read sel", 32'(u_m16.acc[i]), ((so + 2 * i) & 2) ? 32'hC : 32'h3);
-        check("half write sel", 32'(u_r10.acc[i]), ((dof + 2 * i) & 2) ? 32'h1C : 32'h13);
-      end
-      rd(1, SRC, r);
-      check("half SRC after", r, sa + 14);
-      rd(1, DST, r);
-      check("half DST after", r, da + 14);
     end
 
-    for (int i = 0; i < 4; i++) u_m16.mem[100+i] = 32'h4443_4241 + i * 32'h0404_0404;
+    for (int i = 0; i < 4; i++) begin
+      u_m16.mem[100+i] = 32'h4443_4241 + i * 32'h0404_0404;
+    end
     u_r3.wlog.delete();
     trig[2] <= 1;
     setup(0, M16 + 32'h191, R3 + 4, 10, EN | SINC | (2 << 3) | BYTE);
@@ -429,7 +462,9 @@ module dma_tb;
       check("byte transmitter data", 32'(e[7:0]), 32'h42 + i);
     end
     trig[2] <= 0;
-    for (int i = 0; i < 4; i++) u_m16.mem[110+i] = 32'hCCCC_CCCC;
+    for (int i = 0; i < 4; i++) begin
+      u_m16.mem[110+i] = 32'hCCCC_CCCC;
+    end
     u_r3.mem[0] = 32'hFFFF_FF5A;
     rx_left     = 5;
     setup(1, R3, M16 + 32'h1B9, 6, EN | DINC | (1 << 3) | BYTE);
@@ -470,8 +505,12 @@ module dma_tb;
     check("ERR cleared with ALGN", r, 0);
     wr(0, CTRL, 0);
 
-    for (int i = 0; i < 256; i++) u_r10.mem[i] = 32'h1111_1111 * (i & 15) ^ (i << 8);
-    for (int i = 0; i < 64; i++) u_m16.mem[i] = 32'hDEAD_BEEF;
+    for (int i = 0; i < 256; i++) begin
+      u_r10.mem[i] = 32'h1111_1111 * (i & 15) ^ (i << 8);
+    end
+    for (int i = 0; i < 64; i++) begin
+      u_m16.mem[i] = 32'hDEAD_BEEF;
+    end
     order.delete();
     setup(0, R10 + 32'h103, M16 + 32'h1, 24, SINC | DINC | BYTE);
     setup(1, R10 + 32'h200, M16 + 32'h80, 12, SINC | DINC);
@@ -489,10 +528,16 @@ module dma_tb;
     end
     check("mixed bytes: byte 0 kept", 32'(u_m16.mem[0][7:0]), 32'hEF);
     check("mixed bytes: byte 25 kept", 32'(u_m16.mem[6][15:8]), 32'hBE);
-    for (int i = 0; i < 12; i++) check("mixed words", u_m16.mem[32+i], u_r10.mem[128+i]);
+    for (int i = 0; i < 12; i++) begin
+      check("mixed words", u_m16.mem[32+i], u_r10.mem[128+i]);
+    end
     begin
       int alt = 0;
-      for (int i = 1; i < order.size(); i++) if (order[i] != order[i-1]) alt++;
+      for (int i = 1; i < order.size(); i++) begin
+        if (order[i] != order[i-1]) begin
+          alt++;
+        end
+      end
       if (alt < 20) begin
         errors++;
         $display("ERROR: mixed sizes not interleaved (%0d changes)", alt);
@@ -507,8 +552,11 @@ module dma_tb;
     wr(0, STAT, 2);
     wr(0, CTRL, 0);
 
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

@@ -30,7 +30,7 @@ module dbg_dtm #(
 
   assign selected = (ir == IR_DTMCS) || (ir == IR_DMI);
 
-  (* keep *)logic ack_s1;
+  (* keep *) logic ack_s1;
   logic ack_s2;
   always_ff @(posedge tck or negedge trst_n) begin
     if (!trst_n) begin
@@ -57,20 +57,34 @@ module dbg_dtm #(
       req_tgl     <= 1'b0;
       sticky_busy <= 1'b0;
     end else begin
-      if (ir == IR_DTMCS && update_dr && (sr[16] || sr[17])) sticky_busy <= 1'b0;
-      if (ir == IR_DMI && capture_dr && pending) sticky_busy <= 1'b1;
-      if (dmi_go) req_tgl <= !req_tgl;
+      if (ir == IR_DTMCS && update_dr && (sr[16] || sr[17])) begin
+        sticky_busy <= 1'b0;
+      end
+      if (ir == IR_DMI && capture_dr && pending) begin
+        sticky_busy <= 1'b1;
+      end
+      if (dmi_go) begin
+        req_tgl <= !req_tgl;
+      end
     end
   end
 
   always_ff @(posedge tck) begin
     if (ir == IR_DTMCS) begin
-      if (capture_dr) sr <= {9'd0, dtmcs};
-      if (shift_dr) sr <= {9'd0, tdi, sr[31:1]};
+      if (capture_dr) begin
+        sr <= {9'd0, dtmcs};
+      end
+      if (shift_dr) begin
+        sr <= {9'd0, tdi, sr[31:1]};
+      end
     end
     if (ir == IR_DMI) begin
-      if (capture_dr) sr <= {req_addr, rsp_data, (sticky_busy || pending) ? 2'd3 : 2'd0};
-      if (shift_dr) sr <= {tdi, sr[40:1]};
+      if (capture_dr) begin
+        sr <= {req_addr, rsp_data, (sticky_busy || pending) ? 2'd3 : 2'd0};
+      end
+      if (shift_dr) begin
+        sr <= {tdi, sr[40:1]};
+      end
     end
     if (dmi_go) begin
       req_addr <= sr[40:34];

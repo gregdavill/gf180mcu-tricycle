@@ -62,9 +62,9 @@ module psm_sbus #(
 
   // -- Register port ----------------------------------------------------------
   logic r_stb, r_we, r_wbeat, r_d, r_rbeat, r_rsp_end, r_ack;
-  logic [ 3:0] r_sel;
+  logic [3:0] r_sel;
   logic [11:0] r_adr;
-  logic [ 4:0] r_bidx;
+  logic [4:0] r_bidx;
   logic [31:0] r_buf, r_rdata;
   logic r_ack_p, m_ack_p, r_to, m_to;
   logic r_err, m_err;
@@ -95,15 +95,19 @@ module psm_sbus #(
   );
 
   always_ff @(posedge clk) begin
-    if (r_wbeat) r_buf[r_bidx] <= r_d;
-    if (r_stb && r_ack && !r_we) r_buf <= r_rdata;
+    if (r_wbeat) begin
+      r_buf[r_bidx] <= r_d;
+    end
+    if (r_stb && r_ack && !r_we) begin
+      r_buf <= r_rdata;
+    end
   end
 
   // -- Memory port ------------------------------------------------------------
   logic m_stb, m_we, m_wbeat, m_d, m_rbeat, m_rsp_end, m_ack;
-  logic [ 3:0] m_sel;
+  logic [3:0] m_sel;
   logic [23:0] m_adr;
-  logic [ 4:0] m_bidx;
+  logic [4:0] m_bidx;
   logic [31:0] m_buf, m_rdata;
 
   if (WITH_MEMWIN) begin : g_mem_port
@@ -132,8 +136,12 @@ module psm_sbus #(
     );
 
     always_ff @(posedge clk) begin
-      if (m_wbeat) m_buf[m_bidx] <= m_d;
-      if (m_stb && m_ack && !m_we) m_buf <= m_rdata;
+      if (m_wbeat) begin
+        m_buf[m_bidx] <= m_d;
+      end
+      if (m_stb && m_ack && !m_we) begin
+        m_buf <= m_rdata;
+      end
     end
   end else begin : g_no_mem_port
     assign {mem_tx_vld, mem_tx}                            = 2'b00;
@@ -145,11 +153,11 @@ module psm_sbus #(
 
   // -- Timeout watchdog -------------------------------------------------------
   logic [11:0] wait_cnt;
-  logic        to_f;
-  wire         r_wait = r_stb && !r_ack;
-  wire         m_wait = m_stb && !m_ack;
-  wire         expire = wait_cnt == 12'(WAIT_MAX);
-  wire         held = !psm_rst_n;
+  logic to_f;
+  wire r_wait = r_stb && !r_ack;
+  wire m_wait = m_stb && !m_ack;
+  wire expire = wait_cnt == 12'(WAIT_MAX);
+  wire held = !psm_rst_n;
   assign r_to    = r_wait && expire;
   assign m_to    = m_wait && expire && !r_to;
   assign r_err   = r_to || (r_stb && held);
@@ -165,14 +173,20 @@ module psm_sbus #(
       to_f     <= 1'b0;
     end else begin
       wait_cnt <= ((r_wait || m_wait) && !r_to && !m_to && !held) ? wait_cnt + 12'd1 : 12'd0;
-      if (r_to || m_to) to_f <= 1'b1;
-      else if (to_clr) to_f <= 1'b0;
+      if (r_to || m_to) begin
+        to_f <= 1'b1;
+      end else if (to_clr) begin
+        to_f <= 1'b0;
+      end
     end
   end
 
   always_ff @(posedge clk or negedge rst_n) begin
-    if (!rst_n) psm_rst_n <= 1'b0;
-    else psm_rst_n <= !mbist_mode;
+    if (!rst_n) begin
+      psm_rst_n <= 1'b0;
+    end else begin
+      psm_rst_n <= !mbist_mode;
+    end
   end
 
   // -- PSM instance -----------------------------------------------------------

@@ -94,16 +94,16 @@ module psm_regs #(
   // -- Register fields --------------------------------------------------------
   logic en_q, tx_src_q, rx_snk_q, step_q, exec_v_q, halt_ill_q, xmode_q;
   logic [31:0] exec_q;
-  logic [ 1:0] clk_src_q;
+  logic [1:0] clk_src_q;
   logic [15:0] div_q;
-  logic [ 5:0] flags_q;
+  logic [5:0] flags_q;
   logic [12:0] inte_q;
   logic [7:0] tx_thr_q, rx_thr_q;
   logic [31:0] execctrl_q, shiftctrl_q, pinctrl_q, sidectrl_q, rstctrl_q;
   logic [NP-1:0] od_q, byp_q;
-  logic       memmode_q;
-  logic       imrd_q;
-  logic       mw_hdr_q;
+  logic memmode_q;
+  logic imrd_q;
+  logic mw_hdr_q;
   logic [1:0] irq_q;
 
   // -- Config decoding --------------------------------------------------------
@@ -164,10 +164,13 @@ module psm_regs #(
       reg_ack    = rx_avail != '0;
       reg_rx_pop = reg_ack;
     end
-    if (rd && is_imem) reg_ack = imrd_q;
+    if (rd && is_imem) begin
+      reg_ack = imrd_q;
+    end
     if (rd && !is_imem && ra >= psm_pkg::R_DBG_XY && ra <= psm_pkg::R_DBG_CNT &&
-        (step_q || exec_v_q || exec_busy))
+        (step_q || exec_v_q || exec_busy)) begin
       reg_ack = 1'b0;
+    end
   end
   assign commit  = reg_req && reg_ack;
 
@@ -191,7 +194,9 @@ module psm_regs #(
         default: ;
       endcase
     end
-    if (commit && rd && !is_imem && ra == psm_pkg::R_RXF) lock_flag = rx_snk_q;
+    if (commit && rd && !is_imem && ra == psm_pkg::R_RXF) begin
+      lock_flag = rx_snk_q;
+    end
   end
 
   // -- Control writes ---------------------------------------------------------
@@ -223,8 +228,9 @@ module psm_regs #(
   // -- Register reads ---------------------------------------------------------
   always_comb begin
     reg_rdata = '0;
-    if (is_imem) reg_rdata = imem_q2;
-    else begin
+    if (is_imem) begin
+      reg_rdata = imem_q2;
+    end else begin
       case (ra)
         psm_pkg::R_CTRL: reg_rdata = {31'd0, en_q};
         psm_pkg::R_CLKCTRL: reg_rdata = {div_q, 14'd0, clk_src_q};
@@ -362,17 +368,26 @@ module psm_regs #(
       en_q     <= en_d;
       exec_v_q <= exec_v_d;
       xmode_q  <= xmode_next;
-      if (illegal_halt) halt_ill_q <= 1'b1;
+      if (illegal_halt) begin
+        halt_ill_q <= 1'b1;
+      end
 
-      if (mem_req && mem_ack) mw_hdr_q <= 1'b0;
-      else if (mw_tx_push && memmode_q && !mw_hdr_q) mw_hdr_q <= 1'b1;
+      if (mem_req && mem_ack) begin
+        mw_hdr_q <= 1'b0;
+      end else if (mw_tx_push && memmode_q && !mw_hdr_q) begin
+        mw_hdr_q <= 1'b1;
+      end
 
       flags_q <= (flags_q | {lock_flag || mw_lock, flags_set})
           & ~((wr_ok && ra == psm_pkg::R_FLAGS) ? reg_wdata[5:0] : 6'd0);
 
       if (ctrl_wr) begin
-        if (reg_wdata[2] && !reg_wdata[0] && !en_q) step_q <= 1'b1;
-        if (restart) halt_ill_q <= 1'b0;
+        if (reg_wdata[2] && !reg_wdata[0] && !en_q) begin
+          step_q <= 1'b1;
+        end
+        if (restart) begin
+          halt_ill_q <= 1'b0;
+        end
       end
 
       if (wr_ok) begin

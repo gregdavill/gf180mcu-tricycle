@@ -12,7 +12,9 @@ module cjtag_esc #(
 );
 
   function automatic logic [ESC_W-1:0] g2b(input logic [ESC_W-1:0] g);
-    for (int i = 0; i < ESC_W; i++) g2b[i] = ^(g >> i);
+    for (int i = 0; i < ESC_W; i++) begin
+      g2b[i] = ^(g >> i);
+    end
   endfunction
 
   function automatic logic [ESC_W-1:0] b2g(input logic [ESC_W-1:0] b);
@@ -27,18 +29,26 @@ module cjtag_esc #(
 
   logic [ESC_W-1:0] gr, gf;
 
-  always_ff @(posedge tmsc or negedge rst_n)
-    if (!rst_n) gr <= '0;
-    else gr <= b2g(g2b(gr) + 1'b1);
+  always_ff @(posedge tmsc or negedge rst_n) begin
+    if (!rst_n) begin
+      gr <= '0;
+    end else begin
+      gr <= b2g(g2b(gr) + 1'b1);
+    end
+  end
 
-  always_ff @(negedge tmsc or negedge rst_n)
-    if (!rst_n) gf <= '0;
-    else gf <= b2g(g2b(gf) + 1'b1);
+  always_ff @(negedge tmsc or negedge rst_n) begin
+    if (!rst_n) begin
+      gf <= '0;
+    end else begin
+      gf <= b2g(g2b(gf) + 1'b1);
+    end
+  end
 
   logic [ESC_W-1:0] r0, f0;
   logic [ESC_W-1:0] r1, f1;
 
-  always_ff @(posedge tckc or negedge rst_n)
+  always_ff @(posedge tckc or negedge rst_n) begin
     if (!rst_n) begin
       r0 <= '0;
       f0 <= '0;
@@ -46,8 +56,9 @@ module cjtag_esc #(
       r0 <= gr;
       f0 <= gf;
     end
+  end
 
-  always_ff @(negedge tckc or negedge rst_n)
+  always_ff @(negedge tckc or negedge rst_n) begin
     if (!rst_n) begin
       r1 <= '0;
       f1 <= '0;
@@ -55,6 +66,7 @@ module cjtag_esc #(
       r1 <= gr;
       f1 <= gf;
     end
+  end
 
   assign edges      = span(r1, r0, f1, f0);
   assign edges_live = span(gr, r0, gf, f0);

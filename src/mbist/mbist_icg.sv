@@ -21,7 +21,11 @@ module mbist_icg (
 `else
   logic en_l;
   /* verilator lint_off LATCH */
-  always_latch if (!clk) en_l = en | te;
+  always_latch begin
+    if (!clk) begin
+      en_l = en | te;
+    end
+  end
   /* verilator lint_on LATCH */
   assign gclk = clk & en_l;
 `endif

@@ -16,39 +16,43 @@ module tb_mem #(
   output logic wr1
 );
   logic stb, we, wbeat, d, rbeat, ack, q;
-  logic [   3:0] sel;
+  logic [3:0] sel;
   logic [AW+1:0] adr;
-  logic [   4:0] bidx;
+  logic [4:0] bidx;
   sbus_port #(
     .AW(AW),
     .DW(32)
   ) u_port (
-    .clk(clk),
-    .rst_n(rst_n),
-    .rx_vld(rx_vld),
-    .rx(rx),
-    .tx_vld(tx_vld),
-    .tx(tx),
-    .stb(stb),
-    .we(we),
-    .sel(sel),
-    .adr(adr),
-    .wbeat(wbeat),
-    .d(d),
-    .rbeat(rbeat),
-    .bidx(bidx),
+    .clk    (clk),
+    .rst_n  (rst_n),
+    .rx_vld (rx_vld),
+    .rx     (rx),
+    .tx_vld (tx_vld),
+    .tx     (tx),
+    .stb    (stb),
+    .we     (we),
+    .sel    (sel),
+    .adr    (adr),
+    .wbeat  (wbeat),
+    .d      (d),
+    .rbeat  (rbeat),
+    .bidx   (bidx),
     .rsp_end(),
-    .ack(ack),
+    .ack    (ack),
     .err    (ERR),
-    .q(q)
+    .q      (q)
   );
-  logic [31:0] mem        [256];
+  logic [31:0] mem[256];
   logic [31:0] wd;
-  int          w;
-  int          frames = 0;
-  logic [ 4:0] acc        [  $];
-  logic [35:0] wlog       [  $];
-  always_ff @(posedge clk) if (wbeat) wd[bidx] <= d;
+  int w;
+  int frames = 0;
+  logic [4:0] acc[$];
+  logic [35:0] wlog[$];
+  always_ff @(posedge clk) begin
+    if (wbeat) begin
+      wd[bidx] <= d;
+    end
+  end
   assign q = mem[adr[9:2]][bidx];
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -66,11 +70,25 @@ module tb_mem #(
           w      <= 0;
           frames <= frames + 1;
           acc.push_back({we, sel});
-          if (we) for (int b = 0; b < 4; b++) if (sel[b]) mem[adr[9:2]][8*b+:8] <= wd[8*b+:8];
-          if (we && adr[9:2] == 1) wlog.push_back({sel, wd});
-          if (!we && adr[9:2] == 0) rd0 <= 1;
-          if (we && adr[9:2] == 1) wr1 <= 1;
-        end else w <= w + 1;
+          if (we) begin
+            for (int b = 0; b < 4; b++) begin
+              if (sel[b]) begin
+                mem[adr[9:2]][8*b+:8] <= wd[8*b+:8];
+              end
+            end
+          end
+          if (we && adr[9:2] == 1) begin
+            wlog.push_back({sel, wd});
+          end
+          if (!we && adr[9:2] == 0) begin
+            rd0 <= 1;
+          end
+          if (we && adr[9:2] == 1) begin
+            wr1 <= 1;
+          end
+        end else begin
+          w <= w + 1;
+        end
       end
     end
   end

@@ -10,8 +10,12 @@ module mbist_rst_sync #(
   /* verilator lint_off SYNCASYNCNET */
   logic [STAGES-1:0] s;
   /* verilator lint_on SYNCASYNCNET */
-  always_ff @(posedge clk or negedge arst_n)
-    if (!arst_n) s <= '0;
-    else s <= {s[STAGES-2:0], 1'b1};
+  always_ff @(posedge clk or negedge arst_n) begin
+    if (!arst_n) begin
+      s <= '0;
+    end else begin
+      s <= {s[STAGES-2:0], 1'b1};
+    end
+  end
   assign rst_n = s[STAGES-1];
 endmodule

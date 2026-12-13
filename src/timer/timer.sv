@@ -26,8 +26,8 @@ module timer #(
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, rbeat, bd, q_o;
-  logic [ 3:0] sel_i;
-  logic [ 4:0] bidx;
+  logic [3:0] sel_i;
+  logic [4:0] bidx;
   logic [11:0] adr_i;
   logic [15:0] dat_i;
   logic [15:0] dat_o;
@@ -58,16 +58,24 @@ module timer #(
   );
 
   always_ff @(posedge clk_i) begin
-    if (wbeat && !bidx[4]) dat_i <= {bd, dat_i[15:1]};
-    if (stb_i && sh_o) dat_i <= {sd_o, dat_i[15:1]};
-    if (stb_i && ack_o && !we_i && !ser_o) dat_i <= dat_o;
-    if (rbeat) dat_i <= {1'b0, dat_i[15:1]};
+    if (wbeat && !bidx[4]) begin
+      dat_i <= {bd, dat_i[15:1]};
+    end
+    if (stb_i && sh_o) begin
+      dat_i <= {sd_o, dat_i[15:1]};
+    end
+    if (stb_i && ack_o && !we_i && !ser_o) begin
+      dat_i <= dat_o;
+    end
+    if (rbeat) begin
+      dat_i <= {1'b0, dat_i[15:1]};
+    end
   end
 
   // -- Bit serial timing ------------------------------------------------------
   logic [BW-1:0] bitc;
-  wire           first = (bitc == '0);
-  wire           last = (bitc == BW'(W - 1));
+  wire first = (bitc == '0);
+  wire last = (bitc == BW'(W - 1));
 
   logic [7:0] reg_pre, pre_cnt;
   wire tick = (pre_cnt == 8'd0);
@@ -78,18 +86,20 @@ module timer #(
       pre_cnt <= '0;
     end else begin
       bitc <= last ? '0 : bitc + 1'b1;
-      if (first) pre_cnt <= tick ? reg_pre : pre_cnt - 8'd1;
+      if (first) begin
+        pre_cnt <= tick ? reg_pre : pre_cnt - 8'd1;
+      end
     end
   end
 
   // -- Register decoding ------------------------------------------------------
-  wire  [1:0] reg_sel = adr_i[3:2];
-  wire  [3:0] page = adr_i[7:4];
-  wire        ch_page = (page != 4'd0) && (32'(page) <= CH);
-  wire        time_page = (page == 4'd8);
-  wire        ring_acc = stb_i && ch_page && (reg_sel != 2'd0);
-  logic       acc_q;
-  wire        acc = first ? (ring_acc && !ack_o) : acc_q;
+  wire [1:0] reg_sel = adr_i[3:2];
+  wire [3:0] page = adr_i[7:4];
+  wire ch_page = (page != 4'd0) && (32'(page) <= CH);
+  wire time_page = (page == 4'd8);
+  wire ring_acc = stb_i && ch_page && (reg_sel != 2'd0);
+  logic acc_q;
+  wire acc = first ? (ring_acc && !ack_o) : acc_q;
 
   assign ser_o = ring_acc;
   assign sh_o  = acc;
@@ -97,17 +107,17 @@ module timer #(
 
   logic [CH-1:0] run, wrap_f, cap_f;
   logic [CH-1:0] wrap_set, cap_set, stop_set;
-  logic [  10:0] cfg      [CH];
+  logic [10:0] cfg[CH];
   logic [CH-1:0] ring_bit;
 
   // -- Channel slices ---------------------------------------------------------
   generate
     for (genvar c = 0; c < CH; c = c + 1) begin : gen_ch
-      wire       oneshot = cfg[c][0];
-      wire       inv = cfg[c][1];
-      wire       cap_en = cfg[c][2];
-      wire       cap_fall = cfg[c][3];
-      wire       gate = cfg[c][4];
+      wire oneshot = cfg[c][0];
+      wire inv = cfg[c][1];
+      wire cap_en = cfg[c][2];
+      wire cap_fall = cfg[c][3];
+      wire gate = cfg[c][4];
       wire [2:0] in_sel = cfg[c][10:8];
 
       logic [W-1:0] cnt, top, cmp;
@@ -139,7 +149,9 @@ module timer #(
         borrow_q <= borrow && !c0;
         nz_q     <= nz;
         lt_q     <= lt;
-        if (last) zero <= !nz;
+        if (last) begin
+          zero <= !nz;
+        end
       end
 
       always_ff @(posedge clk_i or negedge rst_n) begin
@@ -159,9 +171,14 @@ module timer #(
             reload_q <= reload_c;
             capt_q   <= cap_pend;
           end
-          if (last) out_q <= lt ^ inv;
-          if (cap_en && edge_in) cap_pend <= 1'b1;
-          else if (first) cap_pend <= 1'b0;
+          if (last) begin
+            out_q <= lt ^ inv;
+          end
+          if (cap_en && edge_in) begin
+            cap_pend <= 1'b1;
+          end else if (first) begin
+            cap_pend <= 1'b0;
+          end
         end
       end
 
@@ -185,7 +202,11 @@ module timer #(
   // -- Register access --------------------------------------------------------
   always_comb begin
     sd_o = 1'b0;
-    for (int i = 0; i < CH; i++) if (page == 4'(i + 1)) sd_o = ring_bit[i];
+    for (int i = 0; i < CH; i++) begin
+      if (page == 4'(i + 1)) begin
+        sd_o = ring_bit[i];
+      end
+    end
   end
 
   wire par_wr = stb_i && we_i && !ring_acc && !ack_o;
@@ -198,24 +219,38 @@ module timer #(
       wrap_f  <= '0;
       cap_f   <= '0;
       reg_pre <= '0;
-      for (int i = 0; i < CH; i++) cfg[i] <= '0;
+      for (int i = 0; i < CH; i++) begin
+        cfg[i] <= '0;
+      end
     end else begin
-      if (first) acc_q <= acc;
-      else if (last) acc_q <= 1'b0;
+      if (first) begin
+        acc_q <= acc;
+      end else if (last) begin
+        acc_q <= 1'b0;
+      end
       ack_o <= (stb_i && !ring_acc && !ack_o) || (acc && last);
 
-      if (par_wr && page == 4'd0 && reg_sel == 2'd0) run <= dat_i[CH-1:0];
-      else if (par_wr && time_page && reg_sel == 2'd2) run <= run & ~stop_set | dat_i[CH-1:0];
-      else if (par_wr && time_page && reg_sel == 2'd3) run <= run & ~stop_set & ~dat_i[CH-1:0];
-      else run <= run & ~stop_set;
+      if (par_wr && page == 4'd0 && reg_sel == 2'd0) begin
+        run <= dat_i[CH-1:0];
+      end else if (par_wr && time_page && reg_sel == 2'd2) begin
+        run <= run & ~stop_set | dat_i[CH-1:0];
+      end else if (par_wr && time_page && reg_sel == 2'd3) begin
+        run <= run & ~stop_set & ~dat_i[CH-1:0];
+      end else begin
+        run <= run & ~stop_set;
+      end
 
       wrap_f <= wrap_set |
           (wrap_f & ~((par_wr && page == 4'd0 && reg_sel == 2'd1) ? dat_i[CH-1:0] : '0));
       cap_f <= cap_set |
           (cap_f & ~((par_wr && page == 4'd0 && reg_sel == 2'd1) ? dat_i[CH+3:4] : '0));
-      if (par_wr && page == 4'd0 && reg_sel == 2'd2) reg_pre <= dat_i[7:0];
+      if (par_wr && page == 4'd0 && reg_sel == 2'd2) begin
+        reg_pre <= dat_i[7:0];
+      end
       for (int i = 0; i < CH; i++) begin
-        if (par_wr && page == 4'(i + 1)) cfg[i] <= dat_i[10:0];
+        if (par_wr && page == 4'(i + 1)) begin
+          cfg[i] <= dat_i[10:0];
+        end
       end
     end
   end
@@ -225,7 +260,7 @@ module timer #(
   // -- Time compare -----------------------------------------------------------
   logic [31:0] time_q, time_snap, tcmp;
   logic tcmp_f;
-  wire  tcmp_wr = wbeat && time_page && reg_sel == 2'd1 && sel_i[bidx[4:3]];
+  wire tcmp_wr = wbeat && time_page && reg_sel == 2'd1 && sel_i[bidx[4:3]];
 
   always_ff @(posedge clk_i or negedge rst_n) begin
     if (!rst_n) begin
@@ -234,14 +269,22 @@ module timer #(
       tcmp_f <= 1'b0;
     end else begin
       time_q <= time_q + 32'd1;
-      if (tcmp_wr) tcmp[bidx] <= bd;
-      if (time_q == tcmp) tcmp_f <= 1'b1;
-      if (tcmp_wr || (par_wr && page == 4'd0 && reg_sel == 2'd1 && dat_i[8])) tcmp_f <= 1'b0;
+      if (tcmp_wr) begin
+        tcmp[bidx] <= bd;
+      end
+      if (time_q == tcmp) begin
+        tcmp_f <= 1'b1;
+      end
+      if (tcmp_wr || (par_wr && page == 4'd0 && reg_sel == 2'd1 && dat_i[8])) begin
+        tcmp_f <= 1'b0;
+      end
     end
   end
 
   always_ff @(posedge clk_i) begin
-    if (stb_i && !ack_o && time_page && reg_sel == 2'd0) time_snap <= time_q;
+    if (stb_i && !ack_o && time_page && reg_sel == 2'd0) begin
+      time_snap <= time_q;
+    end
   end
 
   assign irq_time = tcmp_f;
@@ -258,7 +301,11 @@ module timer #(
         default: dat_o = 16'd0;
       endcase
     end
-    for (int i = 0; i < CH; i++) if (page == 4'(i + 1)) dat_o = {5'd0, cfg[i]};
+    for (int i = 0; i < CH; i++) begin
+      if (page == 4'(i + 1)) begin
+        dat_o = {5'd0, cfg[i]};
+      end
+    end
   end
 
 endmodule

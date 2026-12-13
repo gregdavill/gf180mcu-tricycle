@@ -23,9 +23,9 @@ module uart (
 
   // -- SBUS interface ---------------------------------------------------------
   logic stb_i, we_i, ack_o, wbeat, d, q, rsp_end;
-  logic [ 3:0] sel_i;
+  logic [3:0] sel_i;
   logic [11:0] adr_i;
-  logic [ 4:0] bidx;
+  logic [4:0] bidx;
 
   sbus_port #(
     .AW(10),
@@ -60,13 +60,13 @@ module uart (
   logic tx_run, rx_run;
 
   // -- Register decoding ------------------------------------------------------
-  wire  [1:0] reg_adr = adr_i[3:2];
-  wire        reg_ok = (adr_i[11:4] == '0);
-  wire        bsel = sel_i[bidx[4:3]];
-  wire        wr = wbeat && bsel && reg_ok;
-  wire        is_data = reg_ok && reg_adr == 2'd0;
+  wire [1:0] reg_adr = adr_i[3:2];
+  wire reg_ok = (adr_i[11:4] == '0);
+  wire bsel = sel_i[bidx[4:3]];
+  wire wr = wbeat && bsel && reg_ok;
+  wire is_data = reg_ok && reg_adr == 2'd0;
 
-  logic       tx_load;
+  logic tx_load;
   assign tx_load = !tx_run && !txe;
 
   logic rx_done;
@@ -86,28 +86,54 @@ module uart (
       ack_o <= stb_i && !ack_o;
       if (wr) begin
         case (reg_adr)
-          2'd0:    if (bidx == 5'd0) dat_ok <= txe;
-          2'd1:    if (bidx == 5'd3 && d) ovr <= 1'b0;
-          2'd2: begin
-            if (bidx == 5'd0) txie <= d;
-            if (bidx == 5'd1) rxie <= d;
+          2'd0: begin
+            if (bidx == 5'd0) begin
+              dat_ok <= txe;
+            end
           end
-          default: if (bidx[4] == 1'b0) div[bidx[3:0]] <= d;
+          2'd1: begin
+            if (bidx == 5'd3 && d) begin
+              ovr <= 1'b0;
+            end
+          end
+          2'd2: begin
+            if (bidx == 5'd0) begin
+              txie <= d;
+            end
+            if (bidx == 5'd1) begin
+              rxie <= d;
+            end
+          end
+          default: begin
+            if (bidx[4] == 1'b0) begin
+              div[bidx[3:0]] <= d;
+            end
+          end
         endcase
       end
-      if (tx_load) txe <= 1'b1;
-      if (stb_i && !ack_o && we_i && is_data && dat_ok) txe <= 1'b0;
-      if (rsp_end && !we_i && is_data && !dbg) rxv <= 1'b0;
+      if (tx_load) begin
+        txe <= 1'b1;
+      end
+      if (stb_i && !ack_o && we_i && is_data && dat_ok) begin
+        txe <= 1'b0;
+      end
+      if (rsp_end && !we_i && is_data && !dbg) begin
+        rxv <= 1'b0;
+      end
       if (rx_done) begin
-        if (rxv) ovr <= 1'b1;
-        else rxv <= 1'b1;
+        if (rxv) begin
+          ovr <= 1'b1;
+        end else begin
+          rxv <= 1'b1;
+        end
       end
     end
   end
 
   always_ff @(posedge clk_i) begin
-    if (wr && reg_adr == 2'd0 && bidx[4:3] == 2'd0 && (bidx == 5'd0 ? txe : dat_ok))
+    if (wr && reg_adr == 2'd0 && bidx[4:3] == 2'd0 && (bidx == 5'd0 ? txe : dat_ok)) begin
       tx_hold[bidx[2:0]] <= d;
+    end
   end
 
   // -- Register read ----------------------------------------------------------
@@ -130,12 +156,12 @@ module uart (
   logic [3:0] tx_acc, rx_acc;
   logic tx_xtra, rx_xtra;
   logic tx_tick, rx_tick;
-  logic       rx_start;
+  logic rx_start;
 
-  wire  [4:0] tx_sum = {1'b0, tx_acc} + {1'b0, div[3:0]};
-  wire  [4:0] rx_sum = {1'b0, rx_acc} + {1'b0, div[3:0]};
-  wire        tx_end = (tx_cnt == 12'd1);
-  wire        rx_end = (rx_cnt == 12'd1);
+  wire [4:0] tx_sum = {1'b0, tx_acc} + {1'b0, div[3:0]};
+  wire [4:0] rx_sum = {1'b0, rx_acc} + {1'b0, div[3:0]};
+  wire tx_end = (tx_cnt == 12'd1);
+  wire rx_end = (rx_cnt == 12'd1);
   assign tx_tick = tx_run && tx_end && !(tx_sum[4] && !tx_xtra);
   assign rx_tick = rx_run && rx_end && !(rx_sum[4] && !rx_xtra);
 
@@ -153,9 +179,11 @@ module uart (
         tx_acc  <= '0;
         tx_xtra <= 1'b0;
       end else if (tx_run) begin
-        if (!tx_end) tx_cnt <= tx_cnt - 12'd1;
-        else if (!tx_tick) tx_xtra <= 1'b1;
-        else begin
+        if (!tx_end) begin
+          tx_cnt <= tx_cnt - 12'd1;
+        end else if (!tx_tick) begin
+          tx_xtra <= 1'b1;
+        end else begin
           tx_cnt  <= div[15:4];
           tx_acc  <= tx_sum[3:0];
           tx_xtra <= 1'b0;
@@ -166,9 +194,11 @@ module uart (
         rx_acc  <= '0;
         rx_xtra <= 1'b0;
       end else if (rx_run) begin
-        if (!rx_end) rx_cnt <= rx_cnt - 12'd1;
-        else if (!rx_tick) rx_xtra <= 1'b1;
-        else begin
+        if (!rx_end) begin
+          rx_cnt <= rx_cnt - 12'd1;
+        end else if (!rx_tick) begin
+          rx_xtra <= 1'b1;
+        end else begin
           rx_cnt  <= div[15:4];
           rx_acc  <= rx_sum[3:0];
           rx_xtra <= 1'b0;
@@ -201,15 +231,18 @@ module uart (
   end
 
   always_ff @(posedge clk_i) begin
-    if (tx_load) tx_sr <= tx_hold;
-    else if (tx_tick) tx_sr <= {1'b1, tx_sr[7:1]};
+    if (tx_load) begin
+      tx_sr <= tx_hold;
+    end else if (tx_tick) begin
+      tx_sr <= {1'b1, tx_sr[7:1]};
+    end
   end
 
   // -- Receiver ---------------------------------------------------------------
   logic [1:0] rx_sync;
   logic [7:0] rx_sr;
   logic [3:0] rx_bits;
-  wire        rx_in = rx_sync[1];
+  wire rx_in = rx_sync[1];
 
   assign rx_start = !rx_run && !rx_in;
   assign rx_done  = rx_tick && rx_bits == 4'd0 && rx_in;
@@ -225,15 +258,21 @@ module uart (
         rx_run  <= 1'b1;
         rx_bits <= 4'd9;
       end else if (rx_tick) begin
-        if ((rx_bits == 4'd9 && rx_in) || rx_bits == 4'd0) rx_run <= 1'b0;
+        if ((rx_bits == 4'd9 && rx_in) || rx_bits == 4'd0) begin
+          rx_run <= 1'b0;
+        end
         rx_bits <= rx_bits - 4'd1;
       end
     end
   end
 
   always_ff @(posedge clk_i) begin
-    if (rx_tick && rx_bits != 4'd9 && rx_bits != 4'd0) rx_sr <= {rx_in, rx_sr[7:1]};
-    if (rx_done && !rxv) rx_data <= rx_sr;
+    if (rx_tick && rx_bits != 4'd9 && rx_bits != 4'd0) begin
+      rx_sr <= {rx_in, rx_sr[7:1]};
+    end
+    if (rx_done && !rxv) begin
+      rx_data <= rx_sr;
+    end
   end
 
   logic _unused;

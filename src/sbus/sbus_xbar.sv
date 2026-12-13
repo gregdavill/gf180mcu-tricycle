@@ -29,24 +29,32 @@ module sbus_xbar #(
 );
 
   // -- Arbitration state ------------------------------------------------------
-  logic [N-1:0] own [32];
-  logic         busy[32];
-  logic         rsp [32];
+  logic [N-1:0] own[32];
+  logic busy[32];
+  logic rsp[32];
   logic [N-1:0] gvec[32];
-  logic [  4:0] win [ N];
-  always_comb for (int m = 0; m < N; m++) win[m] = {m_mem[m], m_idx[m]};
+  logic [4:0] win[N];
+  always_comb begin
+    for (int m = 0; m < N; m++) begin
+      win[m] = {m_mem[m], m_idx[m]};
+    end
+  end
 
   // -- Grant selection --------------------------------------------------------
   always_comb begin
     for (int s = 0; s < 32; s++) begin
       logic [N-1:0] r, hi, pick;
       logic [N:0] upto;
-      for (int m = 0; m < N; m++) r[m] = m_req[m] && win[m] == 5'(s);
+      for (int m = 0; m < N; m++) begin
+        r[m] = m_req[m] && win[m] == 5'(s);
+      end
       upto    = {own[s], 1'b0} - (N + 1)'(1);
       hi      = r & ~upto[N-1:0];
       pick    = (hi != '0) ? hi : r;
       gvec[s] = '0;
-      if (PRESENT[s] && !busy[s]) gvec[s] = pick & (~pick + N'(1));
+      if (PRESENT[s] && !busy[s]) begin
+        gvec[s] = pick & (~pick + N'(1));
+      end
     end
   end
 
@@ -66,8 +74,9 @@ module sbus_xbar #(
       for (int s = 0; s < 32; s++) begin
         if (PRESENT[s]) begin
           rsp[s] <= busy[s] && s_tx_vld[s];
-          if (rsp[s] && !s_tx_vld[s]) busy[s] <= 1'b0;
-          else if (gvec[s] != '0) begin
+          if (rsp[s] && !s_tx_vld[s]) begin
+            busy[s] <= 1'b0;
+          end else if (gvec[s] != '0) begin
             own[s]  <= gvec[s];
             busy[s] <= 1'b1;
           end
@@ -75,7 +84,11 @@ module sbus_xbar #(
       end
       for (int m = 0; m < N; m++) begin
         m_gnt[m] <= 1'b0;
-        for (int s = 0; s < 32; s++) if (gvec[s][m]) m_gnt[m] <= 1'b1;
+        for (int s = 0; s < 32; s++) begin
+          if (gvec[s][m]) begin
+            m_gnt[m] <= 1'b1;
+          end
+        end
         m_err[m] <= m_req[m] && !PRESENT[win[m]] && !m_err[m];
       end
     end

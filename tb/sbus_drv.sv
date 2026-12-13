@@ -35,9 +35,13 @@ module sbus_drv #(
     rx_vld = 1'b0;
     rx     = 1'b0;
     r      = 0;
-    while (!tx_vld) @(negedge clk);
+    while (!tx_vld) begin
+      @(negedge clk);
+    end
     for (int i = 0; tx_vld; i++) begin
-      if (i < 32) r[i] = tx;
+      if (i < 32) begin
+        r[i] = tx;
+      end
       @(negedge clk);
     end
   endtask

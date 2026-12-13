@@ -52,10 +52,18 @@ module mbist_1500 #(
     sel_byp  = !select_wir && !(sel_ctrl || sel_stat || sel_info || sel_exp);
 
     sr_nx    = {1'b0, sr[SR_W-1:1]};
-    if (sel_ctrl) sr_nx[CTRL_W-1] = wsi;
-    if (sel_stat) sr_nx[STAT_W-1] = wsi;
-    if (sel_info) sr_nx[INFO_W-1] = wsi;
-    if (sel_exp) sr_nx[EXPW1-1] = wsi;
+    if (sel_ctrl) begin
+      sr_nx[CTRL_W-1] = wsi;
+    end
+    if (sel_stat) begin
+      sr_nx[STAT_W-1] = wsi;
+    end
+    if (sel_info) begin
+      sr_nx[INFO_W-1] = wsi;
+    end
+    if (sel_exp) begin
+      sr_nx[EXPW1-1] = wsi;
+    end
   end
 
   // -- Shift and capture ------------------------------------------------------
@@ -66,13 +74,19 @@ module mbist_1500 #(
       sr     <= '0;
     end else begin
       if (select_wir) begin
-        if (capture_wr) wir_sr <= {ready, 2'b01};
-        else if (shift_wr) wir_sr <= {wsi, wir_sr[mbist_pkg::WIR_W-1:1]};
+        if (capture_wr) begin
+          wir_sr <= {ready, 2'b01};
+        end else if (shift_wr) begin
+          wir_sr <= {wsi, wir_sr[mbist_pkg::WIR_W-1:1]};
+        end
       end
 
       if (sel_byp) begin
-        if (capture_wr) wby <= 1'b0;
-        else if (shift_wr) wby <= wsi;
+        if (capture_wr) begin
+          wby <= 1'b0;
+        end else if (shift_wr) begin
+          wby <= wsi;
+        end
       end
 
       if (!select_wir && !sel_byp) begin
@@ -81,9 +95,15 @@ module mbist_1500 #(
             sr[CTRL_W-1:0]            <= ctrl;
             sr[mbist_pkg::CTRL_START] <= busy;
           end
-          if (sel_stat) sr[STAT_W-1:0] <= status;
-          if (sel_info) sr[INFO_W-1:0] <= INFO;
-          if (sel_exp) sr[EXPW1-1:0] <= exp;
+          if (sel_stat) begin
+            sr[STAT_W-1:0] <= status;
+          end
+          if (sel_info) begin
+            sr[INFO_W-1:0] <= INFO;
+          end
+          if (sel_exp) begin
+            sr[EXPW1-1:0] <= exp;
+          end
         end else if (shift_wr) begin
           sr <= sr_nx;
         end
@@ -98,29 +118,41 @@ module mbist_1500 #(
       ctrl      <= CTRL_RST;
       start_tgl <= 1'b0;
     end else if (update_wr) begin
-      if (select_wir) wir <= wir_sr;
+      if (select_wir) begin
+        wir <= wir_sr;
+      end
       if (sel_ctrl) begin
         ctrl                        <= sr[CTRL_W-1:0];
         ctrl[mbist_pkg::CTRL_START] <= 1'b0;
-        if (sr[mbist_pkg::CTRL_START]) start_tgl <= ~start_tgl;
+        if (sr[mbist_pkg::CTRL_START]) begin
+          start_tgl <= ~start_tgl;
+        end
       end
     end
   end
 
   // -- Expected signature -----------------------------------------------------
   if (EXP_W > 0 && EXP_LOAD) begin : g_exp
-    always_ff @(negedge wrck or negedge wrstn)
-      if (!wrstn) exp <= EXP_RST;
-      else if (update_wr && sel_exp) exp <= sr[EXPW1-1:0];
+    always_ff @(negedge wrck or negedge wrstn) begin
+      if (!wrstn) begin
+        exp <= EXP_RST;
+      end else if (update_wr && sel_exp) begin
+        exp <= sr[EXPW1-1:0];
+      end
+    end
   end else begin : g_exp_const
     assign exp = EXP_RST;
   end
 
   // -- Wrapper serial output --------------------------------------------------
   always_comb begin
-    if (select_wir) wso = wir_sr[0];
-    else if (sel_byp) wso = wby;
-    else wso = sr[0];
+    if (select_wir) begin
+      wso = wir_sr[0];
+    end else if (sel_byp) begin
+      wso = wby;
+    end else begin
+      wso = sr[0];
+    end
   end
 
 endmodule

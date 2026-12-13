@@ -7,7 +7,9 @@ module gpio_tb;
   localparam logic [W-1:0] M = '1;
 
   logic clk = 0, rst_n = 0;
-  always #5 clk = ~clk;
+  always begin
+    #5 clk = ~clk;
+  end
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
@@ -84,7 +86,9 @@ module gpio_tb;
   endtask
 
   int pu_changes = 0;
-  always @(pu) pu_changes++;
+  always @(pu) begin
+    pu_changes++;
+  end
 
   initial begin
     logic [31:0] r;
@@ -289,8 +293,11 @@ module gpio_tb;
     rd(IRQ_PEND, r);
     check("all off", r, 0);
 
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 

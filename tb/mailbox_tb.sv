@@ -5,7 +5,9 @@ module mailbox_tb;
   localparam int N = 3;
 
   logic clk = 0, rst_n = 0;
-  always #5 clk = ~clk;
+  always begin
+    #5 clk = ~clk;
+  end
 
   wire rx_vld, rx, tx_vld, tx;
   sbus_drv u_drv (
@@ -16,8 +18,8 @@ module mailbox_tb;
     .tx    (tx)
   );
 
-  wire  [N-1:0] irq;
-  logic         dbg = 1'b0;
+  wire [N-1:0] irq;
+  logic dbg = 1'b0;
   mailbox #(
     .NUM_CORES(N)
   ) dut (
@@ -60,7 +62,9 @@ module mailbox_tb;
     end
     rd(PEND, r);
     check("PEND reset", r, 0);
-    for (int n = 0; n < N; n++) wr(12'(4 * n), 32'h1111_1111 * (n + 1));
+    for (int n = 0; n < N; n++) begin
+      wr(12'(4 * n), 32'h1111_1111 * (n + 1));
+    end
     for (int n = 0; n < N; n++) begin
       rd(12'(4 * n), r);
       check("MSG", r, 32'h1111_1111 * (n + 1));
@@ -116,8 +120,11 @@ module mailbox_tb;
     check("SEM7 set by a write", r, 1);
     check("SEM state", dut.sem, 8'h83);
 
-    if (errors == 0) $display("PASS");
-    else $display("FAIL: %0d errors", errors);
+    if (errors == 0) begin
+      $display("PASS");
+    end else begin
+      $display("FAIL: %0d errors", errors);
+    end
     $finish;
   end
 
