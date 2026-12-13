@@ -224,7 +224,7 @@ class SbusTarget:
                 await clk
                 await ReadOnly()
             we, sel, addr = decode_header(req, self.aw)
-            txn = SbusTxn(we=we, addr=addr, sel=sel)
+            txn = SbusTxn(we=we, addr=addr, sel=sel, t_start=get_sim_time("ns"))
             if we:
                 txn.wdata = sum(b << i for i, b in enumerate(req[self.aw + 5:self.aw + 37]))
             lat = self.latency(txn) if callable(self.latency) else self.latency
@@ -246,4 +246,5 @@ class SbusTarget:
                 await FallingEdge(self.clock)
             self.rx_vld.value = 0
             self.rx.value = 0
+            txn.t_end = get_sim_time("ns")
             self.log.append(txn)

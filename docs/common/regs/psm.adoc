@@ -30,7 +30,7 @@ The PSM register window is at 0x4000_5000 (PSM0) and 0x4000_7000 (PSM1).
 |0x040 |DBG_XY |RO |0 |X and Y
 |0x044 |DBG_OSR |RO |0 |Output shift register
 |0x048 |DBG_ISR |RO |0 |Input shift register
-|0x04C |DBG_CNT |RO |0 |Counters
+|0x04C |DBG_CNT |RO |0x0000_0020 |Counters
 |0x050 |MEMCTRL |RW, L |0 |Memory mode
 |0x054 |SYNC_BYP |RW, L |0 |Synchroniser bypass
 |0x058 |RSTCTRL |RW, L |0 |Pin restart
@@ -599,7 +599,7 @@ DBG_CNT shows the shift counters and the step count, in PSM0 only.
 |===
 |Bits |Field |Access |Reset |Description
 
-|[5:0] |OCNT |RO |0 |Output shift counter (OCNT = 32: the OSR is empty).
+|[5:0] |OCNT |RO |32 |Output shift counter (OCNT = 32: the OSR is empty).
 |[7:6] |- |- |0 |Reserved. Read 0.
 |[13:8] |ICNT |RO |0 |Input shift counter.
 |[15:14] |- |- |0 |Reserved. Read 0.

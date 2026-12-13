@@ -97,7 +97,7 @@ class Variant:
             "COV_DIR": str(test_dir),
             "BLOCK_VARIANT": self.name,
         })
-        args = []
+        args = list(getattr(self.cfg, "PLUSARGS", []))
         if waves:
             args.append(f"+dumpfile_path={test_dir / (self.cfg.TOPLEVEL + '.fst')}")
         try:
@@ -132,7 +132,13 @@ def report():
     from cocotb_coverage.coverage import merge_coverage
     import yaml
     import cov
-    files = sorted(str(p) for p in BUILD.glob("*/tests/*/coverage_*.yml"))
+    files = []
+    for p in sorted(BUILD.glob("*/tests/*/coverage_*.yml")):
+        try:
+            if yaml.safe_load(p.read_text()):
+                files.append(str(p))
+        except (OSError, yaml.YAMLError):
+            print(f"skipping unreadable {p}")
     if not files:
         print("no coverage files")
         return

@@ -32,7 +32,7 @@ async def check_reset(ral, skip=()):
         if _skipped(reg.name, skip) or _read_side_effect(reg, ral):
             continue
         readable = [f for f in reg.fields if ral.field_props(reg, f)["sw"] in ("r", "rw")]
-        if not readable:
+        if not any(ral.field_props(reg, f)["reset"] is not None for f in readable):
             continue
         got = await reg.get()
         for f in readable:

@@ -73,6 +73,10 @@ class Ral:
       await ral.stat.expect(txe=1, rxv=0)    read, check the named fields
       await ral.stat.wait_for(rxv=1)         poll until the fields match
       v = await ral.stat.get()               read; v.txe, v["txe"], int(v)
+      await ral.div.set(0x45, sel=0b0001)    byte-lane write (get takes sel too)
+
+    peakrdl-python renames registers whose name is a Python keyword: a
+    register "in" is ral.register_in.
     """
 
     def __init__(self, block, bus, path=None, cov=None, clock=None):
@@ -103,24 +107,46 @@ class Ral:
     def field_props(self, reg, field):
         return self.props[f"{reg.full_inst_name}.{field.inst_name}"]
 
-    async def _read(self, addr, width, accesswidth):
-        data = await self.bus.ral_read(addr, width, accesswidth)
+    async def _read(self, addr, width, accesswidth, sel=0xF):
+        if sel == 0xF:
+            data = await self.bus.ral_read(addr, width, accesswidth)
+        else:
+            data = await self.bus.read(addr, sel=sel)
         if self.cov:
             self.cov.sample_reg(self, addr, "rd", data)
         return data
 
-    async def _write(self, addr, width, accesswidth, data):
-        await self.bus.ral_write(addr, width, accesswidth, data)
+    async def _write(self, addr, width, accesswidth, data, sel=0xF):
+        if sel == 0xF:
+            await self.bus.ral_write(addr, width, accesswidth, data)
+        else:
+            await self.bus.write(addr, data, sel=sel)
         if self.cov:
             self.cov.sample_reg(self, addr, "wr", data)
 
 
 def _wrap(obj, ral):
-    if hasattr(obj, "fields") and hasattr(obj, "address") and not isinstance(obj, Reg):
+    if isinstance(obj, (Reg, _Array, _Section)):
+        return obj
+    if hasattr(obj, "fields") and hasattr(obj, "address"):
         return Reg(obj, ral)
+    if hasattr(obj, "get_registers") and not hasattr(obj, "read"):
+        return _Section(obj, ral)
     if hasattr(obj, "__getitem__") and not hasattr(obj, "fields") and not hasattr(obj, "read"):
         return _Array(obj, ral)
     return obj
+
+
+class _Section:
+    def __init__(self, sec, ral):
+        self._sec = sec
+        self._ral = ral
+
+    def __getattr__(self, name):
+        return _wrap(getattr(self._sec, name), self._ral)
+
+    def __getitem__(self, idx):
+        return _wrap(self._sec[idx], self._ral)
 
 
 class _Array:
@@ -206,15 +232,16 @@ class Reg:
                 mask |= ((1 << f.width) - 1) << f.lsb
         return value, mask
 
-    async def get(self):
+    async def get(self, sel=0xF):
         return Value(await self._ral._read(self._reg.address, self._reg.width,
-                                           self._reg.accesswidth), self._reg)
+                                           self._reg.accesswidth, sel), self._reg)
 
-    async def set(self, value=None, /, **fields):
+    async def set(self, value=None, /, sel=0xF, **fields):
         if value is not None and fields:
             raise ValueError("give a raw value or fields, not both")
         data = int(value) if value is not None else self.pack(**fields)
-        await self._ral._write(self._reg.address, self._reg.width, self._reg.accesswidth, data)
+        await self._ral._write(self._reg.address, self._reg.width, self._reg.accesswidth,
+                               data, sel)
 
     async def modify(self, **fields):
         """Read-modify-write that leaves write-1-to-clear/set/toggle and

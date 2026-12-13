@@ -121,6 +121,10 @@ jobs:
           # cocotb also returns 0 upon failure
           # check the simulation results
           grep 'errors="0" failures="0"' cocotb/sim_build/results.xml
+      - name: Block-level tests and coverage
+        if: success() || failure()
+        run: |
+          nix develop --command make test-blocks
       - name: Implement the Chip
         if: success() || failure()
         run: |

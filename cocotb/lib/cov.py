@@ -14,7 +14,11 @@ class BlockCoverage:
     """Coverage shared by every block test, in the cocotb-coverage database:
 
       <block>.regs.<reg>.<field>  rd / wr, and rd=0, rd=1, wr=0, wr=1 for
-                                  1-bit fields: built from the RDL
+                                  1-bit fields: built from the RDL; a
+                                  constant (sw=r, hw=r) gets only its reset
+                                  value
+      ign_bus                     (op, size) pairs the block cannot issue,
+                                  e.g. [("rd", "byte")]
       <block>.bus.op, .size, .op_x_size, .rsp
                                   every SBUS frame seen by the monitor
 
@@ -22,8 +26,9 @@ class BlockCoverage:
     cocotb-coverage CoverPoint / CoverCross decorators in the test module.
     """
 
-    def __init__(self, block, ral=None, bus_errors=False):
+    def __init__(self, block, ral=None, bus_errors=False, ign_bus=()):
         self.block = block
+        self._ign_bus = list(ign_bus)
         self._fields = {}
         if ral is not None:
             for reg in ral.regs.values():
@@ -36,10 +41,11 @@ class BlockCoverage:
         for f in reg.fields:
             p = ral.field_props(reg, f)
             bins = []
+            const = p["sw"] == "r" and p["hw"] in ("r", "na") and p["reset"] is not None
             if p["sw"] in ("r", "rw"):
                 bins.append("rd")
                 if f.width == 1:
-                    bins += ["rd=0", "rd=1"]
+                    bins += [f"rd={p['reset']}"] if const else ["rd=0", "rd=1"]
             if p["sw"] in ("w", "rw"):
                 bins.append("wr")
                 if f.width == 1:
@@ -67,7 +73,7 @@ class BlockCoverage:
 
         @CoverPoint(f"{b}.op", xf=lambda t: "wr" if t.we else "rd", bins=["rd", "wr"])
         @CoverPoint(f"{b}.size", xf=lambda t: t.size, bins=["byte", "half", "word"])
-        @CoverCross(f"{b}.op_x_size", items=[f"{b}.op", f"{b}.size"])
+        @CoverCross(f"{b}.op_x_size", items=[f"{b}.op", f"{b}.size"], ign_bins=self._ign_bus)
         def sample(t):
             pass
 

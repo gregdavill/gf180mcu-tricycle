@@ -133,6 +133,7 @@ addrmap dm {
 
         field {
             desc = "1: an implicit ebreak follows the program buffer.";
+            sw = r; hw = r;
         } impebreak[22:22] = 0x1;
 
         field {
@@ -195,14 +196,17 @@ addrmap dm {
 
         field {
             desc = "1: no authentication.";
+            sw = r; hw = r;
         } authenticated[7:7] = 0x1;
 
         field {
             desc = "1: halt-on-reset is supported.";
+            sw = r; hw = r;
         } hasresethaltreq[5:5] = 0x1;
 
         field {
             desc = "3 (Debug Specification 1.0).";
+            sw = r; hw = r;
         } version[3:0] = 0x3;
     } dmstatus @ 0x44;
 

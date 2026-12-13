@@ -570,7 +570,7 @@ addrmap psm #(boolean DBG = true, longint unsigned PINS = 16) {
 
         field {
             desc = "Output shift counter (OCNT = 32: the OSR is empty).";
-        } ocnt[5:0] = 0;
+        } ocnt[5:0] = 32;
 
         field {
             desc = "Input shift counter.";
