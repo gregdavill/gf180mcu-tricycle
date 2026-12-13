@@ -66,11 +66,77 @@
             ];
 
             extra-python-packages =
-              ps: with ps; [
+              ps:
+              let
+                wheel =
+                  {
+                    pname,
+                    version,
+                    hash,
+                    dependencies,
+                  }:
+                  ps.buildPythonPackage {
+                    inherit pname version dependencies;
+                    format = "wheel";
+                    dontCheckRuntimeDeps = true;
+                    src = ps.fetchPypi {
+                      inherit pname version hash;
+                      format = "wheel";
+                      dist = "py3";
+                      python = "py3";
+                    };
+                  };
+                peakrdl-python = wheel {
+                  pname = "peakrdl_python";
+                  version = "4.0.0";
+                  hash = "sha256-vWhpnBdAp6jnhZNyp9oSBor9YpqfprEJZMYYFXPLlMM=";
+                  dependencies = with ps; [
+                    systemrdl-compiler
+                    jinja2
+                  ];
+                };
+                cocotb-coverage = wheel {
+                  pname = "cocotb_coverage";
+                  version = "2.0";
+                  hash = "sha256-H2WhX3QxslS8tfWl0bRnbF6JkZVG3k+qpNv9qG+DAMs=";
+                  dependencies = with ps; [
+                    cocotb
+                    python-constraint
+                    pyyaml
+                  ];
+                };
+                cocotbext-uart = wheel {
+                  pname = "cocotbext_uart";
+                  version = "0.1.4";
+                  hash = "sha256-vnjyZkSXZaHLeHenM/eWu/2+SS5yBQUcTMQT4uDEcn8=";
+                  dependencies = [ ps.cocotb ];
+                };
+                cocotbext-spi = wheel {
+                  pname = "cocotbext_spi";
+                  version = "0.6.2";
+                  hash = "sha256-j4hZTUxCH/PbuzRGXvJiMANbrVqf6ISRiWW0Meg47e0=";
+                  dependencies = [ ps.cocotb ];
+                };
+                cocotbext-i2c = wheel {
+                  pname = "cocotbext_i2c";
+                  version = "0.1.2";
+                  hash = "sha256-1Q0cX4bAhBv6NFbQ3mcAurnOsdJsnmct/WN+ArxPhOI=";
+                  dependencies = [ ps.cocotb ];
+                };
+              in
+              with ps;
+              [
                 pillow
                 systemrdl-compiler
-              ] ++ lib.optionals (ps ? cocotb) [
+                peakrdl-python
+              ]
+              ++ lib.optionals (ps ? cocotb) [
                 cocotb
+                cocotb-bus
+                cocotb-coverage
+                cocotbext-uart
+                cocotbext-spi
+                cocotbext-i2c
                 pytest
               ];
           });

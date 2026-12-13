@@ -228,6 +228,14 @@ test-iob: ## Unit test of the pad I/O cell against the cell models (iverilog)
 	vvp -n tb/build/io_cell_tb
 .PHONY: test-iob
 
+test-blocks: ## Block-level cocotb tests (cocotb/blocks): BLOCKS="uart spi" to pick, TESTS=<regex>, SIM_JOBS, WAVES=1; ends with the coverage report
+	python3 cocotb/blocks/run.py ${BLOCKS}
+.PHONY: test-blocks
+
+coverage: ## Merge and print the functional coverage of the last block-level run (cocotb/blocks/build/coverage.txt)
+	python3 cocotb/blocks/run.py --report
+.PHONY: coverage
+
 UNIT_TESTS = test-sbus test-psm-psram test-psm-flash test-timer test-coremem test-mailbox test-uart \
 	test-spi test-i2c test-dma test-sba test-gpio test-iob
 
@@ -250,7 +258,7 @@ VERIBLE ?=
 VERIBLE_FORMAT = $(if $(VERIBLE),$(VERIBLE)/)verible-verilog-format
 VERIBLE_LINT = $(if $(VERIBLE),$(VERIBLE)/)verible-verilog-lint
 VERIBLE_EXCLUDE = src/servile/% src/core/boot_rom.sv
-SV_FILES = $(filter-out $(VERIBLE_EXCLUDE),$(shell git ls-files 'src/*.sv' 'src/*.svh' 'tb/*.sv'))
+SV_FILES = $(filter-out $(VERIBLE_EXCLUDE),$(shell git ls-files 'src/*.sv' 'src/*.svh' 'tb/*.sv' 'cocotb/*.sv'))
 
 format: ## Format the SystemVerilog sources with Verible (.verible-format)
 	$(VERIBLE_FORMAT) --flagfile=.verible-format --inplace $(SV_FILES)
