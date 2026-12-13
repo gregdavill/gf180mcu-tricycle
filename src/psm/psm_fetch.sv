@@ -6,45 +6,45 @@ module psm_fetch #(
   localparam int unsigned PCW        = $clog2(IMEM_DEPTH),
   localparam int unsigned XW         = XY_WIDTH
 ) (
-  input  logic           clk,
-  input  logic           rst_n,
+  input logic          clk,
+  input logic          rst_n,
   /* verilator lint_off UNUSEDSIGNAL */
-  input  psm_pkg::cfg_t  cfg,
+  input psm_pkg::cfg_t cfg,
   /* verilator lint_on UNUSEDSIGNAL */
 
-  input  logic           en,
-  input  logic           restart,
-  input  logic           soft_rst,
-  input  logic [PCW-1:0] pc,
-  input  logic [PCW-1:0] pc_next,
-  input  logic           mov_pc,
+  input logic           en,
+  input logic           restart,
+  input logic           soft_rst,
+  input logic [PCW-1:0] pc,
+  input logic [PCW-1:0] pc_next,
+  input logic           mov_pc,
 
-  input  logic [XW-1:0]  fw_x,
-  input  logic [XW-1:0]  fw_y,
-  input  logic [5:0]     fw_ocnt,
-  input  logic           fw_txe,
-  input  logic           fw_rxf,
-  input  logic           fw_pin,
+  input logic [XW-1:0] fw_x,
+  input logic [XW-1:0] fw_y,
+  input logic [   5:0] fw_ocnt,
+  input logic          fw_txe,
+  input logic          fw_rxf,
+  input logic          fw_pin,
 
   output logic [PCW-1:0] imem_a2,
-  input  logic [31:0]    imem_q2,
+  input  logic [   31:0] imem_q2,
   input  logic           imem_bus,
   input  logic           imem_we,
   input  logic [PCW-1:0] imem_wa,
 
-  output logic [31:0]    ir_next,
-  output logic           ir_v,
-  output logic           jpin
+  output logic [31:0] ir_next,
+  output logic        ir_v,
+  output logic        jpin
 );
 
   // -- State registers --------------------------------------------------------
-  logic [31:0]    ir_q, start_ir_q;
-  logic           ir_v_q, start_v_q, a2_ok_q, we_q, jpin_q;
+  logic [31:0] ir_q, start_ir_q;
+  logic ir_v_q, start_v_q, a2_ok_q, we_q, jpin_q;
   logic [PCW-1:0] start_pc_q, a2_q, wa_q;
 
   logic [PCW-1:0] start, t_pc, nxt;
-  logic [31:0]    n_ir;
-  logic           n_ir_v, take, rd_ok, start_rd;
+  logic [31:0] n_ir;
+  logic n_ir_v, take, rd_ok, start_rd;
 
   assign start    = cfg.start[PCW-1:0];
   assign rd_ok    = a2_ok_q && !(we_q && wa_q == a2_q);
@@ -79,12 +79,12 @@ module psm_fetch #(
       4'd11:   take = fw_rxf;
       default: take = 1'b0;
     endcase
-    nxt = (n_ir[31:28] == psm_pkg::OP_JMP && take)
-        ? n_ir[PCW-1:0] : PCW'(psm_pkg::seq(7'(t_pc), cfg.wrap_top, cfg.wrap_bot));
+    nxt = (n_ir[31:28] == psm_pkg::OP_JMP && take) ? n_ir[PCW-1:0] :
+        PCW'(psm_pkg::seq(7'(t_pc), cfg.wrap_top, cfg.wrap_bot));
 
-    if (!n_ir_v)            imem_a2 = t_pc;
+    if (!n_ir_v) imem_a2 = t_pc;
     else if (en || restart) imem_a2 = nxt;
-    else                    imem_a2 = start;
+    else imem_a2 = start;
   end
 
   // -- Register update --------------------------------------------------------
@@ -103,7 +103,7 @@ module psm_fetch #(
       we_q    <= imem_we;
       jpin_q  <= fw_pin;
       if (imem_we && (imem_wa == start_pc_q || imem_wa == start)) start_v_q <= 1'b0;
-      else if (start_rd)                                          start_v_q <= 1'b1;
+      else if (start_rd) start_v_q <= 1'b1;
     end
   end
 
@@ -117,7 +117,7 @@ module psm_fetch #(
   end
 
   assign ir_next = n_ir;
-  assign ir_v = ir_v_q;
-  assign jpin = jpin_q;
+  assign ir_v    = ir_v_q;
+  assign jpin    = jpin_q;
 
 endmodule

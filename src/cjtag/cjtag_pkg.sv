@@ -3,8 +3,8 @@
 package cjtag_pkg;
 
   localparam int unsigned ESC_DESEL = 4;
-  localparam int unsigned ESC_SEL   = 6;
-  localparam int unsigned ESC_RST   = 8;
+  localparam int unsigned ESC_SEL = 6;
+  localparam int unsigned ESC_RST = 8;
 
   localparam int unsigned ACT_W = 12;
   localparam logic [ACT_W-1:0] ACT_OSCAN1 = {4'b0000, 4'b1000, 4'b1100};

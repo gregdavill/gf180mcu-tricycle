@@ -8,19 +8,18 @@ module rom_block #(
 ) (
   input  logic             clk,
   input  logic             ce,
-  input  logic [AW-1:0]    a,
+  input  logic [   AW-1:0] a,
   output logic [WIDTH-1:0] q
 );
 
 `ifdef FPGA
-  logic [WIDTH-1:0] mem [DEPTH];
+  logic [WIDTH-1:0] mem[DEPTH];
   initial $readmemh(INIT_FILE, mem);
 
-  always_ff @(posedge clk)
-    if (ce) q <= mem[a];
+  always_ff @(posedge clk) if (ce) q <= mem[a];
 `else
 
-`define ROM_MACRO(name) \
+  `define ROM_MACRO(name) \
       if (INIT_FILE != "") begin : g_file \
         name #(.MEMFILE(INIT_FILE)) u_rom (.a(a), .ce(ce), .clk(clk), .q(q)); \
       end else begin : g_dflt \
@@ -37,7 +36,7 @@ module rom_block #(
     `ROM_MACRO(ROM_unsupported_size)
   end
 
-`undef ROM_MACRO
+  `undef ROM_MACRO
 `endif
 
 endmodule

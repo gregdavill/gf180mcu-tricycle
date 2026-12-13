@@ -353,6 +353,29 @@ def cmd_equiv(args):
     return 1 if fails else 0
 
 
+BANNER = re.compile(r"^( *)// -- (.*?) -{4,}$")
+
+
+def cmd_banners(args):
+    bad = 0
+    for f in args.paths:
+        lines = open(f, encoding="utf8").read().split("\n")
+        out = []
+        for line in lines:
+            m = BANNER.match(line)
+            if m:
+                head = f"{m.group(1)}// -- {m.group(2)} "
+                line = head + "-" * max(4, 80 - len(head))
+            out.append(line)
+        if out != lines:
+            bad += 1
+            if args.check:
+                print(f"{f}: section banner not padded to column 80")
+            else:
+                open(f, "w", encoding="utf8").write("\n".join(out))
+    return 1 if bad and args.check else 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawTextHelpFormatter)
@@ -365,12 +388,16 @@ def main():
     for name in ("list", "stats"):
         s = sub.add_parser(name)
         s.add_argument("paths", nargs="*")
+    b = sub.add_parser("banners")
+    b.add_argument("--check", action="store_true")
+    b.add_argument("paths", nargs="*")
     e = sub.add_parser("equiv")
     e.add_argument("rev")
     e.add_argument("paths", nargs="*")
     args = ap.parse_args()
     fn = {"check": cmd_check, "update": cmd_update, "list": cmd_list,
-          "stats": cmd_stats, "equiv": cmd_equiv}.get(args.cmd or "check")
+          "stats": cmd_stats, "equiv": cmd_equiv,
+          "banners": cmd_banners}.get(args.cmd or "check")
     if args.cmd is None:
         args.strict = False
     sys.exit(fn(args))

@@ -6,29 +6,29 @@ module psm_pin_out #(
   localparam int unsigned PB       = $clog2(NP)
 ) (
   /* verilator lint_off UNUSEDSIGNAL */
-  input  psm_pkg::cfg_t cfg,
+  input  psm_pkg::cfg_t          cfg,
   /* verilator lint_on UNUSEDSIGNAL */
-  input  logic [NP-1:0] pin_r,
-  input  logic [NP-1:0] pin_f,
-  input  logic [NP-1:0] pindir,
-  input  logic          pw_v,
-  input  logic          pw_d,
-  input  logic [PB-1:0] pw_base,
-  input  logic [5:0]    pw_cnt,
-  input  logic [31:0]   pw_r,
-  input  logic [31:0]   pw_f,
-  input  logic          hold_f,
-  input  logic          run,
-  input  logic          first,
-  input  logic          second,
-  input  logic [3:0]    lane_r,
-  input  logic [3:0]    lane_f,
-  output logic [NP-1:0] n_pin_r,
-  output logic [NP-1:0] n_pin_f,
-  output logic [NP-1:0] n_pindir,
-  output logic [NP-1:0] pin_o_rise,
-  output logic [NP-1:0] pin_o_fall,
-  output logic [NP-1:0] pin_oe
+  input  logic          [NP-1:0] pin_r,
+  input  logic          [NP-1:0] pin_f,
+  input  logic          [NP-1:0] pindir,
+  input  logic                   pw_v,
+  input  logic                   pw_d,
+  input  logic          [PB-1:0] pw_base,
+  input  logic          [   5:0] pw_cnt,
+  input  logic          [  31:0] pw_r,
+  input  logic          [  31:0] pw_f,
+  input  logic                   hold_f,
+  input  logic                   run,
+  input  logic                   first,
+  input  logic                   second,
+  input  logic          [   3:0] lane_r,
+  input  logic          [   3:0] lane_f,
+  output logic          [NP-1:0] n_pin_r,
+  output logic          [NP-1:0] n_pin_f,
+  output logic          [NP-1:0] n_pindir,
+  output logic          [NP-1:0] pin_o_rise,
+  output logic          [NP-1:0] pin_o_fall,
+  output logic          [NP-1:0] pin_oe
 );
 
   // -- Rotation ---------------------------------------------------------------
@@ -48,14 +48,14 @@ module psm_pin_out #(
       fr[j]   = pw_r[j];
       ff[j]   = pw_f[j];
       for (int k = 1; k < 32 / NP; k++)
-        if (6'(j + NP * k) < pw_cnt) begin
-          fr[j] = pw_r[j + NP*k];
-          ff[j] = pw_f[j + NP*k];
-        end
+      if (6'(j + NP * k) < pw_cnt) begin
+        fr[j] = pw_r[j+NP*k];
+        ff[j] = pw_f[j+NP*k];
+      end
     end
-    wm = rotl(mask, pw_base);
-    wr = rotl(fr, pw_base);
-    wf = rotl(ff, pw_base);
+    wm       = rotl(mask, pw_base);
+    wr       = rotl(fr, pw_base);
+    wf       = rotl(ff, pw_base);
     w_pin_r  = pw_v ? ((pin_r & ~wm) | (wr & wm)) : pin_r;
     n_pin_f  = pw_v ? ((pin_f & ~wm) | (wf & wm)) : pin_f;
     n_pindir = pw_d ? ((pindir & ~wm) | (wr & wm)) : pindir;
@@ -64,10 +64,10 @@ module psm_pin_out #(
 
   // -- Output lanes -----------------------------------------------------------
   logic [NP-1:0] o_r, o_f, o_e;
-  logic          lr, lf;
-  logic [4:0]    lpin;
-  logic [3:0]    lane_en, lane_idle;
-  logic [19:0]   lane_pin;
+  logic lr, lf;
+  logic [4:0] lpin;
+  logic [3:0] lane_en, lane_idle;
+  logic [  19:0] lane_pin;
   logic [NP-1:0] od;
   assign lane_en   = cfg.lane_en;
   assign lane_idle = cfg.lane_idle;
@@ -75,7 +75,7 @@ module psm_pin_out #(
   assign od        = cfg.od[NP-1:0];
 
   always_comb begin
-    o_r  = (run && first)  ? w_pin_r : n_pin_f;
+    o_r  = (run && first) ? w_pin_r : n_pin_f;
     o_f  = (run && second) ? w_pin_r : n_pin_f;
     o_e  = n_pindir;
     lr   = 1'b0;
@@ -85,7 +85,7 @@ module psm_pin_out #(
       lpin = 5'(lane_pin >> (5 * l));
       if (lane_en[l] && 32'(lpin) < NP) begin
         if (run) begin
-          lr = first  ? lane_r[l] : lane_f[l];
+          lr = first ? lane_r[l] : lane_f[l];
           lf = second ? lane_r[l] : lane_f[l];
         end else if (lane_r[l] != lane_f[l]) begin
           lr = lane_idle[l];

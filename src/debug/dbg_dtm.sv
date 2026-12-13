@@ -4,82 +4,82 @@
 `default_nettype none
 
 module dbg_dtm #(
-    parameter int unsigned IDLE = 2
+  parameter int unsigned IDLE = 2
 ) (
-    input wire tck,
-    input wire trst_n,
+  input wire tck,
+  input wire trst_n,
 
-    input  wire [4:0] ir,
-    input  wire       capture_dr,
-    input  wire       shift_dr,
-    input  wire       update_dr,
-    input  wire       tdi,
-    output wire       tdo,
-    output wire       selected,
+  input  wire [4:0] ir,
+  input  wire       capture_dr,
+  input  wire       shift_dr,
+  input  wire       update_dr,
+  input  wire       tdi,
+  output wire       tdo,
+  output wire       selected,
 
-    output logic        req_tgl,
-    output logic [ 6:0] req_addr,
-    output logic [31:0] req_data,
-    output logic [ 1:0] req_op,
-    input  wire         ack_tgl,
-    input  wire  [31:0] rsp_data
+  output logic        req_tgl,
+  output logic [ 6:0] req_addr,
+  output logic [31:0] req_data,
+  output logic [ 1:0] req_op,
+  input  wire         ack_tgl,
+  input  wire  [31:0] rsp_data
 );
 
-    localparam logic [4:0] IR_DTMCS = 5'h10;
-    localparam logic [4:0] IR_DMI = 5'h11;
+  localparam logic [4:0] IR_DTMCS = 5'h10;
+  localparam logic [4:0] IR_DMI   = 5'h11;
 
-    assign selected = (ir == IR_DTMCS) || (ir == IR_DMI);
+  assign selected = (ir == IR_DTMCS) || (ir == IR_DMI);
 
-    (* keep *) logic ack_s1;
-    logic ack_s2;
-    always_ff @(posedge tck or negedge trst_n) begin
-        if (!trst_n) begin
-            ack_s1 <= 1'b0;
-            ack_s2 <= 1'b0;
-        end else begin
-            ack_s1 <= ack_tgl;
-            ack_s2 <= ack_s1;
-        end
+  (* keep *)logic ack_s1;
+  logic ack_s2;
+  always_ff @(posedge tck or negedge trst_n) begin
+    if (!trst_n) begin
+      ack_s1 <= 1'b0;
+      ack_s2 <= 1'b0;
+    end else begin
+      ack_s1 <= ack_tgl;
+      ack_s2 <= ack_s1;
     end
+  end
 
-    wire pending = (req_tgl != ack_s2);
+  wire pending = (req_tgl != ack_s2);
 
-    logic        sticky_busy;
-    logic [40:0] sr;
+  logic sticky_busy;
+  logic [40:0] sr;
 
-    wire [31:0] dtmcs = {14'd0, 2'b00, 1'b0, 3'(IDLE), sticky_busy ? 2'd3 : 2'd0, 6'd7, 4'd1};
+  wire [31:0] dtmcs = {14'd0, 2'b00, 1'b0, 3'(IDLE), sticky_busy ? 2'd3 : 2'd0, 6'd7, 4'd1};
 
-    wire dmi_go = (ir == IR_DMI) && update_dr && !sticky_busy && !pending &&
-                  (sr[1:0] == 2'd1 || sr[1:0] == 2'd2);
+  wire dmi_go = (ir == IR_DMI) && update_dr && !sticky_busy && !pending &&
+      (sr[1:0] == 2'd1 || sr[1:0] == 2'd2);
 
-    always_ff @(posedge tck or negedge trst_n) begin
-        if (!trst_n) begin
-            req_tgl     <= 1'b0;
-            sticky_busy <= 1'b0;
-        end else begin
-            if (ir == IR_DTMCS && update_dr && (sr[16] || sr[17])) sticky_busy <= 1'b0;
-            if (ir == IR_DMI && capture_dr && pending) sticky_busy <= 1'b1;
-            if (dmi_go) req_tgl <= !req_tgl;
-        end
+  always_ff @(posedge tck or negedge trst_n) begin
+    if (!trst_n) begin
+      req_tgl     <= 1'b0;
+      sticky_busy <= 1'b0;
+    end else begin
+      if (ir == IR_DTMCS && update_dr && (sr[16] || sr[17])) sticky_busy <= 1'b0;
+      if (ir == IR_DMI && capture_dr && pending) sticky_busy <= 1'b1;
+      if (dmi_go) req_tgl <= !req_tgl;
     end
+  end
 
-    always_ff @(posedge tck) begin
-        if (ir == IR_DTMCS) begin
-            if (capture_dr) sr <= {9'd0, dtmcs};
-            if (shift_dr) sr <= {9'd0, tdi, sr[31:1]};
-        end
-        if (ir == IR_DMI) begin
-            if (capture_dr) sr <= {req_addr, rsp_data, (sticky_busy || pending) ? 2'd3 : 2'd0};
-            if (shift_dr) sr <= {tdi, sr[40:1]};
-        end
-        if (dmi_go) begin
-            req_addr <= sr[40:34];
-            req_data <= sr[33:2];
-            req_op   <= sr[1:0];
-        end
+  always_ff @(posedge tck) begin
+    if (ir == IR_DTMCS) begin
+      if (capture_dr) sr <= {9'd0, dtmcs};
+      if (shift_dr) sr <= {9'd0, tdi, sr[31:1]};
     end
+    if (ir == IR_DMI) begin
+      if (capture_dr) sr <= {req_addr, rsp_data, (sticky_busy || pending) ? 2'd3 : 2'd0};
+      if (shift_dr) sr <= {tdi, sr[40:1]};
+    end
+    if (dmi_go) begin
+      req_addr <= sr[40:34];
+      req_data <= sr[33:2];
+      req_op   <= sr[1:0];
+    end
+  end
 
-    assign tdo = sr[0];
+  assign tdo = sr[0];
 
 endmodule
 

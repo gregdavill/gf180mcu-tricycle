@@ -7,43 +7,49 @@ module mbist_engine #(
   localparam int unsigned AW      = $clog2(DEPTH),
   localparam int unsigned WE_W    = (WIDTH + 7) / 8
 ) (
-  input  logic             clk,
-  input  logic             rst_n,
+  input logic clk,
+  input logic rst_n,
 
-  input  logic             en,
-  input  logic             start,
-  input  logic             resume,
-  input  logic             sof,
-  input  logic [1:0]       chk,
-  input  logic [1:0]       alg,
-  input  logic [2:0]       bg_sel,
-  input  logic             bg_col,
-  input  logic             bg_row,
+  input logic       en,
+  input logic       start,
+  input logic       resume,
+  input logic       sof,
+  input logic [1:0] chk,
+  input logic [1:0] alg,
+  input logic [2:0] bg_sel,
+  input logic       bg_col,
+  input logic       bg_row,
 
   output logic             busy,
   output logic             done,
   output logic             fail,
   output logic             halted,
-  output logic [2:0]       elem,
-  output logic [2:0]       opi,
-  output logic [AW-1:0]    addr,
+  output logic [      2:0] elem,
+  output logic [      2:0] opi,
+  output logic [   AW-1:0] addr,
   output logic [WIDTH-1:0] fail_bits,
 
   output logic             sram_ce,
-  output logic [AW-1:0]    sram_a,
+  output logic [   AW-1:0] sram_a,
   output logic [WIDTH-1:0] sram_d,
-  output logic [WE_W-1:0]  sram_we,
+  output logic [ WE_W-1:0] sram_we,
   input  logic [WIDTH-1:0] sram_q1,
   input  logic [WIDTH-1:0] sram_q2
 );
 
   // -- Parameters and state ---------------------------------------------------
-  localparam int unsigned   RL       = (ROW_LSB < AW) ? ROW_LSB : 0;
-  localparam logic [AW-1:0] ADDR_MAX = AW'(DEPTH - 1);
-  localparam int unsigned   MAX_OPS  = 6;
+  localparam int unsigned          RL       = (ROW_LSB < AW) ? ROW_LSB : 0;
+  localparam logic        [AW-1:0] ADDR_MAX = AW'(DEPTH - 1);
+  localparam int unsigned          MAX_OPS  = 6;
 
   typedef enum logic [2:0] {
-    S_IDLE, S_INIT, S_ACC, S_CMP, S_HALT, S_DONE, S_WAIT
+    S_IDLE,
+    S_INIT,
+    S_ACC,
+    S_CMP,
+    S_HALT,
+    S_DONE,
+    S_WAIT
   } state_e;
 
   state_e st;
@@ -53,40 +59,50 @@ module mbist_engine #(
     logic [15:0] w;
     w = 16'h0000;
     case (a)
-      2'd0: case (i)
-              3'd0: w = 16'h1002;  3'd1: w = 16'h200C;  3'd2: w = 16'h2009;
-              3'd3: w = 16'hA00C;  3'd4: w = 16'hA009;  3'd5: w = 16'h1000;
-              default: w = 16'h0000;
-            endcase
-      2'd1: case (i)
-              3'd0: w = 16'h1002;  3'd1: w = 16'h5320;  3'd2: w = 16'h5275;
-              3'd3: w = 16'hD320;  3'd4: w = 16'hD275;  3'd5: w = 16'h1000;
-              default: w = 16'h0000;
-            endcase
-      2'd2:    w = (i == 3'd0) ? 16'h1002 : 16'h0000;
+      2'd0:
+      case (i)
+        3'd0:    w = 16'h1002;
+        3'd1:    w = 16'h200C;
+        3'd2:    w = 16'h2009;
+        3'd3:    w = 16'hA00C;
+        3'd4:    w = 16'hA009;
+        3'd5:    w = 16'h1000;
+        default: w = 16'h0000;
+      endcase
+      2'd1:
+      case (i)
+        3'd0:    w = 16'h1002;
+        3'd1:    w = 16'h5320;
+        3'd2:    w = 16'h5275;
+        3'd3:    w = 16'hD320;
+        3'd4:    w = 16'hD275;
+        3'd5:    w = 16'h1000;
+        default: w = 16'h0000;
+      endcase
+      2'd2: w = (i == 3'd0) ? 16'h1002 : 16'h0000;
       default: w = (i == 3'd0) ? 16'h1000 : 16'h0000;
     endcase
     rom = w;
   endfunction
 
   // -- Operation decode -------------------------------------------------------
-  logic [15:0]      cur;
-  logic             cur_dir, last_op, last_addr, prog_end, inv, mism;
-  logic [2:0]       cur_n;
-  logic [1:0]       cur_op;
+  logic [15:0] cur;
+  logic cur_dir, last_op, last_addr, prog_end, inv, mism;
+  logic [2:0] cur_n;
+  logic [1:0] cur_op;
   logic [WIDTH-1:0] bgv, data, x1, x2, xa;
 
   always_comb begin
     cur       = rom(alg, elem);
     cur_dir   = cur[15];
     cur_n     = (cur[14:12] > 3'(MAX_OPS)) ? 3'(MAX_OPS) : cur[14:12];
-    cur_op    = cur[opi*2 +: 2];
+    cur_op    = cur[opi*2+:2];
     last_op   = (opi == cur_n - 3'd1);
     last_addr = cur_dir ? (addr == '0) : (addr == ADDR_MAX);
     prog_end  = (cur_n == 3'd0);
 
     for (int i = 0; i < WIDTH; i++)
-      bgv[i] = (bg_sel == 3'd0) ? 1'b0 : 1'((i >> (bg_sel - 3'd1)) & 1);
+    bgv[i] = (bg_sel == 3'd0) ? 1'b0 : 1'((i >> (bg_sel - 3'd1)) & 1);
     inv  = (bg_col & addr[0]) ^ (bg_row & addr[RL]);
     data = bgv ^ {WIDTH{inv ^ cur_op[0]}};
 
@@ -97,16 +113,16 @@ module mbist_engine #(
   end
 
   // -- Sequencer advance ------------------------------------------------------
-  logic [2:0]    adv_opi, adv_elem;
-  logic [AW-1:0] adv_addr;
-  state_e        adv_st;
+  logic [2:0] adv_opi, adv_elem;
+  logic   [AW-1:0] adv_addr;
+  state_e          adv_st;
 
   always_comb begin
     adv_opi  = last_op ? 3'd0 : opi + 3'd1;
     adv_addr = (last_op && !last_addr) ? (cur_dir ? addr - 1'b1 : addr + 1'b1) : addr;
     adv_elem = (last_op && last_addr) ? elem + 3'd1 : elem;
     if (last_op && last_addr) adv_st = S_INIT;
-    else                      adv_st = S_ACC;
+    else adv_st = S_ACC;
   end
 
   // -- March sequencer --------------------------------------------------------

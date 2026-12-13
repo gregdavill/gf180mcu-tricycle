@@ -34,187 +34,187 @@
 `endif
 
 module chip_top #(
-    parameter NUM_DVDD_PADS = `NUM_DVDD_PADS,
-    parameter NUM_DVSS_PADS = `NUM_DVSS_PADS,
+  parameter NUM_DVDD_PADS = `NUM_DVDD_PADS,
+  parameter NUM_DVSS_PADS = `NUM_DVSS_PADS,
 
-    parameter NUM_VDD_PADS = `NUM_VDD_PADS,
-    parameter NUM_VSS_PADS = `NUM_VSS_PADS,
+  parameter NUM_VDD_PADS = `NUM_VDD_PADS,
+  parameter NUM_VSS_PADS = `NUM_VSS_PADS,
 
-    parameter NUM_BIDIR_PADS = `NUM_BIDIR_PADS
-    )(
-    `ifdef USE_POWER_PINS
-    inout  wire VDD,
-    inout  wire VSS,
-    inout  wire DVDD,
-    inout  wire DVSS,
-    `endif
+  parameter NUM_BIDIR_PADS = `NUM_BIDIR_PADS
+) (
+`ifdef USE_POWER_PINS
+  inout wire VDD,
+  inout wire VSS,
+  inout wire DVDD,
+  inout wire DVSS,
+`endif
 
-    inout  wire clk_PAD,
-    inout  wire rst_n_PAD,
+  inout wire clk_PAD,
+  inout wire rst_n_PAD,
 
-    inout  wire [NUM_BIDIR_PADS-1:0] bidir_PAD
+  inout wire [NUM_BIDIR_PADS-1:0] bidir_PAD
 );
 
-    // -- Pad nets -------------------------------------------------------------
-    wire clk_PAD2CORE;
-    wire rst_n_PAD2CORE;
+  // -- Pad nets ---------------------------------------------------------------
+  wire                      clk_PAD2CORE;
+  wire                      rst_n_PAD2CORE;
 
-    wire [NUM_BIDIR_PADS-1:0] bidir_PAD2CORE;
-    wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD;
-    wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_OE;
-    wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_CS;
-    wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_SL;
-    wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_IE;
-    wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_PU;
-    wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_PD;
+  wire [NUM_BIDIR_PADS-1:0] bidir_PAD2CORE;
+  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD;
+  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_OE;
+  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_CS;
+  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_SL;
+  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_IE;
+  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_PU;
+  wire [NUM_BIDIR_PADS-1:0] bidir_CORE2PAD_PD;
 
-    // -- Power pads -----------------------------------------------------------
-    `ifdef USE_POWER_PINS
-    `ifdef PAD_gf180mcu_fd_io
-    assign VDD = DVDD;
-    assign VSS = DVSS;
-    `endif
-    `endif
+  // -- Power pads -------------------------------------------------------------
+`ifdef USE_POWER_PINS
+`ifdef PAD_gf180mcu_fd_io
+  assign VDD = DVDD;
+  assign VSS = DVSS;
+`endif
+`endif
 
-    generate
-    for (genvar i=0; i<NUM_DVDD_PADS; i++) begin : dvdd_pads
-        (* keep *)
-        `gf180mcu_xxx_io__dvdd pad (
-            `ifdef USE_POWER_PINS
-            .DVDD   (DVDD),
-            .DVSS   (DVSS),
-            .VDD    (VDD),
-            .VSS    (VSS)
-            `endif
-        );
+  generate
+    for (genvar i = 0; i < NUM_DVDD_PADS; i++) begin : dvdd_pads
+      (* keep *)
+      `gf180mcu_xxx_io__dvdd pad (
+`ifdef USE_POWER_PINS
+        .DVDD(DVDD),
+        .DVSS(DVSS),
+        .VDD (VDD),
+        .VSS (VSS)
+`endif
+      );
     end
-    for (genvar i=0; i<NUM_DVSS_PADS; i++) begin : dvss_pads
-        (* keep *)
-        `gf180mcu_xxx_io__dvss pad (
-            `ifdef USE_POWER_PINS
-            .DVDD   (DVDD),
-            .DVSS   (DVSS),
-            .VDD    (VDD),
-            .VSS    (VSS)
-            `endif
-        );
+    for (genvar i = 0; i < NUM_DVSS_PADS; i++) begin : dvss_pads
+      (* keep *)
+      `gf180mcu_xxx_io__dvss pad (
+`ifdef USE_POWER_PINS
+        .DVDD(DVDD),
+        .DVSS(DVSS),
+        .VDD (VDD),
+        .VSS (VSS)
+`endif
+      );
     end
-    for (genvar i=0; i<NUM_VDD_PADS; i++) begin : vdd_pads
-        (* keep *)
-        `gf180mcu_xxx_io__vdd pad (
-            `ifdef USE_POWER_PINS
-            .DVDD   (DVDD),
-            .DVSS   (DVSS),
-            .VDD    (VDD),
-            .VSS    (VSS)
-            `endif
-        );
+    for (genvar i = 0; i < NUM_VDD_PADS; i++) begin : vdd_pads
+      (* keep *)
+      `gf180mcu_xxx_io__vdd pad (
+`ifdef USE_POWER_PINS
+        .DVDD(DVDD),
+        .DVSS(DVSS),
+        .VDD (VDD),
+        .VSS (VSS)
+`endif
+      );
     end
-    for (genvar i=0; i<NUM_VSS_PADS; i++) begin : vss_pads
-        (* keep *)
-        `gf180mcu_xxx_io__vss pad (
-            `ifdef USE_POWER_PINS
-            .DVDD   (DVDD),
-            .DVSS   (DVSS),
-            .VDD    (VDD),
-            .VSS    (VSS)
-            `endif
-        );
+    for (genvar i = 0; i < NUM_VSS_PADS; i++) begin : vss_pads
+      (* keep *)
+      `gf180mcu_xxx_io__vss pad (
+`ifdef USE_POWER_PINS
+        .DVDD(DVDD),
+        .DVSS(DVSS),
+        .VDD (VDD),
+        .VSS (VSS)
+`endif
+      );
     end
-    endgenerate
+  endgenerate
 
-    // -- Clock and reset pads -------------------------------------------------
-    (* keep *)
-    `gf180mcu_xxx_io__in_s clk_pad (
-        `ifdef USE_POWER_PINS
-        .DVDD   (DVDD),
-        .DVSS   (DVSS),
-        .VDD    (VDD),
-        .VSS    (VSS),
-        `endif
-    
-        .Y      (clk_PAD2CORE),
-        .PAD    (clk_PAD),
-        
-        .PU     (1'b0),
-        .PD     (1'b0)
-    );
-    
-    (* keep *)
-    `gf180mcu_xxx_io__in_c rst_n_pad (
-        `ifdef USE_POWER_PINS
-        .DVDD   (DVDD),
-        .DVSS   (DVSS),
-        .VDD    (VDD),
-        .VSS    (VSS),
-        `endif
-    
-        .Y      (rst_n_PAD2CORE),
-        .PAD    (rst_n_PAD),
-        
-        .PU     (1'b0),
-        .PD     (1'b0)
-    );
+  // -- Clock and reset pads ---------------------------------------------------
+  (* keep *)
+  `gf180mcu_xxx_io__in_s clk_pad (
+`ifdef USE_POWER_PINS
+    .DVDD(DVDD),
+    .DVSS(DVSS),
+    .VDD (VDD),
+    .VSS (VSS),
+`endif
 
-    // -- Bidirectional pads ---------------------------------------------------
-    generate
-    for (genvar i=0; i<NUM_BIDIR_PADS; i++) begin : bidir
-        (* keep *)
-        `gf180mcu_xxx_io__bi_24t pad (
-            `ifdef USE_POWER_PINS
-            .DVDD   (DVDD),
-            .DVSS   (DVSS),
-            .VDD    (VDD),
-            .VSS    (VSS),
-            `endif
-        
-            .A      (bidir_CORE2PAD[i]),
-            .OE     (bidir_CORE2PAD_OE[i]),
-            .Y      (bidir_PAD2CORE[i]),
-            .PAD    (bidir_PAD[i]),
-            
-            .CS     (bidir_CORE2PAD_CS[i]),
-            .SL     (bidir_CORE2PAD_SL[i]),
-            .IE     (bidir_CORE2PAD_IE[i]),
+    .Y  (clk_PAD2CORE),
+    .PAD(clk_PAD),
 
-            .PU     (bidir_CORE2PAD_PU[i]),
-            .PD     (bidir_CORE2PAD_PD[i])
-        );
+    .PU(1'b0),
+    .PD(1'b0)
+  );
+
+  (* keep *)
+  `gf180mcu_xxx_io__in_c rst_n_pad (
+`ifdef USE_POWER_PINS
+    .DVDD(DVDD),
+    .DVSS(DVSS),
+    .VDD (VDD),
+    .VSS (VSS),
+`endif
+
+    .Y  (rst_n_PAD2CORE),
+    .PAD(rst_n_PAD),
+
+    .PU(1'b0),
+    .PD(1'b0)
+  );
+
+  // -- Bidirectional pads -----------------------------------------------------
+  generate
+    for (genvar i = 0; i < NUM_BIDIR_PADS; i++) begin : bidir
+      (* keep *)
+      `gf180mcu_xxx_io__bi_24t pad (
+`ifdef USE_POWER_PINS
+        .DVDD(DVDD),
+        .DVSS(DVSS),
+        .VDD (VDD),
+        .VSS (VSS),
+`endif
+
+        .A  (bidir_CORE2PAD[i]),
+        .OE (bidir_CORE2PAD_OE[i]),
+        .Y  (bidir_PAD2CORE[i]),
+        .PAD(bidir_PAD[i]),
+
+        .CS(bidir_CORE2PAD_CS[i]),
+        .SL(bidir_CORE2PAD_SL[i]),
+        .IE(bidir_CORE2PAD_IE[i]),
+
+        .PU(bidir_CORE2PAD_PU[i]),
+        .PD(bidir_CORE2PAD_PD[i])
+      );
     end
-    endgenerate
+  endgenerate
 
-    // -- Core -----------------------------------------------------------------
-    chip_core #(
-        .NUM_BIDIR_PADS  (NUM_BIDIR_PADS)
-    ) u_chip_core (
-        `ifdef USE_POWER_PINS
-        .VDD        (VDD),
-        .VSS        (VSS),
-        `endif
-    
-        .clk        (clk_PAD2CORE),
-        .rst_n      (rst_n_PAD2CORE),
+  // -- Core -------------------------------------------------------------------
+  chip_core #(
+    .NUM_BIDIR_PADS(NUM_BIDIR_PADS)
+  ) u_chip_core (
+`ifdef USE_POWER_PINS
+    .VDD(VDD),
+    .VSS(VSS),
+`endif
 
-        .bidir_in   (bidir_PAD2CORE),
-        .bidir_out  (bidir_CORE2PAD),
-        .bidir_oe   (bidir_CORE2PAD_OE),
-        .bidir_cs   (bidir_CORE2PAD_CS),
-        .bidir_sl   (bidir_CORE2PAD_SL),
-        .bidir_ie   (bidir_CORE2PAD_IE),
-        .bidir_pu   (bidir_CORE2PAD_PU),
-        .bidir_pd   (bidir_CORE2PAD_PD)
-    );
-    
-    // -- Identification and logo macros ---------------------------------------
-    (* keep *) gf180mcu_ws_ip__qrcode_id qrcode_id ();
-    (* keep *) gf180mcu_ws_ip__shuttle_id shuttle_id ();
-    (* keep *) gf180mcu_ws_ip__project_id project_id ();
-    (* keep *) gf180mcu_ws_ip__marker marker ();
-    
-    (* keep *) gf180mcu_ws_ip__logo wafer_space_logo ();
+    .clk  (clk_PAD2CORE),
+    .rst_n(rst_n_PAD2CORE),
 
-    (* keep *)
-    gf180mcu_gsd__logo gsd_logo ();
+    .bidir_in (bidir_PAD2CORE),
+    .bidir_out(bidir_CORE2PAD),
+    .bidir_oe (bidir_CORE2PAD_OE),
+    .bidir_cs (bidir_CORE2PAD_CS),
+    .bidir_sl (bidir_CORE2PAD_SL),
+    .bidir_ie (bidir_CORE2PAD_IE),
+    .bidir_pu (bidir_CORE2PAD_PU),
+    .bidir_pd (bidir_CORE2PAD_PD)
+  );
+
+  // -- Identification and logo macros -----------------------------------------
+  (* keep *) gf180mcu_ws_ip__qrcode_id qrcode_id ();
+  (* keep *) gf180mcu_ws_ip__shuttle_id shuttle_id ();
+  (* keep *) gf180mcu_ws_ip__project_id project_id ();
+  (* keep *) gf180mcu_ws_ip__marker marker ();
+
+  (* keep *) gf180mcu_ws_ip__logo wafer_space_logo ();
+
+  (* keep *)
+  gf180mcu_gsd__logo gsd_logo ();
 
 endmodule
 

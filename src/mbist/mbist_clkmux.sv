@@ -26,7 +26,7 @@ module mbist_clkmux (
 
   always_ff @(negedge clk_a or negedge rst_a_n)
     if (!rst_a_n) a_on <= 1'b0;
-    else          a_on <= a_s2;
+    else a_on <= a_s2;
 
   always_ff @(posedge clk_b or negedge rst_b_n)
     if (!rst_b_n) begin
@@ -39,10 +39,24 @@ module mbist_clkmux (
 
   always_ff @(negedge clk_b or negedge rst_b_n)
     if (!rst_b_n) b_on <= 1'b0;
-    else          b_on <= b_s2;
+    else b_on <= b_s2;
 
-  mbist_icg u_ga (.clk(clk_a), .en(a_s2 & ce_a), .te(1'b0), .gclk(ga));
-  mbist_icg u_gb (.clk(clk_b), .en(b_s2 & ce_b), .te(1'b0), .gclk(gb));
-  mbist_clkor u_or (.a(ga), .b(gb), .y(clk_o));
+  mbist_icg u_ga (
+    .clk (clk_a),
+    .en  (a_s2 & ce_a),
+    .te  (1'b0),
+    .gclk(ga)
+  );
+  mbist_icg u_gb (
+    .clk (clk_b),
+    .en  (b_s2 & ce_b),
+    .te  (1'b0),
+    .gclk(gb)
+  );
+  mbist_clkor u_or (
+    .a(ga),
+    .b(gb),
+    .y(clk_o)
+  );
 
 endmodule

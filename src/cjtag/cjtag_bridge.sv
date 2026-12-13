@@ -3,7 +3,7 @@
 module cjtag_bridge #(
   parameter int unsigned ESC_W = 4
 ) (
-  input  logic rst_n,
+  input logic rst_n,
 
   input  logic tckc,
   input  logic tmsc_i,
@@ -22,29 +22,28 @@ module cjtag_bridge #(
   localparam int unsigned ACT_CW = $clog2(cjtag_pkg::ACT_W);
   localparam logic [ACT_CW-1:0] ACT_LAST = ACT_CW'(cjtag_pkg::ACT_W - 1);
 
-  localparam logic [1:0] ST_OFFLINE  = 2'd0,
-                         ST_ACTIVATE = 2'd1,
-                         ST_ONLINE   = 2'd2;
+  localparam logic [1:0] ST_OFFLINE = 2'd0, ST_ACTIVATE = 2'd1, ST_ONLINE = 2'd2;
 
-  logic [1:0]               st;
-  logic [1:0]               slot;
-  logic [ACT_CW-1:0]        act_cnt;
-  logic                     act_ok;
+  logic [       1:0] st;
+  logic [       1:0] slot;
+  logic [ACT_CW-1:0] act_cnt;
+  logic              act_ok;
 
   // -- Escape detection -------------------------------------------------------
-  localparam logic [ESC_W:0] E_DESEL = (ESC_W+1)'(cjtag_pkg::ESC_DESEL),
-                             E_SEL   = (ESC_W+1)'(cjtag_pkg::ESC_SEL),
-                             E_RST   = (ESC_W+1)'(cjtag_pkg::ESC_RST);
+  localparam logic [ESC_W:0] E_DESEL = (ESC_W + 1)'(cjtag_pkg::ESC_DESEL),
+      E_SEL = (ESC_W + 1)'(cjtag_pkg::ESC_SEL), E_RST = (ESC_W + 1)'(cjtag_pkg::ESC_RST);
 
   logic [ESC_W:0] edges, edges_live;
-  logic           esc, esc_rst, esc_sel, esc_live;
+  logic esc, esc_rst, esc_sel, esc_live;
 
-  cjtag_esc #(.ESC_W(ESC_W)) u_esc (
-    .rst_n      (rst_n),
-    .tckc       (tckc),
-    .tmsc       (tmsc_i),
-    .edges      (edges),
-    .edges_live (edges_live)
+  cjtag_esc #(
+    .ESC_W(ESC_W)
+  ) u_esc (
+    .rst_n     (rst_n),
+    .tckc      (tckc),
+    .tmsc      (tmsc_i),
+    .edges     (edges),
+    .edges_live(edges_live)
   );
 
   assign esc      = edges >= E_DESEL;
@@ -77,7 +76,7 @@ module cjtag_bridge #(
               st     <= ST_ONLINE;
               trst_n <= 1'b1;
             end else begin
-              st     <= ST_OFFLINE;
+              st <= ST_OFFLINE;
             end
             slot <= cjtag_pkg::SLOT_TDI;
           end
@@ -107,9 +106,9 @@ module cjtag_bridge #(
   assign tck_en = online && (slot == cjtag_pkg::SLOT_TDO) && !esc;
 
   cjtag_icg u_tck (
-    .clk  (tckc),
-    .en   (tck_en),
-    .gclk (tck)
+    .clk (tckc),
+    .en  (tck_en),
+    .gclk(tck)
   );
 
   always_ff @(negedge tckc or negedge rst_n)

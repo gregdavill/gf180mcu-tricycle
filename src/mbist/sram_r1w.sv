@@ -1,41 +1,39 @@
 // SPDX-FileCopyrightText: © 2026 Greg Davill <greg.davill@gmail.com>
 // SPDX-License-Identifier: BSD-3-Clause
 module sram_r1w #(
-  parameter  int unsigned DEPTH = 16,
-  parameter  int unsigned WIDTH = 8,
+  parameter  int unsigned DEPTH  = 16,
+  parameter  int unsigned WIDTH  = 8,
   parameter  int unsigned COLMUX = 4,
-  localparam int unsigned AW    = $clog2(DEPTH),
-  localparam int unsigned WE_W  = (WIDTH + 7) / 8
+  localparam int unsigned AW     = $clog2(DEPTH),
+  localparam int unsigned WE_W   = (WIDTH + 7) / 8
 ) (
   input  logic             clk1,
   input  logic             ce1,
-  input  logic [AW-1:0]    a1,
+  input  logic [   AW-1:0] a1,
   input  logic [WIDTH-1:0] d1,
-  input  logic [WE_W-1:0]  we1,
+  input  logic [ WE_W-1:0] we1,
   output logic [WIDTH-1:0] q1,
 
   input  logic             clk2,
   input  logic             ce2,
-  input  logic [AW-1:0]    a2,
+  input  logic [   AW-1:0] a2,
   output logic [WIDTH-1:0] q2
 );
 
 `ifdef FPGA
-  logic [WIDTH-1:0] mem [DEPTH];
-  logic [AW-1:0]    a1_l;
+  logic [WIDTH-1:0] mem  [DEPTH];
+  logic [   AW-1:0] a1_l;
 
   always_ff @(posedge clk1)
     if (ce1) begin
-      for (int i = 0; i < WIDTH; i++)
-        if (we1[i / 8]) mem[a1][i] <= d1[i];
+      for (int i = 0; i < WIDTH; i++) if (we1[i/8]) mem[a1][i] <= d1[i];
       a1_l <= a1;
     end
   assign q1 = mem[a1_l];
 
-  always_ff @(posedge clk2)
-    if (ce2) q2 <= mem[a2];
+  always_ff @(posedge clk2) if (ce2) q2 <= mem[a2];
 `else
-`define R1W_MACRO(name) \
+  `define R1W_MACRO(name) \
       name u_mem (.a1(a1), .d1(d1), .we1(we1), .ce1(ce1), .clk1(clk1), .q1(q1), \
                   .a2(a2), .ce2(ce2), .clk2(clk2), .q2(q2));
 
@@ -61,7 +59,7 @@ module sram_r1w #(
     `R1W_MACRO(R1W8T_Block_unsupported_size)
   end
 
-`undef R1W_MACRO
+  `undef R1W_MACRO
 `endif
 
 endmodule

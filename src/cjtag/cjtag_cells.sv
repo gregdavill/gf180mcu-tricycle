@@ -9,8 +9,16 @@ module cjtag_icg (
 );
 `ifdef GF180_CELLS
   logic en_l;
-  gf180mcu_as_sc_mcu7t3v3__dlxtn_2 u_lat (.ENA(clk), .D(en), .Q(en_l));
-  gf180mcu_as_sc_mcu7t3v3__and2_2  u_and (.A(clk), .B(en_l), .Y(gclk));
+  gf180mcu_as_sc_mcu7t3v3__dlxtn_2 u_lat (
+    .ENA(clk),
+    .D  (en),
+    .Q  (en_l)
+  );
+  gf180mcu_as_sc_mcu7t3v3__and2_2 u_and (
+    .A(clk),
+    .B(en_l),
+    .Y(gclk)
+  );
 `else
   logic en_l;
   /* verilator lint_off LATCH */

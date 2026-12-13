@@ -10,8 +10,16 @@ module mbist_icg (
 );
 `ifdef GF180_CELLS
   logic en_l;
-  gf180mcu_as_sc_mcu7t3v3__dlxtn_2 u_lat (.ENA(clk), .D(en | te), .Q(en_l));
-  gf180mcu_as_sc_mcu7t3v3__and2_2  u_and (.A(clk), .B(en_l), .Y(gclk));
+  gf180mcu_as_sc_mcu7t3v3__dlxtn_2 u_lat (
+    .ENA(clk),
+    .D  (en | te),
+    .Q  (en_l)
+  );
+  gf180mcu_as_sc_mcu7t3v3__and2_2 u_and (
+    .A(clk),
+    .B(en_l),
+    .Y(gclk)
+  );
 `else
   logic en_l;
   /* verilator lint_off LATCH */
@@ -27,7 +35,11 @@ module mbist_clkor (
   output logic y
 );
 `ifdef GF180_CELLS
-  gf180mcu_as_sc_mcu7t3v3__or2_2 u_or (.A(a), .B(b), .Y(y));
+  gf180mcu_as_sc_mcu7t3v3__or2_2 u_or (
+    .A(a),
+    .B(b),
+    .Y(y)
+  );
 `else
   assign y = a | b;
 `endif

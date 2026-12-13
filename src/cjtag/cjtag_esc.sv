@@ -20,22 +20,20 @@ module cjtag_esc #(
   endfunction
 
   function automatic logic [CNT_W-1:0] span(
-    input logic [ESC_W-1:0] r_to, input logic [ESC_W-1:0] r_from,
-    input logic [ESC_W-1:0] f_to, input logic [ESC_W-1:0] f_from
-  );
-    span = {1'b0, ESC_W'(g2b(r_to) - g2b(r_from))}
-         + {1'b0, ESC_W'(g2b(f_to) - g2b(f_from))};
+      input logic [ESC_W-1:0] r_to, input logic [ESC_W-1:0] r_from, input logic [ESC_W-1:0] f_to,
+      input logic [ESC_W-1:0] f_from);
+    span = {1'b0, ESC_W'(g2b(r_to) - g2b(r_from))} + {1'b0, ESC_W'(g2b(f_to) - g2b(f_from))};
   endfunction
 
   logic [ESC_W-1:0] gr, gf;
 
   always_ff @(posedge tmsc or negedge rst_n)
     if (!rst_n) gr <= '0;
-    else        gr <= b2g(g2b(gr) + 1'b1);
+    else gr <= b2g(g2b(gr) + 1'b1);
 
   always_ff @(negedge tmsc or negedge rst_n)
     if (!rst_n) gf <= '0;
-    else        gf <= b2g(g2b(gf) + 1'b1);
+    else gf <= b2g(g2b(gf) + 1'b1);
 
   logic [ESC_W-1:0] r0, f0;
   logic [ESC_W-1:0] r1, f1;

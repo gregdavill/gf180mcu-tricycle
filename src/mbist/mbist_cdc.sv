@@ -14,7 +14,7 @@ module mbist_sync #(
   logic [STAGES-1:0] s;
   always_ff @(posedge clk or negedge rst_n)
     if (!rst_n) s <= {STAGES{RESET_VAL}};
-    else        s <= {s[STAGES-2:0], d};
+    else s <= {s[STAGES-2:0], d};
   assign q = s[STAGES-1];
 endmodule
 
@@ -30,7 +30,7 @@ module mbist_rst_sync #(
   /* verilator lint_on SYNCASYNCNET */
   always_ff @(posedge clk or negedge arst_n)
     if (!arst_n) s <= '0;
-    else         s <= {s[STAGES-2:0], 1'b1};
+    else s <= {s[STAGES-2:0], 1'b1};
   assign rst_n = s[STAGES-1];
 endmodule
 
@@ -44,11 +44,16 @@ module mbist_req_sync (
   output logic ack_tgl
 );
   logic req_s;
-  mbist_sync u_s (.clk(clk), .rst_n(rst_n), .d(req_tgl), .q(req_s));
+  mbist_sync u_s (
+    .clk  (clk),
+    .rst_n(rst_n),
+    .d    (req_tgl),
+    .q    (req_s)
+  );
 
   always_ff @(posedge clk or negedge rst_n)
-    if (!rst_n)                  ack_tgl <= 1'b0;
-    else if (accept || discard)  ack_tgl <= req_s;
+    if (!rst_n) ack_tgl <= 1'b0;
+    else if (accept || discard) ack_tgl <= req_s;
 
   assign pulse = (req_s ^ ack_tgl) & accept & ~discard;
 endmodule
