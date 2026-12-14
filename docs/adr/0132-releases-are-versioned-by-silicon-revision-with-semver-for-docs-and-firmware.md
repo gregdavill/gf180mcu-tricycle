@@ -13,8 +13,8 @@ Once the mask set is made, the RTL and GDS of that silicon cannot change, but th
 - MINOR: additions that leave the hardware alone: firmware and SDK features, examples, document chapters, tools.
 - PATCH: errata, document corrections, firmware and example bug fixes.
 - Candidates before submission are vX.0.0-rc.N. vX.0.0 is the design submitted for fabrication.
-- The GDS of every vX.Y.Z is the one released with vX.0.0; SHA256SUMS of each release lists the SHA-256 of chip_top.gds, so the claim can be checked.
-- make release builds dist/<VERSION>/: final/ as tar.gz, chip_top.gds.gz, the specification and TRM PDFs, SHA256SUMS. The documents print VERSION as their revision; it defaults to git describe --match 'v[0-9]*', so the template's tags are ignored.
+- The GDS of every vX.Y.Z is the one released with vX.0.0; each release carries tricycle-<version>-chip_top.gds.sha256, the SHA-256 of the uncompressed GDS, so the claim can be checked.
+- make release builds dist/<VERSION>/: final/ as tar.gz, chip_top.gds.gz and chip_top.gds.sha256, the specification and TRM PDFs, SHA256SUMS of the release files. The documents print VERSION as their revision; it defaults to git describe --match 'v[0-9]*', so the template's tags are ignored.
 
 ## Consequences
 

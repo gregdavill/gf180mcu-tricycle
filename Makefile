@@ -256,7 +256,7 @@ docs/build/tricycle-trm.pdf: docs/trm/tricycle-trm.adoc $(wildcard docs/trm/sect
 
 RELEASE_DIR = dist/$(VERSION)
 
-release: ## Release assets in dist/<VERSION>/ (VERSION=v1.0.0-rc.1, ADR 0132): final/ as tar.gz, the GDS as .gz, spec and TRM PDFs, SHA256SUMS
+release: ## Release assets in dist/<VERSION>/ (VERSION=v1.0.0-rc.1, ADR 0132): final/ as tar.gz, the GDS as .gz with its uncompressed SHA-256, spec and TRM PDFs, SHA256SUMS
 	test -f final/gds/chip_top.gds
 	rm -f docs/build/tricycle-spec.pdf docs/build/tricycle-trm.pdf
 	$(MAKE) docs VERSION=$(VERSION)
@@ -265,8 +265,8 @@ release: ## Release assets in dist/<VERSION>/ (VERSION=v1.0.0-rc.1, ADR 0132): f
 	gzip -9 -c final/gds/chip_top.gds > $(RELEASE_DIR)/tricycle-$(VERSION)-chip_top.gds.gz
 	cp docs/build/tricycle-spec.pdf $(RELEASE_DIR)/tricycle-$(VERSION)-spec.pdf
 	cp docs/build/tricycle-trm.pdf $(RELEASE_DIR)/tricycle-$(VERSION)-trm.pdf
+	shasum -a 256 final/gds/chip_top.gds | sed 's|final/gds/chip_top.gds|tricycle-$(VERSION)-chip_top.gds|' > $(RELEASE_DIR)/tricycle-$(VERSION)-chip_top.gds.sha256
 	cd $(RELEASE_DIR) && shasum -a 256 tricycle-$(VERSION)-* > SHA256SUMS
-	cd final/gds && shasum -a 256 chip_top.gds >> $(MAKEFILE_DIR)/$(RELEASE_DIR)/SHA256SUMS
 	cat $(RELEASE_DIR)/SHA256SUMS
 .PHONY: release
 

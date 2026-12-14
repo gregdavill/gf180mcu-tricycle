@@ -69,7 +69,7 @@ examples or documents; PATCH fixes errata and documents. Candidates are
 `vX.0.0-rc.N`.
 
 ```
-make release VERSION=v1.0.0-rc.1   # dist/v1.0.0-rc.1/: final/ tar.gz, GDS .gz, spec and TRM PDFs, SHA256SUMS
+make release VERSION=v1.0.0-rc.1   # dist/v1.0.0-rc.1/: final/ tar.gz, GDS .gz + .sha256, spec and TRM PDFs, SHA256SUMS
 ```
 
 ## License
