@@ -5265,7 +5265,7 @@ def chip_top_runner():
                      test_filter or os.getenv("COCOTB_TEST_FILTER"))
         return
 
-    runner.test(
+    xml = runner.test(
         hdl_toplevel=hdl_toplevel,
         test_module="chip_top_tb,",
         plusargs=plusargs,
@@ -5273,6 +5273,10 @@ def chip_top_runner():
         build_dir=build_dir,
         test_filter=test_filter,
     )
+    from cocotb_tools.runner import get_results
+    tests, failed = get_results(xml)
+    if failed or not tests:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
