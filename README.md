@@ -61,6 +61,17 @@ make librelane    # full flow (synthesis to GDS); results in final/
 names) and `SIM_BUILD` (the build directory). The PDK comes from
 `make clone-pdk` (Ciel).
 
+## Releases
+
+Tags are `vMAJOR.MINOR.PATCH` (ADR 0132). MAJOR is the silicon revision:
+the RTL and GDS of v1.x.y are those of v1.0.0. MINOR adds firmware,
+examples or documents; PATCH fixes errata and documents. Candidates are
+`vX.0.0-rc.N`.
+
+```
+make release VERSION=v1.0.0-rc.1   # dist/v1.0.0-rc.1/: final/ tar.gz, GDS .gz, spec and TRM PDFs, SHA256SUMS
+```
+
 ## License
 
 Apache-2.0. See `LICENSE`.

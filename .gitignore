@@ -19,3 +19,4 @@ docs/.node/
 docs/wave/build/
 docs/.node
 cocotb/blocks/build/
+/dist/

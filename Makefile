@@ -233,7 +233,8 @@ check-rom: ## Rebuild the boot ROM image in fw/boot/build/check and compare it a
 
 DOCS_TOOLS := $(if $(and $(shell command -v asciidoctor-pdf),$(shell command -v node)),,nix shell nixpkgs\#asciidoctor-with-extensions nixpkgs\#nodejs -c)
 ASCIIDOCTOR_PDF ?= $(DOCS_TOOLS) asciidoctor-pdf -r asciidoctor-diagram -r $(MAKEFILE_DIR)/docs/tools/rouge_lexers.rb -a wavedrom=$(MAKEFILE_DIR)/docs/tools/wavedrom-cli
-DOCS_REV := $(shell git log -1 --format=%h 2>/dev/null || echo draft)
+VERSION ?= $(shell git describe --tags --match 'v[0-9]*' --always --dirty 2>/dev/null || echo draft)
+DOCS_REV := $(VERSION)
 DOCS_DATE := $(shell git log -1 --format=%cs 2>/dev/null || date +%F)
 DOCS_COMMON := $(wildcard docs/common/*.adoc docs/common/*.yml docs/common/regs/*.adoc docs/diagrams/*.drawio.svg docs/wave/*.json) \
                docs/tools/wavedrom-cli docs/.node/bin/wavedrom-cli
@@ -252,6 +253,22 @@ docs/build/tricycle-spec.pdf: docs/spec/tricycle-spec.adoc $(wildcard docs/spec/
 docs/build/tricycle-trm.pdf: docs/trm/tricycle-trm.adoc $(wildcard docs/trm/sections/*.adoc) $(DOCS_COMMON) $(wildcard fw/link/*)
 	mkdir -p docs/build
 	$(ASCIIDOCTOR_PDF) $(DOCS_OPTS) -o $@ $<
+
+RELEASE_DIR = dist/$(VERSION)
+
+release: ## Release assets in dist/<VERSION>/ (VERSION=v1.0.0-rc.1, ADR 0132): final/ as tar.gz, the GDS as .gz, spec and TRM PDFs, SHA256SUMS
+	test -f final/gds/chip_top.gds
+	rm -f docs/build/tricycle-spec.pdf docs/build/tricycle-trm.pdf
+	$(MAKE) docs VERSION=$(VERSION)
+	mkdir -p $(RELEASE_DIR)
+	tar -czf $(RELEASE_DIR)/tricycle-$(VERSION)-final.tar.gz final
+	gzip -9 -c final/gds/chip_top.gds > $(RELEASE_DIR)/tricycle-$(VERSION)-chip_top.gds.gz
+	cp docs/build/tricycle-spec.pdf $(RELEASE_DIR)/tricycle-$(VERSION)-spec.pdf
+	cp docs/build/tricycle-trm.pdf $(RELEASE_DIR)/tricycle-$(VERSION)-trm.pdf
+	cd $(RELEASE_DIR) && shasum -a 256 tricycle-$(VERSION)-* > SHA256SUMS
+	cd final/gds && shasum -a 256 chip_top.gds >> $(MAKEFILE_DIR)/$(RELEASE_DIR)/SHA256SUMS
+	cat $(RELEASE_DIR)/SHA256SUMS
+.PHONY: release
 
 docs-figcheck: ## Rebuild the docs from clean and list figures too wide for the common scale (> 843 px at 62iw)
 	rm -rf docs/build/gen docs/build/*.pdf
